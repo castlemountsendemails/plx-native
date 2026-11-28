@@ -3444,9 +3444,11 @@ fn rail_reorder(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, tick: Tick, mut i
 
 /// Holding Up on the rail for `press::LONG_MS` moves focus to Home. A tap still steps one stop, and
 /// Up repeats are swallowed so a hold never walks the list. Runs after `rail_reorder`, so a favorite
-/// being moved keeps its own Up handling.
+/// being moved keeps its own Up handling. Only while the page has the keys: a surface opened from
+/// the rail (Settings) leaves the page's focus on the rail underneath it.
 fn rail_up_jump(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, tick: Tick, mut inputs: Vec<InputEvent<u32>>) -> Vec<InputEvent<u32>> {
-    let focused = if d.top_arg().is_some_and(wears_tab_bar) && !rig.chrome.rail_moving() {
+    let page_has_keys = d.nav.top_page().is_some_and(|page| d.nav.input_owner() == Some(InputOwner::Entry(page.id)));
+    let focused = if d.top_arg().is_some_and(wears_tab_bar) && page_has_keys && !rig.chrome.rail_moving() {
         rig.chrome.focused_key(Bridge::home_focus(d))
     } else {
         None
