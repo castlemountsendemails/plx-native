@@ -202,8 +202,8 @@ mod tests {
     #[test]
     fn a_rebuilt_library_matches_by_name_and_type_on_the_same_server() {
         let device = [lib("m1", 30, "Movies", "movie"), lib("m2", 4, "Movies", "movie")];
-        let saved = [saved("m1", 3, "Movies", "movie")];
-        assert_eq!(match_saved(&saved, &device), Matched { on: vec![0], skipped: 0 });
+        let saved_movie = [saved("m1", 3, "Movies", "movie")];
+        assert_eq!(match_saved(&saved_movie, &device), Matched { on: vec![0], skipped: 0 });
         let saved_show = [saved("m1", 3, "Movies", "show")];
         assert_eq!(match_saved(&saved_show, &device).on, Vec::<usize>::new(), "the type must match too");
     }
