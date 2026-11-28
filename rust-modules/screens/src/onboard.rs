@@ -18,7 +18,8 @@ use plx_data::stores::browse::{BrowseCmd, DirectoryView, SecFetch, SrcRow};
 use plx_data::stores::{StoreCmd, StoreId, StoreWork};
 use plx_ui::frame::Budget;
 use plx_machine::machine::{
-    Canon, Cx, Delivery, Edge, Effects, EntryId, Fx, GroupId, Handled, InputEvent, InputKind, Key, LogicalState, Machine, NavOp,
+    Canon, Cx, Delivery, Edge, Effects, EntryId, Fx, GroupId, Handled, InputEvent, InputKind, InstanceId, Key, LogicalState, Machine,
+    MachineId, NavOp,
 };
 use plx_ui::route_screen::RouteLayout;
 use plx_ui::route_screen::RouteGround;
@@ -29,8 +30,10 @@ use plx_ui::table_screen::{BandPart, Header, TableScreen};
 use plx_ui::widgets::{CtlPop, Spinner, StatusKind, StatusOverlay};
 use plx_ui::{theme, Env, Painter, View};
 
-use super::family::{form_focus, palette, BAND_GROUP, TABLE_GROUP};
-use super::registry::{band_index, word, AppFx, DirectoryLike, LoopReq};
+use super::family::{form_focus, palette, ALERT_GROUP, BAND_GROUP, TABLE_GROUP};
+use super::registry::{band_index, word, AppFx, DirectoryLike, LoopReq, ALERT};
+
+mod setup;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ActionKind {
@@ -120,6 +123,14 @@ pub struct OnboardScreen {
     /// because the route flip is drained after the frame that asked for it, so a second `Tick` can
     /// arrive first — and the commit it would repeat is an `ApplyPins` plus a second `OnboardDone`.
     self_answered: bool,
+    /// The saved-setup rows under the libraries.
+    setup: setup::SetupRows,
+    /// Restore setup's Cancel-first confirm, and the setup it would apply.
+    confirm: plx_appkit::confirm::Confirm,
+    restoring: Option<Vec<plx_plex::plex::saved_setup::SavedLib>>,
+    /// First run: the next fresh `Enter` on the table is this page's own (focus back from the
+    /// confirm), not the container's default, so it is not redirected to the band.
+    own_enter: bool,
 }
 
 struct OnboardState {
@@ -197,6 +208,17 @@ impl OnboardScreen {
             armed_kind: None,
             band: false, // ditto
             self_answered: false,
+            setup: setup::SetupRows::new(!settings),
+            confirm: plx_appkit::confirm::Confirm::new(plx_appkit::confirm::Spec {
+                question: plx_platform::i18n::msg::settings_setup_question_c(),
+                cancel_label: plx_platform::i18n::msg::settings_cancel_c(),
+                affirm_label: plx_platform::i18n::msg::settings_setup_confirm_c(),
+                group: ALERT_GROUP,
+                cancel: ALERT,
+                affirm: ALERT + 1,
+            }),
+            restoring: None,
+            own_enter: false,
         };
         s.rebuild(false, directory);
         s.form.table.list_focused = settings;
@@ -265,7 +287,7 @@ impl OnboardScreen {
         let gen = directory.source_list_gen();
         let groups: Vec<_> = directory.sources().iter().map(|(_, group)| group.clone()).collect();
         let rows = self.draft_rows(directory);
-        let form = source_list::form(Level::OnHome, &groups, &rows, Tail::None);
+        let form = self.setup.append(source_list::form(Level::OnHome, &groups, &rows, Tail::None));
         self.table_gen = gen;
         self.form.table.compact = false;
         if keep {
@@ -420,6 +442,69 @@ impl OnboardScreen {
         }
     }
 
+    /// The machine that owns this page's focus: the page itself on first run, the Settings surface
+    /// (`InstanceId(0)`) when it is a page of that stack.
+    fn focus_owner<H: DirectoryLike>(&self, fx: &Effects<'_, H>) -> MachineId {
+        if self.settings { MachineId::Instance(InstanceId(0)) } else { fx.from() }
+    }
+
+    /// OK on Save setup or a restore row.
+    fn press_setup<H: DirectoryLike>(&mut self, target: SrcTarget, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
+        let (then, cmd) = match target {
+            SrcTarget::SaveSetup => self.setup.press_save(directory),
+            SrcTarget::RestoreSetup => self.setup.press_restore(directory),
+            _ => return,
+        };
+        if let Some(cmd) = cmd {
+            fx.push(Fx::App(AppFx::Preferences(cmd)));
+        }
+        self.follow(then, directory, fx);
+    }
+
+    fn follow<H: DirectoryLike>(&mut self, then: setup::Then, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
+        match then {
+            setup::Then::Nothing => {}
+            setup::Then::Redraw => {
+                self.rebuild(true, directory);
+                fx.invalidate(plx_machine::present::Provenance::Landing(fx.from()));
+            }
+            setup::Then::Confirm(saved) => {
+                self.restoring = Some(saved);
+                let to = self.focus_owner(fx);
+                self.confirm.open(vec![Cow::Borrowed(plx_platform::i18n::msg::settings_setup_body())], to, fx);
+                fx.invalidate(plx_machine::present::Provenance::Input);
+            }
+        }
+    }
+
+    /// The Restore confirm was answered. Restore applies the saved favorites that match a library
+    /// here and leaves the draft reading them; Cancel changes nothing. Focus goes back to the list.
+    fn confirm_answered<H: DirectoryLike>(&mut self, restore: bool, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
+        if let (true, Some(saved)) = (restore, self.restoring.take()) {
+            let found = setup::matched(&saved, directory);
+            if !found.on.is_empty() {
+                fx.push(Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::RestorePins {
+                    epoch: directory.epoch().unwrap_or(0),
+                    on: found.on.clone(),
+                }))));
+                self.touched.clear();
+                for (section, on) in self.draft.iter_mut().chain(self.entry_pins.iter_mut()) {
+                    *on = found.on.contains(section);
+                }
+            }
+            self.setup.restored(&found);
+            plx_base::eventlog::log(&format!(
+                "onboard: saved setup restored — {} on, {} not found", found.on.len(), found.skipped));
+        }
+        self.own_enter = !self.settings;
+        let to = self.focus_owner(fx);
+        fx.push(Fx::Deliver(to, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+            focus: FocusTarget::ContainerGroup(TABLE_GROUP),
+        }))));
+        self.rebuild(true, directory);
+        fx.invalidate(plx_machine::present::Provenance::Input);
+    }
+
     fn labels(&self, directory: DirectoryView<'_>) -> Vec<&'static CStr> {
         if self.has_band() {
             vec![self.action_kind(directory).label()]
@@ -497,23 +582,42 @@ impl<H: DirectoryLike> plx_ui::screen::Focusable<H> for OnboardView<'_> {
     }
 }
 
+// The Restore confirm answers first while it is open; each `confirm` hook is `None` while closed.
 impl<H: DirectoryLike> plx_ui::screen::Focusable<H> for OnboardScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<plx_ui::screen::GroupSpec>) {
+        if self.confirm.groups(out) {
+            return;
+        }
         plx_ui::screen::Focusable::<H>::groups(&self.view(H::directory(cx)), cx, out)
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        if let Some(group) = self.confirm.group_of(*key) {
+            return group;
+        }
         plx_ui::screen::Focusable::<H>::group_of(&self.view(H::directory(cx)), key, cx)
     }
     fn neighbour(&self, key: plx_machine::machine::FocusKey<u32>, dir: plx_ui::screen::Dir, cx: &Cx<'_, H>) -> plx_ui::screen::Step<u32> {
+        if let Some(step) = self.confirm.neighbour(key, dir) {
+            return step;
+        }
         plx_ui::screen::Focusable::<H>::neighbour(&self.view(H::directory(cx)), key, dir, cx)
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: plx_ui::screen::At) -> Option<plx_ui::screen::Placed> {
+        if let Some(placed) = self.confirm.place(*key) {
+            return placed;
+        }
         plx_ui::screen::Focusable::<H>::place(&self.view(H::directory(cx)), key, cx, at)
     }
     fn reconcile(&self, want: plx_machine::machine::FocusKey<u32>, cx: &Cx<'_, H>) -> plx_machine::machine::FocusKey<u32> {
+        if let Some(key) = self.confirm.reconcile(want) {
+            return key;
+        }
         plx_ui::screen::Focusable::<H>::reconcile(&self.view(H::directory(cx)), want, cx)
     }
     fn seat(&self, g: GroupId, from: plx_ui::screen::Placed, cx: &Cx<'_, H>) -> plx_machine::machine::FocusKey<u32> {
+        if let Some(key) = self.confirm.seat(g, self.entry) {
+            return key;
+        }
         plx_ui::screen::Focusable::<H>::seat(&self.view(H::directory(cx)), g, from, cx)
     }
 }
@@ -521,11 +625,25 @@ impl<H: DirectoryLike> plx_ui::screen::Focusable<H> for OnboardScreen {
 impl<H: DirectoryLike> Machine<H> for OnboardScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        match self.confirm.step(ev, cx) {
+            plx_appkit::confirm::Verdict::Pass => {}
+            plx_appkit::confirm::Verdict::Done(handled) => return handled,
+            plx_appkit::confirm::Verdict::Answer(restore) => {
+                self.confirm_answered(restore, H::directory(cx), fx);
+                return Handled::Yes;
+            }
+        }
         match ev {
             ScreenEvent::Tick(t) => {
                 let dt = t.dt();
                 fx.push(Fx::App(AppFx::StoreWork(StoreWork::BrowseDiscovery)));
                 let directory = H::directory(cx);
+                self.confirm.update(dt);
+                if let Some(cmd) = self.setup.probe(directory) {
+                    fx.push(Fx::App(AppFx::Preferences(cmd)));
+                }
+                let then = self.setup.poll();
+                self.follow(then, directory, fx);
                 if self.table_gen != directory.source_list_gen() {
                     self.rebuild(true, directory);
                     fx.invalidate(plx_machine::present::Provenance::Landing(fx.from()));
@@ -561,8 +679,12 @@ impl<H: DirectoryLike> Machine<H> for OnboardScreen {
             ScreenEvent::Activate(e) => {
                 if band_index(*e).is_none() {
                     let target = self.form.index_of_key(RowKey(*e)).and_then(|i| self.form.id_at(i)).copied();
-                    if let Some(target) = target {
-                        self.toggle_row(target, H::directory(cx));
+                    match target {
+                        Some(target @ (SrcTarget::SaveSetup | SrcTarget::RestoreSetup)) => {
+                            self.press_setup(target, H::directory(cx), fx)
+                        }
+                        Some(target) => self.toggle_row(target, H::directory(cx)),
+                        None => {}
                     }
                     fx.invalidate(plx_machine::present::Provenance::Input);
                 }
@@ -677,13 +799,18 @@ impl<H: DirectoryLike> Machine<H> for OnboardScreen {
             // literal `InstanceId` threaded through `first_run`'s signature would not be more
             // correct, only more places for it to go stale.
             //
-            // The guard on `g != BAND_GROUP` is what keeps this from re-firing on its OWN
+            // The guard on `g == TABLE_GROUP` is what keeps this from re-firing on its OWN
             // correction once that comes back around: the second `Enter` this arm ever sees for
             // one mount already names the band, so it falls to the catch-all below instead of
             // looping.
+            // Only the table's entry is redirected: the confirm seats its own group, and focus coming
+            // back from it to the restore row is this page's own Enter (`own_enter`).
             ScreenEvent::Enter(Enter::Fresh {
                 focus: FocusTarget::ContainerGroup(g) | FocusTarget::FirstInGroup(g),
-            }) if !self.settings && *g != BAND_GROUP => {
+            }) if !self.settings && *g == TABLE_GROUP => {
+                if std::mem::take(&mut self.own_enter) {
+                    return Handled::Yes;
+                }
                 let me = fx.from();
                 fx.push(Fx::Deliver(
                     me,
@@ -787,6 +914,7 @@ impl<H: DirectoryLike> Screen<H> for OnboardScreen {
             keys: Some(&self.form),
         };
         Part::<H>::draw(&mut table, f, lf);
+        self.confirm.draw(f, self.entry);
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
@@ -1932,5 +2060,116 @@ mod tests {
             }
         }
         plx_ui::table::assert_no_fit_failures(&out);
+    }
+
+    fn with_fx(f: impl FnOnce(&mut Effects<'_, InnerHost>)) -> Vec<Stamped<InnerHost>> {
+        let mut present = Present::new();
+        let mut buf: Vec<Stamped<InnerHost>> = Vec::new();
+        {
+            let mut fx = Effects::new(&mut buf, MachineId::Instance(InstanceId(0)), &mut present);
+            f(&mut fx);
+        }
+        buf
+    }
+
+    fn saved(server: &str, key: i64, name: &str, kind: &str) -> plx_plex::plex::saved_setup::SavedLib {
+        plx_plex::plex::saved_setup::SavedLib { server: server.into(), key, name: name.into(), kind: kind.into() }
+    }
+
+    /// Save setup sends this profile's favorites, in rail order, to its own (household) server.
+    #[test]
+    fn save_setup_sends_the_favorites_to_the_household_server() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-save-setup");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        let (_, effects) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
+        let sent = effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Preferences(super::super::registry::PreferenceCmd::SaveSetup { summary, section, kind, .. })) =>
+                Some((summary.clone(), *section, *kind)),
+            _ => None,
+        });
+        let (summary, section, kind) = sent.expect("Save setup sent a save");
+        assert_eq!((section, kind), (1, "movie"), "a library of the household server, for a playlist to be created");
+        assert_eq!(
+            plx_plex::plex::saved_setup::decode(&summary),
+            Some(vec![saved("mac-mini", 1, "Movies", "movie"), saved("mac-mini", 2, "TV Shows", "show")]),
+            "the two favorites, in rail order; the friend's libraries are not favorites"
+        );
+        let (_, again) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
+        assert!(again.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Preferences(_)))), "a second press waits for the first");
+    }
+
+    /// Restore applies the matched libraries in the saved order, answers every other library Off,
+    /// counts the one this device lacks, and leaves the draft reading what was restored.
+    #[test]
+    fn restore_applies_the_matched_libraries_and_counts_the_missing_one() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-restore-setup");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        let directory = browse.capture();
+        let epoch = directory.epoch().unwrap_or(0);
+        s.restoring = Some(vec![
+            saved("nas-home", 2, "Film Club", "show"),
+            saved("mac-mini", 1, "Movies", "movie"),
+            saved("gone", 5, "Elsewhere", "movie"),
+        ]);
+        let effects = with_fx(|fx| s.confirm_answered(true, directory, fx));
+        let restored = effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::RestorePins { epoch, on }))) => Some((*epoch, on.clone())),
+            _ => None,
+        });
+        assert_eq!(restored, Some((epoch, vec![3, 0])), "the friend's show, then Movies, in the saved order");
+        assert_eq!(s.draft, vec![(0, true), (1, false), (2, false), (3, true)]);
+        assert!(s.touched.is_empty() && !s.dirty(), "nothing was pressed, so Done does not appear");
+        assert_eq!(s.setup.restore_note(), setup::Note::Restored { skipped: 1 });
+        assert!(s.restoring.is_none());
+    }
+
+    /// Cancel on the confirm changes nothing, and a setup with no library here changes nothing.
+    #[test]
+    fn cancel_or_no_match_restores_nothing() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-restore-cancel");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        let before = s.draft.clone();
+        s.restoring = Some(vec![saved("mac-mini", 2, "TV Shows", "show")]);
+        let effects = with_fx(|fx| s.confirm_answered(false, browse.capture(), fx));
+        assert!(effects.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Store(..)))), "Cancel writes nothing");
+        assert_eq!(s.draft, before);
+        assert_eq!(s.setup.restore_note(), setup::Note::Idle);
+
+        s.restoring = Some(vec![saved("gone", 5, "Elsewhere", "movie")]);
+        let effects = with_fx(|fx| s.confirm_answered(true, browse.capture(), fx));
+        assert!(effects.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Store(..)))), "no match writes nothing");
+        assert_eq!(s.draft, before);
+        assert_eq!(s.setup.restore_note(), setup::Note::NoneFound { skipped: 1 });
+    }
+
+    /// First run still sends the container's default table entry to the band, but not the
+    /// confirm's own group, and not its own return to the restore row.
+    #[test]
+    fn first_run_redirects_only_the_containers_table_entry() {
+        let _g = plx_base::testlock::serial();
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::first_run(EntryId(0), browse.capture());
+        let enter = |g| ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(g) });
+        let redirected = |effects: &[Stamped<InnerHost>]| effects.iter().any(|e| matches!(&e.fx,
+            Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::FirstInGroup(g) }))) if *g == BAND_GROUP));
+        let (_, effects) = step_ev(&mut s, &enter(TABLE_GROUP), None, browse.capture());
+        assert!(redirected(&effects), "the default entry still seats the band");
+        let (_, effects) = step_ev(&mut s, &enter(ALERT_GROUP), None, browse.capture());
+        assert!(!redirected(&effects), "the confirm's answers keep their seat");
+        let _ = with_fx(|fx| s.confirm_answered(false, browse.capture(), fx));
+        let (_, effects) = step_ev(&mut s, &enter(TABLE_GROUP), None, browse.capture());
+        assert!(!redirected(&effects), "focus back from the confirm stays on the list");
+        let (_, effects) = step_ev(&mut s, &enter(TABLE_GROUP), None, browse.capture());
+        assert!(redirected(&effects), "only that one entry is exempt");
     }
 }

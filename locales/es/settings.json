@@ -303,5 +303,31 @@
   "settings.consent.placeholder.random_id": "id aleatorio",
   "settings.consent.placeholder.project_key": "clave del proyecto",
   "settings.consent.placeholder.app_version": "versión de la app",
-  "settings.consent.placeholder.webos_codename_short": "nombre en clave de webOS"
+  "settings.consent.placeholder.webos_codename_short": "nombre en clave de webOS",
+  "settings.setup.section": "Configuración guardada",
+  "settings.setup.save": "Guardar configuración",
+  "settings.setup.save_detail": "Guarda estos favoritos y su orden en tu servidor.",
+  "settings.setup.restore": "Restaurar configuración",
+  "settings.setup.restore_saved": "Restaurar configuración guardada",
+  "settings.setup.restore_detail": "Usa los favoritos guardados desde otro televisor.",
+  "settings.setup.working": "Un momento…",
+  "settings.setup.saved": "Configuración guardada",
+  "settings.setup.save_failed": "No se pudo conectar con el servidor, no se guardó nada",
+  "settings.setup.nowhere": "No hay dónde guardar la configuración",
+  "settings.setup.nothing": "Aún no hay nada guardado",
+  "settings.setup.restore_failed": "No se pudo conectar con el servidor, no se restauró nada",
+  "settings.setup.restored": "Restaurada",
+  "settings.setup.question": "¿Reemplazar tus bibliotecas favoritas por la configuración guardada?",
+  "settings.setup.body": "Las bibliotecas que no están en la configuración guardada se desactivan en este televisor.",
+  "settings.setup.confirm": "Restaurar",
+  "settings.setup.restored_skipped": {
+    "one": "Restaurada, {count} biblioteca no encontrada",
+    "many": "Restaurada, {count} de bibliotecas no encontradas",
+    "other": "Restaurada, {count} bibliotecas no encontradas"
+  },
+  "settings.setup.none_found": {
+    "one": "No se restauró nada, {count} biblioteca no encontrada",
+    "many": "No se restauró nada, {count} de bibliotecas no encontradas",
+    "other": "No se restauró nada, {count} bibliotecas no encontradas"
+  }
 }

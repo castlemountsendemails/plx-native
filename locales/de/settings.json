@@ -300,5 +300,29 @@
   "settings.consent.placeholder.random_id": "zufällige ID",
   "settings.consent.placeholder.project_key": "Projektschlüssel",
   "settings.consent.placeholder.app_version": "App-Version",
-  "settings.consent.placeholder.webos_codename_short": "webOS-Codename"
+  "settings.consent.placeholder.webos_codename_short": "webOS-Codename",
+  "settings.setup.section": "Gespeicherte Einrichtung",
+  "settings.setup.save": "Einrichtung speichern",
+  "settings.setup.save_detail": "Diese Favoriten und ihre Reihenfolge auf deinem Server sichern.",
+  "settings.setup.restore": "Einrichtung wiederherstellen",
+  "settings.setup.restore_saved": "Gespeicherte Einrichtung wiederherstellen",
+  "settings.setup.restore_detail": "Die auf einem anderen Fernseher gespeicherten Favoriten verwenden.",
+  "settings.setup.working": "Einen Moment …",
+  "settings.setup.saved": "Einrichtung gespeichert",
+  "settings.setup.save_failed": "Server nicht erreichbar, nichts gespeichert",
+  "settings.setup.nowhere": "Kein Ort zum Speichern der Einrichtung",
+  "settings.setup.nothing": "Noch nichts gespeichert",
+  "settings.setup.restore_failed": "Server nicht erreichbar, nichts wiederhergestellt",
+  "settings.setup.restored": "Wiederhergestellt",
+  "settings.setup.question": "Deine Lieblingsmediatheken durch die gespeicherte Einrichtung ersetzen?",
+  "settings.setup.body": "Mediatheken, die nicht in der gespeicherten Einrichtung sind, werden auf diesem Fernseher ausgeschaltet.",
+  "settings.setup.confirm": "Wiederherstellen",
+  "settings.setup.restored_skipped": {
+    "one": "Wiederhergestellt, {count} Mediathek nicht gefunden",
+    "other": "Wiederhergestellt, {count} Mediatheken nicht gefunden"
+  },
+  "settings.setup.none_found": {
+    "one": "Nichts wiederhergestellt, {count} Mediathek nicht gefunden",
+    "other": "Nichts wiederhergestellt, {count} Mediatheken nicht gefunden"
+  }
 }

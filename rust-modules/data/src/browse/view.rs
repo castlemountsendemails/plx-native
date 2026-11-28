@@ -356,6 +356,15 @@ pub struct UnseenFavorite {
     pub dim: bool,
 }
 
+/// What the saved setup needs to know about a section's server, indexed like the sections.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SectionFacts {
+    /// The server's `machineIdentifier`, `""` until the registry has learned it.
+    pub machine_id: String,
+    /// The server is this household's (`plx_plex::plex::is_household`).
+    pub household: bool,
+}
+
 #[derive(Default, Clone)]
 struct DirectoryData {
     sources: Vec<(ServerId, super::SrcGroup)>,
@@ -363,6 +372,7 @@ struct DirectoryData {
     favorites: Vec<(ServerId, i64, bool)>,
     favorite_order: Vec<usize>,
     unseen_favorites: Vec<UnseenFavorite>,
+    facts: Vec<SectionFacts>,
 }
 
 /// Retained by the Bridge-owned `BrowseStore` and captured from its `BrowseState`, never a new
@@ -427,6 +437,9 @@ impl DirectorySnapshot {
                         .is_some_and(|source| !matches!(source.state,
                             super::SourceState::Reachable | super::SourceState::NotProbed)),
                 }).collect(),
+                facts: state.sections().iter().map(|section| state.sources().get(section.src)
+                    .map(|source| SectionFacts { machine_id: source.machine_id.clone(), household: source.household })
+                    .unwrap_or_default()).collect(),
             });
             self.stamp = Some(stamp);
         }
@@ -459,6 +472,7 @@ impl DirectorySnapshot {
                 favorites: Vec::new(),
                 favorite_order: Vec::new(),
                 unseen_favorites: Vec::new(),
+                facts: Vec::new(),
             }),
             items: super::SecItems::default(),
             source: Some(0),
@@ -516,6 +530,7 @@ impl DirectorySnapshot {
                 favorites,
                 favorite_order,
                 unseen_favorites: Vec::new(),
+                facts: Vec::new(),
             }),
             items: super::SecItems::default(),
             source: None,
@@ -539,6 +554,11 @@ impl DirectorySnapshot {
     #[cfg(any(test, feature = "test-support"))]
     pub fn set_unseen_favorites_for_test(&mut self, unseen: Vec<UnseenFavorite>) {
         Arc::make_mut(&mut self.data).unseen_favorites = unseen;
+    }
+
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn set_section_facts_for_test(&mut self, facts: Vec<SectionFacts>) {
+        Arc::make_mut(&mut self.data).facts = facts;
     }
 
     pub fn view(&self) -> DirectoryView<'_> {
@@ -581,6 +601,11 @@ impl<'a> DirectoryView<'a> {
     }
     pub fn unseen_favorites(self) -> &'a [UnseenFavorite] {
         &self.0.data.unseen_favorites
+    }
+    /// Each section's server facts, indexed like [`sections`](Self::sections); empty in a fixture
+    /// that did not set them.
+    pub fn section_facts(self) -> &'a [SectionFacts] {
+        &self.0.data.facts
     }
     #[allow(dead_code)]
     pub fn favorite_sections(self) -> &'a [(ServerId, i64, bool)] {
