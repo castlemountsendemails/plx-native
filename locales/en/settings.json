@@ -1252,7 +1252,7 @@
     "description": "Favorite libraries: button that saves this profile's favorite libraries and their order on the profile's own Plex server."
   },
   "settings.setup.save_detail": {
-    "value": "Keep these favorites and their order on your server.",
+    "value": "Keep these favorites on your server.",
     "description": "Favorite libraries: the line under Save setup before it is pressed."
   },
   "settings.setup.restore": {

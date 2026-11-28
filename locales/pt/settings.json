@@ -306,7 +306,7 @@
   "settings.playback.hdr_overlay.copy": "Quão brilhantes são os controlos e as legendas do leitor em HDR e Dolby Vision, quando o televisor os mostra muito mais brilhantes. Reduza se encandearem. 100% deixa-os como estão.",
   "settings.setup.section": "Configuração guardada",
   "settings.setup.save": "Guardar configuração",
-  "settings.setup.save_detail": "Guarda estes favoritos e a sua ordem no seu servidor.",
+  "settings.setup.save_detail": "Guarda estes favoritos no seu servidor.",
   "settings.setup.restore": "Restaurar configuração",
   "settings.setup.restore_saved": "Restaurar configuração guardada",
   "settings.setup.restore_detail": "Usa os favoritos guardados noutro televisor.",

@@ -306,7 +306,7 @@
   "settings.consent.placeholder.webos_codename_short": "nome in codice webOS",
   "settings.setup.section": "Configurazione salvata",
   "settings.setup.save": "Salva configurazione",
-  "settings.setup.save_detail": "Conserva questi preferiti e il loro ordine sul tuo server.",
+  "settings.setup.save_detail": "Conserva questi preferiti sul tuo server.",
   "settings.setup.restore": "Ripristina configurazione",
   "settings.setup.restore_saved": "Ripristina configurazione salvata",
   "settings.setup.restore_detail": "Usa i preferiti salvati da un altro televisore.",
