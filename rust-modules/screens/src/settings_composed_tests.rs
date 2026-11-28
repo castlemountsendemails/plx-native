@@ -336,7 +336,10 @@ fn composed_owner_favourites_footer_survives_left_down_and_idle_frames() {
     let (mut d, mut rig, id) = consent_opened_on(SettingsPage::Favourites, rig);
     seat(&mut d, id, 0);
     frame(&mut d, &mut rig, 32, vec![key(Key::Ok, tick(32))]); // local draft only
-    for (round, direction) in [Key::Left, Key::Down].into_iter().enumerate() {
+    let key_of = |t: plx_appkit::source_list::SrcTarget| plx_ui::form::FormId::key(&t).0;
+    let (save, restore) = (key_of(plx_appkit::source_list::SrcTarget::SaveSetup), key_of(plx_appkit::source_list::SrcTarget::RestoreSetup));
+    // LEFT off a library reaches the saved-setup rows under the copy; DOWN off Restore reaches Done.
+    for (round, (from, direction)) in [(0, Key::Left), (restore, Key::Down)].into_iter().enumerate() {
         let ms = 48 + round as u32 * 32;
         let screen = &d.nav.entry(id).unwrap().inst.as_ref().unwrap().screen;
         let mut groups = Vec::new();
@@ -344,12 +347,16 @@ fn composed_owner_favourites_footer_survives_left_down_and_idle_frames() {
         let table = groups.iter().find(|g| g.id == GroupId(0)).unwrap();
         assert!(table.len > 0, "actual Favourites rows must exist");
         assert!(groups.iter().any(|g| g.id == GroupId(1) && g.len == 1), "draft offers Done");
-        // The table's last row is the Restore setup button, whose element is its row key, not its index.
-        seat(&mut d, id, plx_ui::form::FormId::key(&plx_appkit::source_list::SrcTarget::RestoreSetup).0);
+        assert!(groups.iter().any(|g| g.id == GroupId(3) && g.len == 2), "Save and Restore");
+        seat(&mut d, id, from);
         frame(&mut d, &mut rig, ms, vec![key(direction, tick(ms))]);
-        assert_eq!(d.focus().unwrap().elem, registry::BAND, "{direction:?} reaches Done after reconciliation");
+        let landed = d.focus().unwrap().elem;
+        match direction {
+            Key::Left => assert!(landed == save || landed == restore, "LEFT reaches the saved-setup rows, got {landed:#x}"),
+            _ => assert_eq!(landed, registry::BAND, "DOWN reaches Done after reconciliation"),
+        }
         frame(&mut d, &mut rig, ms + 16, vec![]);
-        assert_eq!(d.focus().unwrap().elem, registry::BAND);
+        assert_eq!(d.focus().unwrap().elem, landed, "an idle frame keeps it there");
     }
     rig.stores.capture_browse(&mut rig.directory);
     assert_eq!(rig.directory.view().favorite_sections(), pins,

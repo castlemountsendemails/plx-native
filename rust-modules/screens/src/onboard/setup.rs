@@ -254,11 +254,11 @@ impl SetupRows {
         self.restore
     }
 
-    pub(super) fn append(&self, form: Form<SrcTarget, SrcTarget, std::convert::Infallible>)
-        -> Form<SrcTarget, SrcTarget, std::convert::Infallible> {
+    /// The aside's form, empty when first run has no setup to offer.
+    pub(super) fn form(&self) -> Form<SrcTarget, SrcTarget, std::convert::Infallible> {
         match rows(self.first_run, self.offered.is_some(), self.save, self.restore) {
-            Some(section) => form.section(section),
-            None => form,
+            Some(section) => Form::new().section(section),
+            None => Form::new(),
         }
     }
 }
@@ -400,7 +400,7 @@ mod tests {
         use plx_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
         use plx_ui::form::FormTable;
         let _g = plx_base::testlock::serial();
-        let frame_w = plx_ui::route_screen::RouteLayout::screen().sectioned_table().w;
+        let frame_w = plx_ui::route_screen::RouteLayout::screen().narrative.w;
         let notes = [
             Note::Idle, Note::Working, Note::Saved, Note::SaveFailed, Note::Nowhere, Note::Nothing,
             Note::RestoreFailed, Note::Restored { skipped: 0 }, Note::Restored { skipped: 12 },

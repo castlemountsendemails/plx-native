@@ -262,6 +262,8 @@ where
 pub const TABLE_GROUP: GroupId = GroupId(0);
 pub const BAND_GROUP: GroupId = GroupId(1);
 pub const ALERT_GROUP: GroupId = GroupId(2);
+/// A second table in the narrative column (`TableScreen::with_aside`).
+pub const ASIDE_GROUP: GroupId = GroupId(3);
 
 /// **The ONE activation path of every form page in the family** (docs/settings-form.md,
 /// "Navigation"): resolve the focus key to its row and either push the row's destination — a
