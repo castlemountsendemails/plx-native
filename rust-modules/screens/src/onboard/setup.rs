@@ -353,7 +353,7 @@ mod tests {
         let mut rows = SetupRows::new(false);
         out_with(&mut rows, Ask::Save);
         let directory = DirectoryView::empty_for_test();
-        let (then, cmd) = rows.press_save(directory);
+        let (then, cmd) = rows.press_save(directory, &[]);
         assert_eq!(then, Then::Nothing);
         assert!(cmd.is_none());
         let (then, cmd) = rows.press_restore(directory);
@@ -365,7 +365,7 @@ mod tests {
     fn with_no_server_of_its_own_save_says_so_and_sends_nothing() {
         let mut rows = SetupRows::new(false);
         let directory = DirectoryView::empty_for_test();
-        let (then, cmd) = rows.press_save(directory);
+        let (then, cmd) = rows.press_save(directory, &[]);
         assert_eq!(then, Then::Redraw);
         assert!(cmd.is_none());
         assert_eq!(rows.save, Note::Nowhere);
