@@ -312,10 +312,10 @@
   "settings.setup.restore_detail": "Usa os favoritos guardados noutro televisor.",
   "settings.setup.working": "Um momento…",
   "settings.setup.saved": "Configuração guardada",
-  "settings.setup.save_failed": "Não foi possível contactar o servidor, nada foi guardado",
+  "settings.setup.save_failed": "Sem ligação ao servidor, nada guardado",
   "settings.setup.nowhere": "Não há onde guardar a configuração",
   "settings.setup.nothing": "Ainda não há nada guardado",
-  "settings.setup.restore_failed": "Não foi possível contactar o servidor, nada foi restaurado",
+  "settings.setup.restore_failed": "Sem ligação ao servidor, nada restaurado",
   "settings.setup.restored": "Restaurada",
   "settings.setup.question": "Substituir as suas bibliotecas favoritas pela configuração guardada?",
   "settings.setup.body": "As bibliotecas que não estão na configuração guardada são desativadas neste televisor.",
@@ -326,8 +326,8 @@
     "other": "Restaurada, {count} bibliotecas não encontradas"
   },
   "settings.setup.none_found": {
-    "one": "Nada restaurado, {count} biblioteca não encontrada",
-    "many": "Nada restaurado, {count} de bibliotecas não encontradas",
-    "other": "Nada restaurado, {count} bibliotecas não encontradas"
+    "one": "Nada restaurado, {count} não encontrada",
+    "many": "Nada restaurado, {count} não encontradas",
+    "other": "Nada restaurado, {count} não encontradas"
   }
 }

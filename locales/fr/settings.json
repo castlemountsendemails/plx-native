@@ -326,8 +326,8 @@
     "other": "Restaurée, {count} bibliothèques introuvables"
   },
   "settings.setup.none_found": {
-    "one": "Rien n’a été restauré, {count} bibliothèque introuvable",
-    "many": "Rien n’a été restauré, {count} de bibliothèques introuvables",
-    "other": "Rien n’a été restauré, {count} bibliothèques introuvables"
+    "one": "Rien restauré, {count} introuvable",
+    "many": "Rien restauré, {count} introuvables",
+    "other": "Rien restauré, {count} introuvables"
   }
 }

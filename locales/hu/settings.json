@@ -309,10 +309,10 @@
   "settings.setup.restore_detail": "Másik tévén mentett kedvencek használata.",
   "settings.setup.working": "Egy pillanat…",
   "settings.setup.saved": "Beállítás mentve",
-  "settings.setup.save_failed": "A szerver nem érhető el, semmi sem lett mentve",
+  "settings.setup.save_failed": "A szerver nem érhető el, nincs mentés",
   "settings.setup.nowhere": "Nincs hová menteni a beállítást",
   "settings.setup.nothing": "Még nincs semmi mentve",
-  "settings.setup.restore_failed": "A szerver nem érhető el, semmi sem lett visszaállítva",
+  "settings.setup.restore_failed": "A szerver nem érhető el, nincs visszaállítás",
   "settings.setup.restored": "Visszaállítva",
   "settings.setup.question": "Lecseréled a kedvenc médiatárakat a mentett beállításra?",
   "settings.setup.body": "A mentett beállításban nem szereplő médiatárak ki lesznek kapcsolva ezen a tévén.",
@@ -322,7 +322,7 @@
     "other": "Visszaállítva, {count} médiatár nem található"
   },
   "settings.setup.none_found": {
-    "one": "Semmi sem lett visszaállítva, {count} médiatár nem található",
-    "other": "Semmi sem lett visszaállítva, {count} médiatár nem található"
+    "one": "Semmi sincs visszaállítva, {count} hiányzik",
+    "other": "Semmi sincs visszaállítva, {count} hiányzik"
   }
 }

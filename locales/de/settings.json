@@ -312,17 +312,17 @@
   "settings.setup.save_failed": "Server nicht erreichbar, nichts gespeichert",
   "settings.setup.nowhere": "Kein Ort zum Speichern der Einrichtung",
   "settings.setup.nothing": "Noch nichts gespeichert",
-  "settings.setup.restore_failed": "Server nicht erreichbar, nichts wiederhergestellt",
+  "settings.setup.restore_failed": "Server nicht erreichbar, nichts übernommen",
   "settings.setup.restored": "Wiederhergestellt",
   "settings.setup.question": "Deine Lieblingsmediatheken durch die gespeicherte Einrichtung ersetzen?",
   "settings.setup.body": "Mediatheken, die nicht in der gespeicherten Einrichtung sind, werden auf diesem Fernseher ausgeschaltet.",
   "settings.setup.confirm": "Wiederherstellen",
   "settings.setup.restored_skipped": {
-    "one": "Wiederhergestellt, {count} Mediathek nicht gefunden",
-    "other": "Wiederhergestellt, {count} Mediatheken nicht gefunden"
+    "one": "Wiederhergestellt, {count} fehlt",
+    "other": "Wiederhergestellt, {count} fehlen"
   },
   "settings.setup.none_found": {
-    "one": "Nichts wiederhergestellt, {count} Mediathek nicht gefunden",
-    "other": "Nichts wiederhergestellt, {count} Mediatheken nicht gefunden"
+    "one": "Nichts wiederhergestellt, {count} fehlt",
+    "other": "Nichts wiederhergestellt, {count} fehlen"
   }
 }

@@ -315,7 +315,7 @@
   "settings.setup.save_failed": "Server non raggiungibile, nulla è stato salvato",
   "settings.setup.nowhere": "Nessun posto dove salvare la configurazione",
   "settings.setup.nothing": "Ancora nulla di salvato",
-  "settings.setup.restore_failed": "Server non raggiungibile, nulla è stato ripristinato",
+  "settings.setup.restore_failed": "Server non raggiungibile, nulla ripristinato",
   "settings.setup.restored": "Ripristinata",
   "settings.setup.question": "Sostituire le tue librerie preferite con la configurazione salvata?",
   "settings.setup.body": "Le librerie che non sono nella configurazione salvata vengono disattivate su questo televisore.",
