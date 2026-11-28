@@ -759,6 +759,21 @@ fn a_restored_setup_answers_every_visible_library_and_keeps_an_unseen_servers() 
     t.watching("u-restore");
     let mut browse = TestBrowse::default();
     unseen_fixture(&mut browse);
+    let user = plx_plex::plex::session::current_profile_key();
+    let lib = |machine_id: &str, key| plx_plex::plex::session::PinnedLib {
+        machine_id: machine_id.into(), key, extensions: Default::default() };
+    assert!(plx_plex::plex::session::update(|s| {
+        let mut next = s.clone();
+        next.set_pins_for(&user, plx_plex::plex::session::HomePins {
+            user: user.clone(),
+            asked: true,
+            on: vec![lib("mach-0", 1), lib("mach-0", 2), lib("mach-1", 5)],
+            off: Vec::new(),
+            order: Vec::new(),
+            extensions: Default::default(),
+        });
+        Some(next)
+    }), "the saved answers are on disk, or the unseen server has nothing to keep");
     let epoch = browse.state.table_epoch();
 
     assert!(!browse.state.restore_pins(epoch.wrapping_add(1), &[1]), "another table's indices are ignored");

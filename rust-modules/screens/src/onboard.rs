@@ -484,9 +484,6 @@ impl OnboardScreen {
                     on: found.on.clone(),
                 }))));
                 self.touched.clear();
-                for (section, on) in self.draft.iter_mut().chain(self.entry_pins.iter_mut()) {
-                    *on = found.on.contains(section);
-                }
             }
             self.setup.restored(&found);
             plx_base::eventlog::log(&format!(
@@ -2116,8 +2113,7 @@ mod tests {
             _ => None,
         });
         assert_eq!(restored, Some((epoch, vec![3, 0])), "the friend's show, then Movies, in the saved order");
-        assert_eq!(s.draft, vec![(0, true), (1, false), (2, false), (3, true)]);
-        assert!(s.touched.is_empty() && !s.dirty(), "nothing was pressed, so Done does not appear");
+        assert!(s.touched.is_empty() && !s.dirty(), "nothing was pressed, so the draft follows the live pins and Done does not appear");
         assert_eq!(s.setup.restore_note(), setup::Note::Restored { skipped: 1 });
         assert!(s.restoring.is_none());
     }

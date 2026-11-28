@@ -306,7 +306,7 @@
   "settings.setup.save_detail": "Diese Favoriten und ihre Reihenfolge auf deinem Server sichern.",
   "settings.setup.restore": "Einrichtung wiederherstellen",
   "settings.setup.restore_saved": "Gespeicherte Einrichtung wiederherstellen",
-  "settings.setup.restore_detail": "Die auf einem anderen Fernseher gespeicherten Favoriten verwenden.",
+  "settings.setup.restore_detail": "Favoriten von einem anderen Fernseher verwenden.",
   "settings.setup.working": "Einen Moment …",
   "settings.setup.saved": "Einrichtung gespeichert",
   "settings.setup.save_failed": "Server nicht erreichbar, nichts gespeichert",

@@ -344,7 +344,8 @@ fn composed_owner_favourites_footer_survives_left_down_and_idle_frames() {
         let table = groups.iter().find(|g| g.id == GroupId(0)).unwrap();
         assert!(table.len > 0, "actual Favourites rows must exist");
         assert!(groups.iter().any(|g| g.id == GroupId(1) && g.len == 1), "draft offers Done");
-        seat(&mut d, id, table.len as u32 - 1);
+        // The table's last row is the Restore setup button, whose element is its row key, not its index.
+        seat(&mut d, id, plx_ui::form::FormId::key(&plx_appkit::source_list::SrcTarget::RestoreSetup).0);
         frame(&mut d, &mut rig, ms, vec![key(direction, tick(ms))]);
         assert_eq!(d.focus().unwrap().elem, registry::BAND, "{direction:?} reaches Done after reconciliation");
         frame(&mut d, &mut rig, ms + 16, vec![]);
