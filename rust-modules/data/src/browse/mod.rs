@@ -2408,10 +2408,9 @@ impl BrowseState {
         self.recorded = Some(record.clone());
         self.reconcile_pins(Some(record));
     }
-    /// A restored saved setup: every library in the table is answered, `on` as the favorites in
-    /// that rail order and the rest Off. Servers the table cannot see keep their answers
-    /// (`carry_forward` in the pins write, unseen favorites in the reorder). Refused when the
-    /// table was reset since the screen read the indices, or when nothing would be on.
+    /// Applies a restored setup: `on` become the favorites in rail order and every other library is
+    /// Off. Servers the table cannot see keep their answers. Refused when the table was reset since
+    /// the indices were read, or when nothing would be on.
     fn restore_pins(&mut self, epoch: u32, on: &[usize]) -> bool {
         let on: Vec<usize> = on.iter().copied().filter(|&i| i < self.sections.len()).collect();
         if epoch != self.table_epoch() || on.is_empty() {

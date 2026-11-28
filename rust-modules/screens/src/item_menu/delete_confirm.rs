@@ -1,7 +1,6 @@
-//! The confirm the card menu's Delete row opens: the shared `plx_appkit::confirm`, Cancel focused
-//! first. The menu does not dismiss on the Delete row; only the Delete answer reports the action.
-//! The alert's question must be `'static`, so it is a fixed line and the item's title and what is
-//! deleted ride in the body paragraphs.
+//! A Cancel-first confirm on the shared `plx_appkit::confirm`. The menu stays open under it; only
+//! the Delete answer reports the action. The alert's question must be `'static`, so it is a fixed
+//! line, and the item's title and what is deleted ride in the body paragraphs.
 
 use std::borrow::Cow;
 use std::os::raw::c_int;
@@ -11,7 +10,6 @@ use plx_platform::i18n::msg;
 
 pub use plx_appkit::confirm::Verdict;
 
-/// The menu's confirm.
 pub type DeleteConfirm = plx_appkit::confirm::Confirm;
 
 /// The answers' elements. The menu's own group is `GroupId(0)` and its row keys are 1 to 12, so

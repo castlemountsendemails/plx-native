@@ -1,7 +1,7 @@
-//! Favorite libraries' saved-setup rows: Save setup and Restore setup in Settings, and Restore saved
-//! setup on the first-run list once this profile is found to have one. Requests leave as
-//! `PreferenceCmd::SaveSetup` / `ReadSetup`; the answer comes back on a channel [`SetupRows::poll`]
-//! reads each tick. Each row's sub-line says how its last press went.
+//! The saved-setup rows on Favorite libraries: Save and Restore in Settings, and Restore on the
+//! first-run list when this profile has a setup. Requests go out as `PreferenceCmd`; the answer
+//! returns on a channel that [`SetupRows::poll`] reads each tick. Each row's sub-line shows how
+//! its last press went.
 
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 
@@ -14,7 +14,6 @@ use plx_ui::table::Row;
 
 use super::super::registry::{PreferenceCmd, SetupReply};
 
-/// What a row's sub-line says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Note {
     /// Nothing pressed yet: the row's own description.
@@ -46,7 +45,6 @@ impl Note {
     }
 }
 
-/// Which request is out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ask {
     Save,
@@ -65,7 +63,6 @@ pub(super) struct Home {
     pub(super) kind: &'static str,
 }
 
-/// The profile's own server: the first household server whose machine id is known.
 pub(super) fn home(directory: DirectoryView<'_>) -> Option<Home> {
     let facts = directory.section_facts();
     directory.sections().iter().zip(facts).find_map(|(section, fact)| {
@@ -74,7 +71,6 @@ pub(super) fn home(directory: DirectoryView<'_>) -> Option<Home> {
     })
 }
 
-/// The favorites as a setup, in rail order.
 pub(super) fn favorites(directory: DirectoryView<'_>) -> Vec<SavedLib> {
     let sections = directory.sections();
     let facts = directory.section_facts();
@@ -93,7 +89,6 @@ pub(super) fn favorites(directory: DirectoryView<'_>) -> Vec<SavedLib> {
         .collect()
 }
 
-/// Match a saved setup against this device's libraries.
 pub(super) fn matched(saved: &[SavedLib], directory: DirectoryView<'_>) -> Matched {
     let facts = directory.section_facts();
     let device: Vec<DeviceLib<'_>> = directory
@@ -144,7 +139,6 @@ impl SetupRows {
         cmd(reply)
     }
 
-    /// First run: once the profile's own server is known, ask it once for a setup to offer.
     pub(super) fn probe(&mut self, directory: DirectoryView<'_>) -> Option<PreferenceCmd> {
         if !self.first_run || self.probed || self.out.is_some() {
             return None;
@@ -192,7 +186,6 @@ impl SetupRows {
         (Then::Redraw, Some(cmd))
     }
 
-    /// Read the answer to the request that is out, if it has come.
     pub(super) fn poll(&mut self) -> Then {
         let Some((ask, answer)) = &self.out else { return Then::Nothing };
         let reply = match answer.try_recv() {
@@ -253,7 +246,6 @@ impl SetupRows {
         self.restore
     }
 
-    /// Append the rows to the Favorite libraries form.
     pub(super) fn append(&self, form: Form<SrcTarget, SrcTarget, std::convert::Infallible>)
         -> Form<SrcTarget, SrcTarget, std::convert::Infallible> {
         match rows(self.first_run, self.offered.is_some(), self.save, self.restore) {
@@ -395,7 +387,6 @@ mod tests {
         assert_eq!(rows.restore, Note::NoneFound { skipped: 3 });
     }
 
-    /// Every sub-line either row can show fits the Favorite libraries column, in every language.
     #[test]
     fn every_setup_line_fits_its_column_in_every_language() {
         use plx_platform::i18n::{language_on_this_thread_for_test, SHIPPED};

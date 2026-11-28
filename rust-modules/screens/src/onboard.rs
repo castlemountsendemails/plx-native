@@ -123,9 +123,7 @@ pub struct OnboardScreen {
     /// because the route flip is drained after the frame that asked for it, so a second `Tick` can
     /// arrive first — and the commit it would repeat is an `ApplyPins` plus a second `OnboardDone`.
     self_answered: bool,
-    /// The saved-setup rows under the libraries.
     setup: setup::SetupRows,
-    /// Restore setup's Cancel-first confirm, and the setup it would apply.
     confirm: plx_appkit::confirm::Confirm,
     restoring: Option<Vec<plx_plex::plex::saved_setup::SavedLib>>,
     /// First run: the next fresh `Enter` on the table is this page's own (focus back from the
@@ -448,7 +446,6 @@ impl OnboardScreen {
         if self.settings { MachineId::Instance(InstanceId(0)) } else { fx.from() }
     }
 
-    /// OK on Save setup or a restore row.
     fn press_setup<H: DirectoryLike>(&mut self, target: SrcTarget, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
         let (then, cmd) = match target {
             SrcTarget::SaveSetup => self.setup.press_save(directory),
@@ -477,8 +474,7 @@ impl OnboardScreen {
         }
     }
 
-    /// The Restore confirm was answered. Restore applies the saved favorites that match a library
-    /// here and leaves the draft reading them; Cancel changes nothing. Focus goes back to the list.
+    /// Restore applies the saved favorites that match a library here; Cancel changes nothing.
     fn confirm_answered<H: DirectoryLike>(&mut self, restore: bool, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
         if let (true, Some(saved)) = (restore, self.restoring.take()) {
             let found = setup::matched(&saved, directory);
@@ -2076,7 +2072,6 @@ mod tests {
         plx_plex::plex::saved_setup::SavedLib { server: server.into(), key, name: name.into(), kind: kind.into() }
     }
 
-    /// Save setup sends this profile's favorites, in rail order, to its own (household) server.
     #[test]
     fn save_setup_sends_the_favorites_to_the_household_server() {
         let _g = plx_base::testlock::serial();
@@ -2101,8 +2096,6 @@ mod tests {
         assert!(again.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Preferences(_)))), "a second press waits for the first");
     }
 
-    /// Restore applies the matched libraries in the saved order, answers every other library Off,
-    /// counts the one this device lacks, and leaves the draft reading what was restored.
     #[test]
     fn restore_applies_the_matched_libraries_and_counts_the_missing_one() {
         let _g = plx_base::testlock::serial();
@@ -2129,7 +2122,6 @@ mod tests {
         assert!(s.restoring.is_none());
     }
 
-    /// Cancel on the confirm changes nothing, and a setup with no library here changes nothing.
     #[test]
     fn cancel_or_no_match_restores_nothing() {
         let _g = plx_base::testlock::serial();
@@ -2151,8 +2143,6 @@ mod tests {
         assert_eq!(s.setup.restore_note(), setup::Note::NoneFound { skipped: 1 });
     }
 
-    /// First run still sends the container's default table entry to the band, but not the
-    /// confirm's own group, and not its own return to the restore row.
     #[test]
     fn first_run_redirects_only_the_containers_table_entry() {
         let _g = plx_base::testlock::serial();

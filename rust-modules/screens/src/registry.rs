@@ -100,9 +100,8 @@ pub enum PreferenceCmd {
     /// The Interface resolution picked in its picker: install-wide, applied at the next launch. The
     /// app writes it through the session; `reply` learns whether the write was durable.
     UiResolution { mode: plx_plex::plex::session::UiResolution, reply: std::sync::mpsc::Sender<bool> },
-    /// Favorite libraries > Save setup: write `summary` (`plx_plex::plex::saved_setup::encode`) to
-    /// the profile's own server. `section` and `kind` name one of that server's libraries, for a
-    /// setup playlist that has to be created.
+    /// Write `summary` to the profile's own server. `section` and `kind` name one of that server's
+    /// libraries, for a playlist that has to be created.
     SaveSetup {
         server: plx_plex::plex::ServerId,
         summary: String,
@@ -110,16 +109,12 @@ pub enum PreferenceCmd {
         kind: &'static str,
         reply: std::sync::mpsc::Sender<SetupReply>,
     },
-    /// Favorite libraries > Restore setup, and the first-run list's check for one: read the
-    /// profile's saved setup from its own server.
     ReadSetup { server: plx_plex::plex::ServerId, reply: std::sync::mpsc::Sender<SetupReply> },
 }
 
-/// What a saved-setup request came back with.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SetupReply {
     Saved,
-    /// The saved setup's summary text.
     Found(String),
     Nothing,
     /// Unreachable, refused, or an answer that would not parse.

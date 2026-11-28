@@ -1,8 +1,7 @@
-//! A yes/no confirm a screen hosts: a `DecisionAlert` with Cancel focused first, whose two answers
-//! form the host's only focus group while it is open. The card menu's Delete and Favorite
-//! libraries' Restore setup ask through it.
+//! A yes/no confirm a screen hosts: a `DecisionAlert` with Cancel focused first. Its two answers
+//! are the host's only focus group while open.
 //!
-//! The host routes its events through [`Confirm::step`] first and asks the `Focusable` hooks here
+//! The host routes events through [`Confirm::step`] first and asks the `Focusable` hooks here
 //! before its own; each answers `None` (or `Verdict::Pass`) while the confirm is closed.
 
 use std::borrow::Cow;
@@ -154,7 +153,6 @@ impl Confirm {
         self.is_open().then(|| self.owns(key).then_some(self.spec.group))
     }
 
-    /// `Focusable::neighbour` while open: Left and Right between the two answers.
     pub fn neighbour(&self, key: FocusKey<u32>, dir: Dir) -> Option<Step<u32>> {
         if !self.is_open() {
             return None;
@@ -166,7 +164,6 @@ impl Confirm {
         })
     }
 
-    /// `Focusable::place` while open.
     pub fn place(&self, key: u32) -> Option<Option<Placed>> {
         if !self.is_open() {
             return None;
@@ -191,12 +188,10 @@ impl Confirm {
         }))
     }
 
-    /// `Focusable::seat` for the answers' group: Cancel.
     pub fn seat(&self, g: GroupId, entry: EntryId) -> Option<FocusKey<u32>> {
         (g == self.spec.group).then(|| Self::key(entry, self.spec.cancel))
     }
 
-    /// Draw over the host, and register the answers' stops once the sheet has settled.
     pub fn draw<H: Host<Elem = u32>>(&mut self, f: &mut DrawFrame<'_, '_, H>, entry: EntryId) {
         if !self.alert.visible() {
             return;
@@ -249,7 +244,6 @@ mod tests {
         assert!(c.neighbour(FocusKey { entry: EntryId(0), elem: 100 }, Dir::Right).is_none());
     }
 
-    /// The seat is Cancel, in the spec's own group only.
     #[test]
     fn the_seat_is_cancel_in_its_own_group() {
         let c = Confirm::new(spec());

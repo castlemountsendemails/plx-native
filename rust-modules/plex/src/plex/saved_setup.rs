@@ -1,10 +1,7 @@
-//! The saved setup: one profile's favorite libraries in rail order, kept as JSON in the summary of
-//! one smart playlist on that profile's own server, so another device can restore them.
-//!
-//! PMS keeps playlists per user, so the playlist a managed profile writes is its own and no other
-//! profile reads it. A plain playlist cannot be created empty (`POST /playlists` without `uri` is a
-//! 400), so this is a smart playlist whose filter matches nothing. The summary goes in the query
-//! string: 16 KB round-tripped on PMS 1.43.5 and 30 KB was refused, so a longer setup is not sent.
+//! One profile's favorite libraries in rail order, kept as JSON in the summary of a smart playlist
+//! on that profile's own server. PMS keeps playlists per user, so no other profile reads it.
+//! A plain playlist cannot be created empty, so the smart playlist's filter matches nothing.
+//! The summary travels in the query string, which PMS caps well below 30 KB.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,15 +12,13 @@ pub const PLAYLIST_TITLE: &str = "PlxNative saved setup (not for viewing)";
 /// A title no library item has, so the smart playlist holds nothing.
 const NO_MATCH: &str = "plxnative-saved-setup-matches-nothing";
 const FORMAT: u32 = 1;
-/// The longest summary sent, under the 16 KB that was seen to work.
+/// The longest summary sent, below the size PMS accepts in a query string.
 const LONGEST_SUMMARY: usize = 12_000;
 
-/// One saved favorite.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SavedLib {
     /// The server's `machineIdentifier`.
     pub server: String,
-    /// The section key on that server.
     pub key: i64,
     pub name: String,
     /// The wire type, `movie` or `show`.
@@ -119,7 +114,6 @@ impl Client {
         }
     }
 
-    /// Read this profile's saved setup from this server.
     pub fn read_saved_setup(&self) -> ReadOutcome {
         let rating_key = match self.find_setup_playlist() {
             Ok(Some(rating_key)) => rating_key,

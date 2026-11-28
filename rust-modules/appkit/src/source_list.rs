@@ -60,9 +60,9 @@ pub enum SrcTarget {
     /// browse (Browse level) or favourite (OnHome level) this section
     Library(usize),
     Recheck,
-    /// Favorite libraries' Save setup row (the onboard screen appends it).
+    /// Save setup row, appended by the onboard screen rather than this list.
     SaveSetup,
-    /// Favorite libraries' Restore setup row, and the first-run list's Restore saved setup.
+    /// Restore setup row, also offered on the first-run list.
     RestoreSetup,
 }
 
