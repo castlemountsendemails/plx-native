@@ -448,7 +448,7 @@ impl OnboardScreen {
 
     fn press_setup<H: DirectoryLike>(&mut self, target: SrcTarget, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
         let (then, cmd) = match target {
-            SrcTarget::SaveSetup => self.setup.press_save(directory),
+            SrcTarget::SaveSetup => self.setup.press_save(directory, &self.draft),
             SrcTarget::RestoreSetup => self.setup.press_restore(directory),
             _ => return,
         };
@@ -2091,6 +2091,26 @@ mod tests {
         );
         let (_, again) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
         assert!(again.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Preferences(_)))), "a second press waits for the first");
+    }
+
+    #[test]
+    fn save_setup_sends_what_the_screen_shows_before_done() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-save-draft");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        s.toggle_row(SrcTarget::Library(0), browse.capture());
+        let (_, effects) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
+        let summary = effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Preferences(super::super::registry::PreferenceCmd::SaveSetup { summary, .. })) => Some(summary.clone()),
+            _ => None,
+        });
+        assert_eq!(
+            plx_plex::plex::saved_setup::decode(&summary.expect("Save setup sent a save")),
+            Some(vec![saved("mac-mini", 2, "TV Shows", "show")]),
+            "Movies is Off on screen and not yet Done, so it is left out"
+        );
     }
 
     #[test]

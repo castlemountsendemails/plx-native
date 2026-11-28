@@ -71,13 +71,21 @@ pub(super) fn home(directory: DirectoryView<'_>) -> Option<Home> {
     })
 }
 
-pub(super) fn favorites(directory: DirectoryView<'_>) -> Vec<SavedLib> {
+/// The favorites as the screen shows them: the draft's answers laid over the stored pins. Those
+/// still in the stored rail keep its order; a library turned On since goes after them.
+pub(super) fn favorites(directory: DirectoryView<'_>, draft: &[(usize, bool)]) -> Vec<SavedLib> {
     let sections = directory.sections();
     let facts = directory.section_facts();
-    directory
-        .favorite_order()
-        .iter()
-        .filter_map(|&i| {
+    let stored = directory.favorite_order();
+    let on = |i: usize| {
+        sections.get(i).is_some_and(|section| {
+            draft.iter().find(|(id, _)| *id == section.row.section).map_or(section.row.pinned, |&(_, on)| on)
+        })
+    };
+    let rail = stored.iter().copied().filter(|&i| on(i));
+    let added = (0..sections.len()).filter(|&i| on(i) && !stored.contains(&i));
+    rail.chain(added)
+        .filter_map(|i| {
             let (section, fact) = (sections.get(i)?, facts.get(i)?);
             (!fact.machine_id.is_empty()).then(|| SavedLib {
                 server: fact.machine_id.clone(),
@@ -149,7 +157,7 @@ impl SetupRows {
     }
 
     /// OK on Save setup. Ignored while a request is out.
-    pub(super) fn press_save(&mut self, directory: DirectoryView<'_>) -> (Then, Option<PreferenceCmd>) {
+    pub(super) fn press_save(&mut self, directory: DirectoryView<'_>, draft: &[(usize, bool)]) -> (Then, Option<PreferenceCmd>) {
         if self.first_run || self.out.is_some() {
             return (Then::Nothing, None);
         }
@@ -158,7 +166,7 @@ impl SetupRows {
             return (Then::Redraw, None);
         };
         self.save = Note::Working;
-        let summary = saved_setup::encode(&favorites(directory));
+        let summary = saved_setup::encode(&favorites(directory, draft));
         let cmd = self.send(Ask::Save, |reply| PreferenceCmd::SaveSetup {
             server: home.server,
             summary,
