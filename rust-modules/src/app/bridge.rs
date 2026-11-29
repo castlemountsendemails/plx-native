@@ -3444,9 +3444,11 @@ fn rail_reorder(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, tick: Tick, mut i
 
 /// Holding Up on the rail for `press::LONG_MS` moves focus to Home. A tap still steps one stop, and
 /// Up repeats are swallowed so a hold never walks the list. Runs after `rail_reorder`, so a favorite
-/// being moved keeps its own Up handling.
+/// being moved keeps its own Up handling. Only while the page has the keys: a surface opened from
+/// the rail (Settings) leaves the page's focus on the rail underneath it.
 fn rail_up_jump(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, tick: Tick, mut inputs: Vec<InputEvent<u32>>) -> Vec<InputEvent<u32>> {
-    let focused = if d.top_arg().is_some_and(wears_tab_bar) && !rig.chrome.rail_moving() {
+    let page_has_keys = d.nav.top_page().is_some_and(|page| d.nav.input_owner() == Some(InputOwner::Entry(page.id)));
+    let focused = if d.top_arg().is_some_and(wears_tab_bar) && page_has_keys && !rig.chrome.rail_moving() {
         rig.chrome.focused_key(Bridge::home_focus(d))
     } else {
         None
@@ -4318,5 +4320,61 @@ mod preference_effect_tests {
         assert_eq!(plx_media::route::quality(), quality);
         assert_eq!(plx_media::route::direct_play_mode(), mode);
         assert_eq!(std::fs::read(temp.path()).unwrap(), before);
+    }
+}
+
+#[cfg(test)]
+mod rail_up_jump_tests {
+    use super::*;
+
+    fn up_repeat(ms: u32) -> InputEvent<u32> {
+        InputEvent {
+            at: Tick { ms, dt_us: 16_000 },
+            source: Source::Sdl,
+            kind: InputKind::Key { key: Key::Up, sym: 0, wcode: 0, edge: Edge::Repeat, at_edge: false },
+        }
+    }
+
+    /// Home with its remembered focus on the rail's More stop, and `surface` presented over it.
+    fn home_on_the_rail(surface: Option<AppArg>) -> (Dispatcher<AppHost>, Bridge) {
+        let mut d = Dispatcher::<AppHost>::new();
+        let mut rig = Bridge::for_test(|| 0);
+        show_page(&mut d, AppArg::Home);
+        frame(&mut d, &mut rig, Tick { ms: 0, dt_us: 16_000 }, vec![]);
+        if let Some(arg) = surface {
+            d.nav.next_style = Style::Compact;
+            d.request(MachineId::Nav, NavOp::Present(arg));
+            frame(&mut d, &mut rig, Tick { ms: 16, dt_us: 16_000 }, vec![]);
+        }
+        rig.chrome.seed_for_test("Sam", "S");
+        let rail = plx_ui::widgets::TAB_KEY_MORE;
+        assert!(rig.chrome.keys.contains(&rail), "premise: More is a rail stop");
+        let page = d.nav.top_page().expect("Home").id;
+        d.input.engine.set(InputOwner::Entry(page), FocusKey { entry: page, elem: rail }, None, plx_machine::machine::By::Restore);
+        assert_eq!(Bridge::home_focus(&d).map(|k| k.elem), Some(rail), "premise: Home remembers the rail");
+        (d, rig)
+    }
+
+    #[test]
+    fn a_held_up_on_the_rail_walks_nowhere() {
+        let _g = plx_base::testlock::serial();
+        let (mut d, mut rig) = home_on_the_rail(None);
+        let kept = rail_up_jump(&mut d, &mut rig, Tick { ms: 100, dt_us: 16_000 }, vec![up_repeat(100)]);
+        assert!(kept.is_empty(), "the rail swallows Up repeats so a hold jumps to Home instead");
+    }
+
+    /// Reported on the Fire TV: holding Up in Settings > Favorite libraries did not scroll, while
+    /// holding Down did. Settings was opened from the rail, so Home's remembered focus was still a
+    /// rail stop under the surface.
+    #[test]
+    fn a_held_up_reaches_a_surface_opened_over_the_rail() {
+        let _g = plx_base::testlock::serial();
+        let surface = every_surface_arg().into_iter().find(|arg| !matches!(arg, AppArg::PlayerOverlay(_)))
+            .expect("a surface Home can present");
+        let (mut d, mut rig) = home_on_the_rail(Some(surface));
+        let page = d.nav.top_page().expect("Home").id;
+        assert_ne!(d.nav.input_owner(), Some(InputOwner::Entry(page)), "premise: the surface owns input");
+        let kept = rail_up_jump(&mut d, &mut rig, Tick { ms: 100, dt_us: 16_000 }, vec![up_repeat(100)]);
+        assert_eq!(kept.len(), 1, "the surface on top gets the held Up");
     }
 }

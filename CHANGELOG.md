@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.43] - 2026-11-28
+
+### Fixed
+- Holding Up in a screen opened from the nav rail, such as Settings > Favorite libraries, scrolls again; before, it did nothing while holding Down worked. Holding Up on the rail itself still jumps to Home. Checked so far on one Fire TV Stick (3rd gen). Shared code: the LG app gets the same.
+
 ## [0.2.42] - 2026-11-28
 
 ### Added
