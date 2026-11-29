@@ -5,7 +5,7 @@ Applies to PlxNative 0.6.0. Last updated 4 September 2026.
 ## Who is responsible for PlxNative data
 
 Samuel Shlozberg is responsible only for data PlxNative stores locally and for optional reports you
-choose to share. Contact: `support@plxnative.com`.
+choose to share. Contact: <https://github.com/castlemountsendemails/plx-native/issues>.
 
 ## Plex services
 
@@ -298,8 +298,8 @@ report is sent only when you press Send report; quote the Report ID it showed to
 
 ## Contact and non-affiliation
 
-Privacy questions may be sent to `support@plxnative.com`. Security vulnerabilities may be reported
-privately through GitHub Security Advisories for `GLinnik21/plx-native`.
+Privacy questions and security reports can be opened as an issue at
+<https://github.com/castlemountsendemails/plx-native/issues>.
 
 PlxNative is an independent, unofficial application. It is not produced by, endorsed by, or
 affiliated with Plex, Inc. or LG Electronics Inc.
