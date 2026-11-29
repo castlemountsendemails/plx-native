@@ -303,5 +303,31 @@
   "settings.playback.hdr_overlay.full": "100%",
   "settings.playback.hdr_overlay.three_quarters": "75%",
   "settings.playback.hdr_overlay.half": "50%",
-  "settings.playback.hdr_overlay.copy": "Quão brilhantes são os controlos e as legendas do leitor em HDR e Dolby Vision, quando o televisor os mostra muito mais brilhantes. Reduza se encandearem. 100% deixa-os como estão."
+  "settings.playback.hdr_overlay.copy": "Quão brilhantes são os controlos e as legendas do leitor em HDR e Dolby Vision, quando o televisor os mostra muito mais brilhantes. Reduza se encandearem. 100% deixa-os como estão.",
+  "settings.setup.section": "Configuração guardada",
+  "settings.setup.save": "Guardar configuração",
+  "settings.setup.save_detail": "Guarda estes favoritos no seu servidor.",
+  "settings.setup.restore": "Restaurar configuração",
+  "settings.setup.restore_saved": "Restaurar configuração guardada",
+  "settings.setup.restore_detail": "Usa os favoritos guardados noutro televisor.",
+  "settings.setup.working": "Um momento…",
+  "settings.setup.saved": "Configuração guardada",
+  "settings.setup.save_failed": "Sem ligação ao servidor, nada guardado",
+  "settings.setup.nowhere": "Não há onde guardar a configuração",
+  "settings.setup.nothing": "Ainda não há nada guardado",
+  "settings.setup.restore_failed": "Sem ligação ao servidor, nada restaurado",
+  "settings.setup.restored": "Restaurada",
+  "settings.setup.question": "Substituir as suas bibliotecas favoritas pela configuração guardada?",
+  "settings.setup.body": "As bibliotecas que não estão na configuração guardada são desativadas neste televisor.",
+  "settings.setup.confirm": "Restaurar",
+  "settings.setup.restored_skipped": {
+    "one": "Restaurada, {count} biblioteca não encontrada",
+    "many": "Restaurada, {count} de bibliotecas não encontradas",
+    "other": "Restaurada, {count} bibliotecas não encontradas"
+  },
+  "settings.setup.none_found": {
+    "one": "Nada restaurado, {count} não encontrada",
+    "many": "Nada restaurado, {count} não encontradas",
+    "other": "Nada restaurado, {count} não encontradas"
+  }
 }

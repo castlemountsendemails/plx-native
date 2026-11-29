@@ -3,7 +3,15 @@
 ## [0.2.43] - 2026-11-28
 
 ### Fixed
-- Holding Up in a screen opened from the nav rail, such as Settings > Favorite libraries, scrolls again; before, it did nothing while holding Down worked. Holding Up on the rail itself still jumps to Home. Not yet tried on any device. Shared code: the LG app gets the same.
+- Holding Up in a screen opened from the nav rail, such as Settings > Favorite libraries, scrolls again; before, it did nothing while holding Down worked. Holding Up on the rail itself still jumps to Home. Checked so far on one Fire TV Stick (3rd gen). Shared code: the LG app gets the same.
+
+## [0.2.42] - 2026-11-28
+
+### Added
+- Saved setup: Settings > Favorite libraries has a "Saved setup" section on the left, under the page's description. "Save setup" keeps this profile's favorite libraries as the list shows them, including changes not yet confirmed with Done, in their rail order, on the profile's own Plex server, in a playlist named "PlxNative saved setup (not for viewing)" that matches no titles. "Restore setup" asks first, focused on Cancel ("Replace your favorite libraries with the saved setup?"), then makes the saved libraries the favorites in the saved order and turns every other library on this TV off. A saved library is found by its server and number, else by its name and type on that server; one it cannot find is skipped and counted. Libraries on a server this TV cannot reach keep their answers, and other profiles are untouched. The line under each button says how it went: "Setup saved", "Nowhere to save the setup", "Nothing saved yet", "Restored", "Restored, 2 libraries not found", or that the server could not be reached and nothing changed. The first-run library list shows "Restore saved setup" when this profile has one. Checked so far on one Fire TV Stick (3rd gen). Shared code: the LG app gets the same. The non-English wording is a first draft, not a translator's.
+
+### Changed
+- The card menu's Delete confirm now runs on a confirm shared with Restore setup; it looks and behaves as before.
 
 ## [0.2.41] - 2026-11-15
 

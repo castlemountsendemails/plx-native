@@ -20,7 +20,7 @@ pub use crate::browse::{
 pub use crate::browse::section_hubs::{HubsId, HubsSnapshot, HubsView, Publication};
 #[allow(unused_imports)] // Shared owner vocabulary; some members are feature/test specific.
 pub use crate::browse::view::{
-    DirectorySnapshot, DirectoryView, ListingId, ListingSnapshot, ListingView, SectionView, UnseenFavorite,
+    DirectorySnapshot, DirectoryView, ListingId, ListingSnapshot, ListingView, SectionFacts, SectionView, UnseenFavorite,
 };
 
 /// Owner-aware first-run gate shared by boot and login. The retained directory is the granted
@@ -82,6 +82,10 @@ pub enum BrowseCmd {
     /// otherwise unchanged. `order` is every current favorite's section index, in the order the
     /// rail should now show them — the rail's own working order at the moment OK dropped it.
     ReorderFavorites(Vec<usize>),
+    /// A restored saved setup: `on` (section indices, in rail order) are the favorites and every
+    /// other library in the table is answered Off. Ignored when the table's `epoch` has moved
+    /// since the indices were read.
+    RestorePins { epoch: u32, on: Vec<usize> },
     RetryDiscovery,
     /// The profile/account switch: wipe everything and supersede everything in flight.
     Reset,

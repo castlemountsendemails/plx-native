@@ -306,5 +306,33 @@
   "settings.consent.placeholder.random_id": "выпадковы id",
   "settings.consent.placeholder.project_key": "ключ праекта",
   "settings.consent.placeholder.app_version": "версія праграмы",
-  "settings.consent.placeholder.webos_codename_short": "кодавая назва webOS"
+  "settings.consent.placeholder.webos_codename_short": "кодавая назва webOS",
+  "settings.setup.section": "Захаваная наладка",
+  "settings.setup.save": "Захаваць наладку",
+  "settings.setup.save_detail": "Захаваць гэтыя абраныя на серверы.",
+  "settings.setup.restore": "Аднавіць наладку",
+  "settings.setup.restore_saved": "Аднавіць захаваную наладку",
+  "settings.setup.restore_detail": "Абраныя з іншага тэлевізара.",
+  "settings.setup.working": "Хвілінку…",
+  "settings.setup.saved": "Наладка захавана",
+  "settings.setup.save_failed": "Сервер недаступны, нічога не захавана",
+  "settings.setup.nowhere": "Няма дзе захаваць наладку",
+  "settings.setup.nothing": "Пакуль нічога не захавана",
+  "settings.setup.restore_failed": "Сервер недаступны, нічога не адноўлена",
+  "settings.setup.restored": "Адноўлена",
+  "settings.setup.question": "Замяніць абраныя бібліятэкі захаванай наладкай?",
+  "settings.setup.body": "Бібліятэкі, якіх няма ў захаванай наладцы, будуць выключаны на гэтым тэлевізары.",
+  "settings.setup.confirm": "Аднавіць",
+  "settings.setup.restored_skipped": {
+    "one": "Адноўлена, {count} бібліятэка не знойдзена",
+    "few": "Адноўлена, {count} бібліятэкі не знойдзены",
+    "many": "Адноўлена, {count} бібліятэк не знойдзена",
+    "other": "Адноўлена, {count} бібліятэкі не знойдзена"
+  },
+  "settings.setup.none_found": {
+    "one": "Нічога не адноўлена, {count} не знойдзена",
+    "few": "Нічога не адноўлена, {count} не знойдзены",
+    "many": "Нічога не адноўлена, {count} не знойдзена",
+    "other": "Нічога не адноўлена, {count} не знойдзена"
+  }
 }

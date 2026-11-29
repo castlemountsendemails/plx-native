@@ -2408,6 +2408,20 @@ impl BrowseState {
         self.recorded = Some(record.clone());
         self.reconcile_pins(Some(record));
     }
+    /// Applies a restored setup: `on` become the favorites in rail order and every other library is
+    /// Off. Servers the table cannot see keep their answers. Refused when the table was reset since
+    /// the indices were read, or when nothing would be on.
+    fn restore_pins(&mut self, epoch: u32, on: &[usize]) -> bool {
+        let on: Vec<usize> = on.iter().copied().filter(|&i| i < self.sections.len()).collect();
+        if epoch != self.table_epoch() || on.is_empty() {
+            plx_base::eventlog::log("browse: a restored setup for another table, or with nothing on, was ignored");
+            return false;
+        }
+        let answers: Vec<(usize, bool)> = (0..self.sections.len()).map(|i| (i, on.contains(&i))).collect();
+        self.apply_pins(&answers);
+        self.reorder_favorites(&on);
+        true
+    }
     fn retry_discovery(&mut self) {
         for source in &mut self.sources {
             if !source.sections_done {
@@ -2728,6 +2742,7 @@ impl BrowseState {
                 self.reorder_favorites(&order);
                 true
             }
+            BrowseCmd::RestorePins { epoch, on } => self.restore_pins(epoch, &on),
             BrowseCmd::RetryDiscovery => {
                 self.retry_discovery();
                 true

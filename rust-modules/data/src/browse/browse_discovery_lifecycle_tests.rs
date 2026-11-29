@@ -751,3 +751,42 @@ fn a_reorder_keeps_unseen_favorites_in_their_slots() {
     let names: Vec<_> = record.order.iter().map(|entry| entry.name.as_str()).collect();
     assert_eq!(names, ["B", "Kids", "A"], "Kids keeps slot 1; Gone is pruned");
 }
+
+#[test]
+fn a_restored_setup_answers_every_visible_library_and_keeps_an_unseen_servers() {
+    let _g = plx_base::testlock::serial();
+    let t = TempPins::new("restore-setup");
+    t.watching("u-restore");
+    let mut browse = TestBrowse::default();
+    unseen_fixture(&mut browse);
+    let user = plx_plex::plex::session::current_profile_key();
+    let lib = |machine_id: &str, key| plx_plex::plex::session::PinnedLib {
+        machine_id: machine_id.into(), key, extensions: Default::default() };
+    assert!(plx_plex::plex::session::update(|s| {
+        let mut next = s.clone();
+        next.set_pins_for(&user, plx_plex::plex::session::HomePins {
+            user: user.clone(),
+            asked: true,
+            on: vec![lib("mach-0", 1), lib("mach-0", 2), lib("mach-1", 5)],
+            off: Vec::new(),
+            order: Vec::new(),
+            extensions: Default::default(),
+        });
+        Some(next)
+    }), "the saved answers are on disk, or the unseen server has nothing to keep");
+    let epoch = browse.state.table_epoch();
+
+    assert!(!browse.state.restore_pins(epoch.wrapping_add(1), &[1]), "another table's indices are ignored");
+    assert!(!browse.state.restore_pins(epoch, &[]), "a restore with nothing on is ignored");
+    assert!(browse.state.restore_pins(epoch, &[1]));
+    plx_base::storage_worker::drain_for_test();
+
+    let saved = plx_plex::plex::session::peek();
+    let record = saved.pins_for(&plx_plex::plex::session::current_profile_key()).expect("saved");
+    assert_eq!(record.answer("mach-0", 2), Some(true), "B is the restored favorite");
+    assert_eq!(record.answer("mach-0", 1), Some(false), "A was not in the setup, so it is answered Off");
+    assert_eq!(record.answer("mach-1", 5), Some(true), "the unseen server keeps its answer");
+    let names: Vec<_> = record.order.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["B", "Kids"]);
+    assert_eq!(browse.state.favorite_order(), [1]);
+}

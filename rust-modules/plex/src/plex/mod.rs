@@ -81,6 +81,9 @@ pub mod grant;
 // never-empty floor are graded on the host rather than observed on a television.
 pub mod pins;
 
+// The saved setup: a profile's favorites kept in one playlist on its own server (`impl Client`).
+pub mod saved_setup;
+
 // The plex.tv METADATA PROVIDER (`discover.provider.plex.tv`) — a third service, but one that
 // shares the account API's transport + identity headers exactly, so it only adds an
 // `impl AccountClient` block (same pattern as the PMS op files above). Its host is

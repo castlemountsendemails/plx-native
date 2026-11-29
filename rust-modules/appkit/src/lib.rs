@@ -22,6 +22,7 @@
 #![allow(dead_code)]
 
 pub mod chapters_panel;
+pub mod confirm; // a hosted yes/no alert, Cancel first (the card menu's Delete, Favorite libraries' Restore setup)
 pub mod hero_layout; // shared hero row geometry and meta line (Detail and the catalog page)
 pub mod held_key; // the key-hold half of hold-to-scrub, shared by the player HUD and the trailer transport
 pub mod info_panel;

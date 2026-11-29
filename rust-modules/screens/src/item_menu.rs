@@ -681,7 +681,7 @@ impl ItemMenuScreen {
             repeat: RepeatGate::IDLE,
             built: false,
             face: None,
-            confirm: delete_confirm::DeleteConfirm::new(),
+            confirm: delete_confirm::new(),
         }
     }
 

@@ -1476,6 +1476,19 @@ was captured).
 
 ---
 
+## 10. Playlists as a small per-user store — the saved setup (measured 2026-11-28, PMS 1.43.5, owner token)
+
+Favorite libraries' Save setup keeps one JSON summary in one playlist (`plex/saved_setup.rs`).
+Playlists are per user on a PMS, which is why this is a per-profile store.
+
+- `POST /playlists` with no `uri` is a **400**: a plain playlist cannot be created empty.
+- A **smart** playlist can be: `POST /playlists?type=video&title=T&smart=1&uri=server://<machineIdentifier>/com.plexapp.plugins.library/library/sections/<N>/all?type=1&title=<no match>` (the `uri` percent-encoded) creates one holding 0 items, and answers with it in `Metadata[0]`.
+- `PUT /playlists/{ratingKey}?summary=…` sets the summary. 3,061, 8,146 and 16,292 characters (accents, quotes, braces) read back identical through `GET /playlists/{ratingKey}`; **30,000 characters was a 400**, probably the URL length. The app sends at most 12,000.
+- Overwrite works; `DELETE /playlists/{ratingKey}` answers 204.
+- NOT determined: whether the playlist survives a PMS restart, whether a managed profile can create one on the household server, and what stock Plex apps show for it. The build ticket checks all three on devices.
+
+---
+
 ## Paging, observed
 
 Observed on PMS 1.43.4 with a small library, by read-only GETs. Only the endpoints in the table were

@@ -60,6 +60,10 @@ pub enum SrcTarget {
     /// browse (Browse level) or favourite (OnHome level) this section
     Library(usize),
     Recheck,
+    /// Save setup row, appended by the onboard screen rather than this list.
+    SaveSetup,
+    /// Restore setup row, also offered on the first-run list.
+    RestoreSetup,
 }
 
 /// The hand-assigned focus key of each row: a library's key is its directory section index (the
@@ -70,6 +74,8 @@ impl FormId for SrcTarget {
         RowKey(match self {
             SrcTarget::Library(section) => *section as u32,
             SrcTarget::Recheck => 0x0100_0000,
+            SrcTarget::SaveSetup => 0x0100_0001,
+            SrcTarget::RestoreSetup => 0x0100_0002,
         })
     }
 }

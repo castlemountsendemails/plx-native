@@ -303,5 +303,31 @@
   "settings.consent.placeholder.random_id": "id casuale",
   "settings.consent.placeholder.project_key": "chiave del progetto",
   "settings.consent.placeholder.app_version": "versione dell'app",
-  "settings.consent.placeholder.webos_codename_short": "nome in codice webOS"
+  "settings.consent.placeholder.webos_codename_short": "nome in codice webOS",
+  "settings.setup.section": "Configurazione salvata",
+  "settings.setup.save": "Salva configurazione",
+  "settings.setup.save_detail": "Conserva questi preferiti sul tuo server.",
+  "settings.setup.restore": "Ripristina configurazione",
+  "settings.setup.restore_saved": "Ripristina configurazione salvata",
+  "settings.setup.restore_detail": "Usa i preferiti salvati da un altro televisore.",
+  "settings.setup.working": "Un momento…",
+  "settings.setup.saved": "Configurazione salvata",
+  "settings.setup.save_failed": "Server non raggiungibile, nulla è stato salvato",
+  "settings.setup.nowhere": "Nessun posto dove salvare la configurazione",
+  "settings.setup.nothing": "Ancora nulla di salvato",
+  "settings.setup.restore_failed": "Server non raggiungibile, nulla ripristinato",
+  "settings.setup.restored": "Ripristinata",
+  "settings.setup.question": "Sostituire le tue librerie preferite con la configurazione salvata?",
+  "settings.setup.body": "Le librerie che non sono nella configurazione salvata vengono disattivate su questo televisore.",
+  "settings.setup.confirm": "Ripristina",
+  "settings.setup.restored_skipped": {
+    "one": "Ripristinata, {count} libreria non trovata",
+    "many": "Ripristinata, {count} di librerie non trovate",
+    "other": "Ripristinata, {count} librerie non trovate"
+  },
+  "settings.setup.none_found": {
+    "one": "Nulla ripristinato, {count} libreria non trovata",
+    "many": "Nulla ripristinato, {count} di librerie non trovate",
+    "other": "Nulla ripristinato, {count} librerie non trovate"
+  }
 }
