@@ -4,7 +4,7 @@ Applies to PlxNative 0.6.0. Last updated 4 September 2026.
 
 ## Who is responsible for PlxNative data
 
-Gleb Linnik is responsible only for data PlxNative stores locally and for optional reports you
+Samuel Shlozberg is responsible only for data PlxNative stores locally and for optional reports you
 choose to share. Contact: `support@plxnative.com`.
 
 ## Plex services
