@@ -1242,5 +1242,89 @@
   "settings.consent.placeholder.webos_codename_short": {
     "value": "webOS codename",
     "description": "Placeholder shown inside angle brackets in the data preview, standing for the TV software's release codename."
+  },
+  "settings.setup.section": {
+    "value": "Saved setup",
+    "description": "Favorite libraries: heading of the section that holds Save setup and Restore setup."
+  },
+  "settings.setup.save": {
+    "value": "Save setup",
+    "description": "Favorite libraries: button that saves this profile's favorite libraries and their order on the profile's own Plex server."
+  },
+  "settings.setup.save_detail": {
+    "value": "Keep these favorites on your server.",
+    "description": "Favorite libraries: the line under Save setup before it is pressed."
+  },
+  "settings.setup.restore": {
+    "value": "Restore setup",
+    "description": "Favorite libraries: button that replaces this TV's favorite libraries with the ones saved on the server."
+  },
+  "settings.setup.restore_saved": {
+    "value": "Restore saved setup",
+    "description": "First-run library list: button shown only when this profile has a saved setup on its server."
+  },
+  "settings.setup.restore_detail": {
+    "value": "Use the favorites saved from another TV.",
+    "description": "Favorite libraries and the first-run list: the line under the restore button before it is pressed."
+  },
+  "settings.setup.working": {
+    "value": "One moment…",
+    "description": "The line under Save setup or Restore setup while the server is asked."
+  },
+  "settings.setup.saved": {
+    "value": "Setup saved",
+    "description": "The line under Save setup once the server has stored it."
+  },
+  "settings.setup.save_failed": {
+    "value": "Couldn't reach the server, nothing saved",
+    "description": "The line under Save setup when the server did not answer or refused."
+  },
+  "settings.setup.nowhere": {
+    "value": "Nowhere to save the setup",
+    "description": "The line under Save setup when this profile has no Plex server of its own to save to."
+  },
+  "settings.setup.nothing": {
+    "value": "Nothing saved yet",
+    "description": "The line under the restore button when this profile has no saved setup."
+  },
+  "settings.setup.restore_failed": {
+    "value": "Couldn't reach the server, nothing restored",
+    "description": "The line under the restore button when the server did not answer or refused."
+  },
+  "settings.setup.restored": {
+    "value": "Restored",
+    "description": "The line under the restore button once every saved library was restored."
+  },
+  "settings.setup.question": {
+    "value": "Replace your favorite libraries with the saved setup?",
+    "description": "Restore setup confirm: the question."
+  },
+  "settings.setup.body": {
+    "value": "Libraries that are not in the saved setup are turned off on this TV.",
+    "description": "Restore setup confirm: the line under the question."
+  },
+  "settings.setup.confirm": {
+    "value": "Restore",
+    "description": "Restore setup confirm: the answer that restores."
+  },
+  "settings.setup.restored_skipped": {
+    "value": {
+      "one": "Restored, {count} library not found",
+      "other": "Restored, {count} libraries not found"
+    },
+    "description": "The line under the restore button when some saved libraries are not on this TV; count is how many.",
+    "args": {
+      "count": "i64"
+    }
+  },
+  "settings.setup.none_found": {
+    "value": {
+      "one": "Nothing restored, {count} library not found",
+      "other": "Nothing restored, {count} libraries not found"
+    },
+    "description": "The line under the restore button when none of the saved libraries are on this TV; nothing changed.",
+    "args": {
+      "count": "i64"
+    }
   }
 }

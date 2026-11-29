@@ -195,7 +195,8 @@ fn source_draft(
                 addresses.insert(*index, (identity, target));
             }
             Some(SrcTarget::Recheck) => stamp.tag(5),
-            None => stamp.tag(6),
+            // Only Favorite libraries carries the saved-setup rows; this list never does.
+            Some(SrcTarget::SaveSetup | SrcTarget::RestoreSetup) | None => stamp.tag(6),
         }
     }
     let form = source_form.map(|b| match b.action {
@@ -213,6 +214,7 @@ fn source_draft(
             action: Action::Recheck,
             disabled: b.disabled,
         }),
+        SrcTarget::SaveSetup | SrcTarget::RestoreSetup => None,
     });
     MenuDraft {
         stamp: stamp.finish(),

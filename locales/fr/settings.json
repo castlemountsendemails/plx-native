@@ -303,5 +303,31 @@
   "settings.consent.placeholder.random_id": "identifiant aléatoire",
   "settings.consent.placeholder.project_key": "clé de projet",
   "settings.consent.placeholder.app_version": "version de l’application",
-  "settings.consent.placeholder.webos_codename_short": "nom de code webOS"
+  "settings.consent.placeholder.webos_codename_short": "nom de code webOS",
+  "settings.setup.section": "Configuration enregistrée",
+  "settings.setup.save": "Enregistrer la configuration",
+  "settings.setup.save_detail": "Conserve ces favoris sur votre serveur.",
+  "settings.setup.restore": "Restaurer la configuration",
+  "settings.setup.restore_saved": "Restaurer la configuration",
+  "settings.setup.restore_detail": "Utilise les favoris d'un autre téléviseur.",
+  "settings.setup.working": "Un instant…",
+  "settings.setup.saved": "Configuration enregistrée",
+  "settings.setup.save_failed": "Serveur injoignable, rien n’a été enregistré",
+  "settings.setup.nowhere": "Aucun endroit où enregistrer la configuration",
+  "settings.setup.nothing": "Rien n’est encore enregistré",
+  "settings.setup.restore_failed": "Serveur injoignable, rien n’a été restauré",
+  "settings.setup.restored": "Restaurée",
+  "settings.setup.question": "Remplacer vos bibliothèques favorites par la configuration enregistrée ?",
+  "settings.setup.body": "Les bibliothèques absentes de la configuration enregistrée sont désactivées sur ce téléviseur.",
+  "settings.setup.confirm": "Restaurer",
+  "settings.setup.restored_skipped": {
+    "one": "Restaurée, {count} bibliothèque introuvable",
+    "many": "Restaurée, {count} de bibliothèques introuvables",
+    "other": "Restaurée, {count} bibliothèques introuvables"
+  },
+  "settings.setup.none_found": {
+    "one": "Rien restauré, {count} introuvable",
+    "many": "Rien restauré, {count} introuvables",
+    "other": "Rien restauré, {count} introuvables"
+  }
 }

@@ -18,7 +18,8 @@ use plx_data::stores::browse::{BrowseCmd, DirectoryView, SecFetch, SrcRow};
 use plx_data::stores::{StoreCmd, StoreId, StoreWork};
 use plx_ui::frame::Budget;
 use plx_machine::machine::{
-    Canon, Cx, Delivery, Edge, Effects, EntryId, Fx, GroupId, Handled, InputEvent, InputKind, Key, LogicalState, Machine, NavOp,
+    Canon, Cx, Delivery, Edge, Effects, EntryId, Fx, GroupId, Handled, InputEvent, InputKind, InstanceId, Key, LogicalState, Machine,
+    MachineId, NavOp,
 };
 use plx_ui::route_screen::RouteLayout;
 use plx_ui::route_screen::RouteGround;
@@ -29,8 +30,10 @@ use plx_ui::table_screen::{BandPart, Header, TableScreen};
 use plx_ui::widgets::{CtlPop, Spinner, StatusKind, StatusOverlay};
 use plx_ui::{theme, Env, Painter, View};
 
-use super::family::{form_focus, palette, BAND_GROUP, TABLE_GROUP};
-use super::registry::{band_index, word, AppFx, DirectoryLike, LoopReq};
+use super::family::{form_focus, palette, ALERT_GROUP, ASIDE_GROUP, BAND_GROUP, TABLE_GROUP};
+use super::registry::{band_index, word, AppFx, DirectoryLike, LoopReq, ALERT};
+
+mod setup;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum ActionKind {
@@ -120,6 +123,11 @@ pub struct OnboardScreen {
     /// because the route flip is drained after the frame that asked for it, so a second `Tick` can
     /// arrive first — and the commit it would repeat is an `ApplyPins` plus a second `OnboardDone`.
     self_answered: bool,
+    setup: setup::SetupRows,
+    /// The saved-setup rows, a table of their own under the copy.
+    setup_form: FormTable<SrcTarget, SrcTarget, std::convert::Infallible>,
+    confirm: plx_appkit::confirm::Confirm,
+    restoring: Option<Vec<plx_plex::plex::saved_setup::SavedLib>>,
 }
 
 struct OnboardState {
@@ -197,6 +205,17 @@ impl OnboardScreen {
             armed_kind: None,
             band: false, // ditto
             self_answered: false,
+            setup: setup::SetupRows::new(!settings),
+            setup_form: FormTable::new(super::registry::BAND),
+            confirm: plx_appkit::confirm::Confirm::new(plx_appkit::confirm::Spec {
+                question: plx_platform::i18n::msg::settings_setup_question_c(),
+                cancel_label: plx_platform::i18n::msg::settings_cancel_c(),
+                affirm_label: plx_platform::i18n::msg::settings_setup_confirm_c(),
+                group: ALERT_GROUP,
+                cancel: ALERT,
+                affirm: ALERT + 1,
+            }),
+            restoring: None,
         };
         s.rebuild(false, directory);
         s.form.table.list_focused = settings;
@@ -273,8 +292,11 @@ impl OnboardScreen {
             // identity and lets the pill glide rather than snap
             let held = self.form.selected_id().copied();
             self.form.set_sliding(form, held.as_ref());
+            let held = self.setup_form.selected_id().copied();
+            self.setup_form.set_sliding(self.setup.form(), held.as_ref());
         } else {
             self.form.set(form, None);
+            self.setup_form.set(self.setup.form(), None);
         }
         self.state.draft = self.draft.clone();
         // `draft_rows()` just resynced `self.draft`/`self.entry_pins` against whatever the roster
@@ -420,6 +442,63 @@ impl OnboardScreen {
         }
     }
 
+    /// The machine that owns this page's focus: the page itself on first run, the Settings surface
+    /// (`InstanceId(0)`) when it is a page of that stack.
+    fn focus_owner<H: DirectoryLike>(&self, fx: &Effects<'_, H>) -> MachineId {
+        if self.settings { MachineId::Instance(InstanceId(0)) } else { fx.from() }
+    }
+
+    fn press_setup<H: DirectoryLike>(&mut self, target: SrcTarget, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
+        let (then, cmd) = match target {
+            SrcTarget::SaveSetup => self.setup.press_save(directory, &self.draft),
+            SrcTarget::RestoreSetup => self.setup.press_restore(directory),
+            _ => return,
+        };
+        if let Some(cmd) = cmd {
+            fx.push(Fx::App(AppFx::Preferences(cmd)));
+        }
+        self.follow(then, directory, fx);
+    }
+
+    fn follow<H: DirectoryLike>(&mut self, then: setup::Then, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
+        match then {
+            setup::Then::Nothing => {}
+            setup::Then::Redraw => {
+                self.rebuild(true, directory);
+                fx.invalidate(plx_machine::present::Provenance::Landing(fx.from()));
+            }
+            setup::Then::Confirm(saved) => {
+                self.restoring = Some(saved);
+                let to = self.focus_owner(fx);
+                self.confirm.open(vec![Cow::Borrowed(plx_platform::i18n::msg::settings_setup_body())], to, fx);
+                fx.invalidate(plx_machine::present::Provenance::Input);
+            }
+        }
+    }
+
+    /// Restore applies the saved favorites that match a library here; Cancel changes nothing.
+    fn confirm_answered<H: DirectoryLike>(&mut self, restore: bool, directory: DirectoryView<'_>, fx: &mut Effects<'_, H>) {
+        if let (true, Some(saved)) = (restore, self.restoring.take()) {
+            let found = setup::matched(&saved, directory);
+            if !found.on.is_empty() {
+                fx.push(Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::RestorePins {
+                    epoch: directory.epoch().unwrap_or(0),
+                    on: found.on.clone(),
+                }))));
+                self.touched.clear();
+            }
+            self.setup.restored(&found);
+            plx_base::eventlog::log(&format!(
+                "onboard: saved setup restored — {} on, {} not found", found.on.len(), found.skipped));
+        }
+        let to = self.focus_owner(fx);
+        fx.push(Fx::Deliver(to, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh {
+            focus: FocusTarget::ContainerGroup(ASIDE_GROUP),
+        }))));
+        self.rebuild(true, directory);
+        fx.invalidate(plx_machine::present::Provenance::Input);
+    }
+
     fn labels(&self, directory: DirectoryView<'_>) -> Vec<&'static CStr> {
         if self.has_band() {
             vec![self.action_kind(directory).label()]
@@ -432,7 +511,22 @@ impl OnboardScreen {
         OnboardView {
             screen: self,
             labels: self.labels(directory),
+            body: self.body_copy(directory),
         }
+    }
+
+    /// The narrative column as drawn; focus places the aside from the same header.
+    fn header<'a>(&self, layout: RouteLayout, body: &'a str) -> Header<'a> {
+        let (crumb, title) = if self.settings {
+            (plx_platform::i18n::msg::settings_title(), plx_platform::i18n::msg::settings_libraries_title())
+        } else {
+            (plx_platform::i18n::msg::settings_profiles_title(), plx_platform::i18n::msg::settings_onboard_title())
+        };
+        Header::new(layout, Some(crumb), title, body)
+    }
+
+    fn has_aside(&self) -> bool {
+        self.setup_form.table.n_rows() > 0
     }
 }
 
@@ -451,16 +545,17 @@ fn join_names(who: &[String]) -> Option<String> {
     }
 }
 
-/// The frame's focus composition: the table beside the band.
+/// The frame's focus composition: the table beside the band, and the saved-setup aside.
 struct OnboardView<'a> {
     screen: &'a OnboardScreen,
     labels: Vec<&'static CStr>,
+    body: String,
 }
 
 impl<'a> OnboardView<'a> {
-    fn screen(&'a self) -> TableScreen<'a> {
+    fn screen(&'a self, measure: &dyn plx_machine::machine::Measure) -> TableScreen<'a> {
         let layout = RouteLayout::screen();
-        TableScreen::new(Header::new(layout, None, "", ""), &self.screen.form.table, TABLE_GROUP, self.screen.entry)
+        let ts = TableScreen::new(self.screen.header(layout, &self.body), &self.screen.form.table, TABLE_GROUP, self.screen.entry)
             .keyed(&self.screen.form)
             .uncommitted(self.screen.settings && self.screen.dirty())
             .with_band(BandPart {
@@ -472,48 +567,72 @@ impl<'a> OnboardView<'a> {
                 scales: [self.screen.pop.scale(0), 1.0],
                 palette: palette(),
                 danger: None,
-            })
+            });
+        if self.screen.has_aside() {
+            ts.with_aside(&self.screen.setup_form.table, ASIDE_GROUP, Some(&self.screen.setup_form), measure)
+        } else {
+            ts
+        }
     }
 }
 
 impl<H: DirectoryLike> plx_ui::screen::Focusable<H> for OnboardView<'_> {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<plx_ui::screen::GroupSpec>) {
-        plx_ui::screen::Focusable::<H>::groups(&self.screen(), cx, out)
+        plx_ui::screen::Focusable::<H>::groups(&self.screen(cx.measure), cx, out)
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
-        plx_ui::screen::Focusable::<H>::group_of(&self.screen(), key, cx)
+        plx_ui::screen::Focusable::<H>::group_of(&self.screen(cx.measure), key, cx)
     }
     fn neighbour(&self, key: plx_machine::machine::FocusKey<u32>, dir: plx_ui::screen::Dir, cx: &Cx<'_, H>) -> plx_ui::screen::Step<u32> {
-        plx_ui::screen::Focusable::<H>::neighbour(&self.screen(), key, dir, cx)
+        plx_ui::screen::Focusable::<H>::neighbour(&self.screen(cx.measure), key, dir, cx)
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: plx_ui::screen::At) -> Option<plx_ui::screen::Placed> {
-        plx_ui::screen::Focusable::<H>::place(&self.screen(), key, cx, at)
+        plx_ui::screen::Focusable::<H>::place(&self.screen(cx.measure), key, cx, at)
     }
     fn reconcile(&self, want: plx_machine::machine::FocusKey<u32>, cx: &Cx<'_, H>) -> plx_machine::machine::FocusKey<u32> {
-        plx_ui::screen::Focusable::<H>::reconcile(&self.screen(), want, cx)
+        plx_ui::screen::Focusable::<H>::reconcile(&self.screen(cx.measure), want, cx)
     }
     fn seat(&self, g: GroupId, from: plx_ui::screen::Placed, cx: &Cx<'_, H>) -> plx_machine::machine::FocusKey<u32> {
-        plx_ui::screen::Focusable::<H>::seat(&self.screen(), g, from, cx)
+        plx_ui::screen::Focusable::<H>::seat(&self.screen(cx.measure), g, from, cx)
     }
 }
 
+// The Restore confirm answers first while it is open; each `confirm` hook is `None` while closed.
 impl<H: DirectoryLike> plx_ui::screen::Focusable<H> for OnboardScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<plx_ui::screen::GroupSpec>) {
+        if self.confirm.groups(out) {
+            return;
+        }
         plx_ui::screen::Focusable::<H>::groups(&self.view(H::directory(cx)), cx, out)
     }
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        if let Some(group) = self.confirm.group_of(*key) {
+            return group;
+        }
         plx_ui::screen::Focusable::<H>::group_of(&self.view(H::directory(cx)), key, cx)
     }
     fn neighbour(&self, key: plx_machine::machine::FocusKey<u32>, dir: plx_ui::screen::Dir, cx: &Cx<'_, H>) -> plx_ui::screen::Step<u32> {
+        if let Some(step) = self.confirm.neighbour(key, dir) {
+            return step;
+        }
         plx_ui::screen::Focusable::<H>::neighbour(&self.view(H::directory(cx)), key, dir, cx)
     }
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: plx_ui::screen::At) -> Option<plx_ui::screen::Placed> {
+        if let Some(placed) = self.confirm.place(*key) {
+            return placed;
+        }
         plx_ui::screen::Focusable::<H>::place(&self.view(H::directory(cx)), key, cx, at)
     }
     fn reconcile(&self, want: plx_machine::machine::FocusKey<u32>, cx: &Cx<'_, H>) -> plx_machine::machine::FocusKey<u32> {
+        if let Some(key) = self.confirm.reconcile(want) {
+            return key;
+        }
         plx_ui::screen::Focusable::<H>::reconcile(&self.view(H::directory(cx)), want, cx)
     }
     fn seat(&self, g: GroupId, from: plx_ui::screen::Placed, cx: &Cx<'_, H>) -> plx_machine::machine::FocusKey<u32> {
+        if let Some(key) = self.confirm.seat(g, self.entry) {
+            return key;
+        }
         plx_ui::screen::Focusable::<H>::seat(&self.view(H::directory(cx)), g, from, cx)
     }
 }
@@ -521,11 +640,25 @@ impl<H: DirectoryLike> plx_ui::screen::Focusable<H> for OnboardScreen {
 impl<H: DirectoryLike> Machine<H> for OnboardScreen {
     type Ev = ScreenEvent<H>;
     fn step(&mut self, ev: &Self::Ev, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) -> Handled {
+        match self.confirm.step(ev, cx) {
+            plx_appkit::confirm::Verdict::Pass => {}
+            plx_appkit::confirm::Verdict::Done(handled) => return handled,
+            plx_appkit::confirm::Verdict::Answer(restore) => {
+                self.confirm_answered(restore, H::directory(cx), fx);
+                return Handled::Yes;
+            }
+        }
         match ev {
             ScreenEvent::Tick(t) => {
                 let dt = t.dt();
                 fx.push(Fx::App(AppFx::StoreWork(StoreWork::BrowseDiscovery)));
                 let directory = H::directory(cx);
+                self.confirm.update(dt);
+                if let Some(cmd) = self.setup.probe(directory) {
+                    fx.push(Fx::App(AppFx::Preferences(cmd)));
+                }
+                let then = self.setup.poll();
+                self.follow(then, directory, fx);
                 if self.table_gen != directory.source_list_gen() {
                     self.rebuild(true, directory);
                     fx.invalidate(plx_machine::present::Provenance::Landing(fx.from()));
@@ -542,6 +675,11 @@ impl<H: DirectoryLike> Machine<H> for OnboardScreen {
                 let band = cx.focus.current.and_then(|k| band_index(k.elem));
                 self.pop.step(band, dt);
                 self.form.table.update(dt, RouteLayout::screen().sectioned_table().h);
+                if self.has_aside() {
+                    let body = self.body_copy(directory);
+                    let aside_h = self.header(RouteLayout::screen(), &body).aside_frame(cx.measure).h;
+                    self.setup_form.table.update(dt, aside_h);
+                }
                 if self.form.table.n_rows() == 0 {
                     self.phase_ms = self.phase_clock.advance(*t, &mut fx.present()); // the spinner
                 }
@@ -556,13 +694,20 @@ impl<H: DirectoryLike> Machine<H> for OnboardScreen {
             }
             ScreenEvent::FocusMoved { to, .. } => {
                 form_focus(&mut self.form, to.elem);
+                form_focus(&mut self.setup_form, to.elem);
                 Handled::Yes
             }
             ScreenEvent::Activate(e) => {
                 if band_index(*e).is_none() {
-                    let target = self.form.index_of_key(RowKey(*e)).and_then(|i| self.form.id_at(i)).copied();
-                    if let Some(target) = target {
-                        self.toggle_row(target, H::directory(cx));
+                    let target = [&self.form, &self.setup_form]
+                        .into_iter()
+                        .find_map(|form| form.index_of_key(RowKey(*e)).and_then(|i| form.id_at(i)).copied());
+                    match target {
+                        Some(target @ (SrcTarget::SaveSetup | SrcTarget::RestoreSetup)) => {
+                            self.press_setup(target, H::directory(cx), fx)
+                        }
+                        Some(target) => self.toggle_row(target, H::directory(cx)),
+                        None => {}
                     }
                     fx.invalidate(plx_machine::present::Provenance::Input);
                 }
@@ -677,13 +822,13 @@ impl<H: DirectoryLike> Machine<H> for OnboardScreen {
             // literal `InstanceId` threaded through `first_run`'s signature would not be more
             // correct, only more places for it to go stale.
             //
-            // The guard on `g != BAND_GROUP` is what keeps this from re-firing on its OWN
+            // The guard on `g == TABLE_GROUP` is what keeps this from re-firing on its OWN
             // correction once that comes back around: the second `Enter` this arm ever sees for
             // one mount already names the band, so it falls to the catch-all below instead of
             // looping.
             ScreenEvent::Enter(Enter::Fresh {
                 focus: FocusTarget::ContainerGroup(g) | FocusTarget::FirstInGroup(g),
-            }) if !self.settings && *g != BAND_GROUP => {
+            }) if !self.settings && *g == TABLE_GROUP => {
                 let me = fx.from();
                 fx.push(Fx::Deliver(
                     me,
@@ -741,13 +886,22 @@ impl<H: DirectoryLike> Screen<H> for OnboardScreen {
         let layout = RouteLayout::screen();
         let directory = H::directory(f.cx);
         let body = self.body_copy(directory);
-        Header::new(
-            layout,
-            Some(if self.settings { plx_platform::i18n::msg::settings_title() } else { plx_platform::i18n::msg::settings_profiles_title() }),
-            if self.settings { plx_platform::i18n::msg::settings_libraries_title() } else { plx_platform::i18n::msg::settings_onboard_title() },
-            &body,
-        )
-        .paint(p, f.measure);
+        let header = self.header(layout, &body);
+        header.paint(p, f.measure);
+        if self.has_aside() {
+            let frame = header.aside_frame(f.measure);
+            let mut aside = plx_ui::table_screen::TablePart {
+                table: &self.setup_form.table,
+                frame,
+                group: ASIDE_GROUP,
+                entry: self.entry,
+                uncommitted: false,
+                has_band: false,
+                aside: true,
+                keys: Some(&self.setup_form),
+            };
+            Part::<H>::draw(&mut aside, f, frame);
+        }
         let labels = self.labels(directory);
         let pal = if self.settings { palette() } else { self.ground.palette() };
         let mut band = BandPart {
@@ -783,10 +937,12 @@ impl<H: DirectoryLike> Screen<H> for OnboardScreen {
             group: TABLE_GROUP,
             entry: self.entry,
             uncommitted: false,
-            has_band: !labels.is_empty(),
+            has_band: !labels.is_empty() || self.has_aside(),
+            aside: false,
             keys: Some(&self.form),
         };
         Part::<H>::draw(&mut table, f, lf);
+        self.confirm.draw(f, self.entry);
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
@@ -1929,8 +2085,171 @@ mod tests {
             for (mounting, screen) in [("first run", &first), ("settings", &inside)] {
                 assert!(screen.form.table.n_rows() > 0, "the fixture must put rows in the table");
                 out.extend(screen.form.table.app_fit_failures(frame_w, &format!("{} {mounting}", language.tag())));
+                out.extend(screen.setup_form.table.app_fit_failures(
+                    RouteLayout::screen().narrative.w, &format!("{} {mounting} saved setup", language.tag())));
             }
         }
         plx_ui::table::assert_no_fit_failures(&out);
+    }
+
+    fn with_fx(f: impl FnOnce(&mut Effects<'_, InnerHost>)) -> Vec<Stamped<InnerHost>> {
+        let mut present = Present::new();
+        let mut buf: Vec<Stamped<InnerHost>> = Vec::new();
+        {
+            let mut fx = Effects::new(&mut buf, MachineId::Instance(InstanceId(0)), &mut present);
+            f(&mut fx);
+        }
+        buf
+    }
+
+    fn saved(server: &str, key: i64, name: &str, kind: &str) -> plx_plex::plex::saved_setup::SavedLib {
+        plx_plex::plex::saved_setup::SavedLib { server: server.into(), key, name: name.into(), kind: kind.into() }
+    }
+
+    #[test]
+    fn save_setup_sends_the_favorites_to_the_household_server() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-save-setup");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        let (_, effects) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
+        let sent = effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Preferences(super::super::registry::PreferenceCmd::SaveSetup { summary, section, kind, .. })) =>
+                Some((summary.clone(), *section, *kind)),
+            _ => None,
+        });
+        let (summary, section, kind) = sent.expect("Save setup sent a save");
+        assert_eq!((section, kind), (1, "movie"), "a library of the household server, for a playlist to be created");
+        assert_eq!(
+            plx_plex::plex::saved_setup::decode(&summary),
+            Some(vec![saved("mac-mini", 1, "Movies", "movie"), saved("mac-mini", 2, "TV Shows", "show")]),
+            "the two favorites, in rail order; the friend's libraries are not favorites"
+        );
+        let (_, again) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
+        assert!(again.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Preferences(_)))), "a second press waits for the first");
+    }
+
+    #[test]
+    fn save_setup_sends_what_the_screen_shows_before_done() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-save-draft");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        s.toggle_row(SrcTarget::Library(0), browse.capture());
+        let (_, effects) = step_ev(&mut s, &ScreenEvent::Activate(SrcTarget::SaveSetup.key().0), None, browse.capture());
+        let summary = effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Preferences(super::super::registry::PreferenceCmd::SaveSetup { summary, .. })) => Some(summary.clone()),
+            _ => None,
+        });
+        assert_eq!(
+            plx_plex::plex::saved_setup::decode(&summary.expect("Save setup sent a save")),
+            Some(vec![saved("mac-mini", 2, "TV Shows", "show")]),
+            "Movies is Off on screen and not yet Done, so it is left out"
+        );
+    }
+
+    #[test]
+    fn restore_applies_the_matched_libraries_and_counts_the_missing_one() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-restore-setup");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        let directory = browse.capture();
+        let epoch = directory.epoch().unwrap_or(0);
+        s.restoring = Some(vec![
+            saved("nas-home", 2, "Film Club", "show"),
+            saved("mac-mini", 1, "Movies", "movie"),
+            saved("gone", 5, "Elsewhere", "movie"),
+        ]);
+        let effects = with_fx(|fx| s.confirm_answered(true, directory, fx));
+        let restored = effects.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::RestorePins { epoch, on }))) => Some((*epoch, on.clone())),
+            _ => None,
+        });
+        assert_eq!(restored, Some((epoch, vec![3, 0])), "the friend's show, then Movies, in the saved order");
+        assert!(s.touched.is_empty() && !s.dirty(), "nothing was pressed, so the draft follows the live pins and Done does not appear");
+        assert_eq!(s.setup.restore_note(), setup::Note::Restored { skipped: 1 });
+        assert!(s.restoring.is_none());
+    }
+
+    #[test]
+    fn cancel_or_no_match_restores_nothing() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-restore-cancel");
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        let before = s.draft.clone();
+        s.restoring = Some(vec![saved("mac-mini", 2, "TV Shows", "show")]);
+        let effects = with_fx(|fx| s.confirm_answered(false, browse.capture(), fx));
+        assert!(effects.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Store(..)))), "Cancel writes nothing");
+        assert_eq!(s.draft, before);
+        assert_eq!(s.setup.restore_note(), setup::Note::Idle);
+
+        s.restoring = Some(vec![saved("gone", 5, "Elsewhere", "movie")]);
+        let effects = with_fx(|fx| s.confirm_answered(true, browse.capture(), fx));
+        assert!(effects.iter().all(|e| !matches!(e.fx, Fx::App(AppFx::Store(..)))), "no match writes nothing");
+        assert_eq!(s.draft, before);
+        assert_eq!(s.setup.restore_note(), setup::Note::NoneFound { skipped: 1 });
+    }
+
+    #[test]
+    fn first_run_redirects_only_the_containers_table_entry() {
+        let _g = plx_base::testlock::serial();
+        let mut browse = BrowseFixture::new();
+        browse.seed_two_sources();
+        let mut s = OnboardScreen::first_run(EntryId(0), browse.capture());
+        let enter = |g| ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(g) });
+        let redirected = |effects: &[Stamped<InnerHost>]| effects.iter().any(|e| matches!(&e.fx,
+            Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::FirstInGroup(g) }))) if *g == BAND_GROUP));
+        let (_, effects) = step_ev(&mut s, &enter(TABLE_GROUP), None, browse.capture());
+        assert!(redirected(&effects), "the default entry still seats the band");
+        let (_, effects) = step_ev(&mut s, &enter(ALERT_GROUP), None, browse.capture());
+        assert!(!redirected(&effects), "the confirm's answers keep their seat");
+        let effects = with_fx(|fx| s.confirm_answered(false, browse.capture(), fx));
+        assert!(effects.iter().any(|e| matches!(&e.fx,
+            Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(g) }))) if *g == ASIDE_GROUP)),
+            "focus goes back to the saved-setup rows");
+        let (_, effects) = step_ev(&mut s, &enter(ASIDE_GROUP), None, browse.capture());
+        assert!(!redirected(&effects), "and stays there");
+        let (_, effects) = step_ev(&mut s, &enter(TABLE_GROUP), None, browse.capture());
+        assert!(redirected(&effects), "the container's table entry still seats the band");
+    }
+
+    #[test]
+    fn the_saved_setup_aside_sits_left_of_the_libraries_and_above_done() {
+        let _g = plx_base::testlock::serial();
+        let _t = TempSession::new("onboard-aside-focus");
+        let mut browse = BrowseFixture::new();
+        browse.seed_pins(&[true, true]);
+        let mut s = OnboardScreen::settings(EntryId(0), browse.capture());
+        s.toggle_row(SrcTarget::Library(0), browse.capture()); // a draft, so Done is offered
+        let m = plx_ui::fixture::FixtureMeasure;
+        let cx = test_cx(&m, None, browse.capture());
+        let mut groups: Vec<plx_ui::screen::GroupSpec> = Vec::new();
+        plx_ui::screen::Focusable::<InnerHost>::groups(&s, &cx, &mut groups);
+        let aside = groups.iter().find(|g| g.id == ASIDE_GROUP).expect("Save and Restore are a group of their own");
+        assert_eq!(aside.len, 2);
+        let table = groups.iter().find(|g| g.id == TABLE_GROUP).expect("the libraries");
+        assert_eq!(table.len, 2, "Save and Restore are not library rows");
+        assert!(aside.extent.x + aside.extent.w <= table.extent.x, "the aside is in the left column");
+
+        let place = |elem: u32| plx_ui::screen::Focusable::<InnerHost>::place(&s, &elem, &cx, plx_ui::screen::At::SpringTarget)
+            .expect("placed").rect;
+        let geo = |from: plx_ui::screen::GroupSpec, rect, dir| plx_ui::focus::geometric(&groups, from.id, rect, dir).map(|g| g.id);
+        use plx_ui::screen::Dir;
+        let first_library = place(SrcTarget::Library(0).key().0);
+        assert_eq!(geo(*table, first_library, Dir::Left), Some(ASIDE_GROUP), "LEFT off a library reaches Save or Restore");
+        let save = place(SrcTarget::SaveSetup.key().0);
+        assert_eq!(geo(*aside, save, Dir::Right), Some(TABLE_GROUP), "RIGHT goes back to the libraries");
+        let restore = place(SrcTarget::RestoreSetup.key().0);
+        assert!(restore.y > save.y, "Restore under Save");
+        assert_eq!(geo(*aside, restore, Dir::Down), Some(BAND_GROUP), "DOWN off Restore reaches Done");
+        let band = place(band_elem(0));
+        assert_eq!(geo(*groups.iter().find(|g| g.id == BAND_GROUP).unwrap(), band, Dir::Up), Some(ASIDE_GROUP),
+            "UP off Done comes back to Restore");
     }
 }

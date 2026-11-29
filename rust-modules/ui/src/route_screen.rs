@@ -994,9 +994,7 @@ impl RouteLayout {
 
         let copy_top = top + title_h + theme::space::MD;
         let copy_bottom = self.action.y - theme::space::XL;
-        let copy_h = TextView::new(copy, copy_size, theme::TEXT_READING)
-            .leading(copy_size as f32 + theme::space::XS)
-            .max_lines(12)
+        let copy_h = Self::narrative_copy(copy, copy_size)
             .draw(
                 p,
                 Rect::new(
@@ -1007,6 +1005,20 @@ impl RouteLayout {
                 ),
             );
         copy_top + copy_h
+    }
+
+    fn narrative_copy(copy: &str, copy_size: std::os::raw::c_int) -> TextView<'_> {
+        TextView::new(copy, copy_size, theme::TEXT_READING)
+            .leading(copy_size as f32 + theme::space::XS)
+            .max_lines(12)
+    }
+
+    /// The y [`Self::draw_narrative`]'s copy ends at, measured without drawing.
+    pub fn narrative_end(self, has_crumb: bool, title: &str, copy: &str, copy_size: std::os::raw::c_int,
+        measure: &dyn Measure) -> f32 {
+        let title_h = Self::narrative_title(title).with_measure(measure).measure_h(self.narrative.w);
+        let copy_top = self.narrative_top(has_crumb) + title_h + theme::space::MD;
+        copy_top + Self::narrative_copy(copy, copy_size).with_measure(measure).measure_h(self.narrative.w)
     }
 }
 

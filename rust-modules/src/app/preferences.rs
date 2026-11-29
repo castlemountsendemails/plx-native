@@ -5,7 +5,8 @@ use plx_media::route::{choose, Choice, How};
 use plx_plex::plex::account::{PreferenceError, PreferenceRequest};
 use plx_plex::plex::session::{DeckPressPref, DirectPlayModePref, HdrOverlayBrightnessPref, NextEpisodeModePref, QualityPref,
     SkipIntervalPref, SubtitlePositionPref, SubtitleSizePref, TrailerAutoplayPref, UnderPostersPref};
-use plx_screens::registry::{AccountPreferenceReply, PreferenceCmd};
+use plx_plex::plex::saved_setup::ReadOutcome;
+use plx_screens::registry::{AccountPreferenceReply, PreferenceCmd, SetupReply};
 use std::sync::mpsc::Sender;
 
 /// The one place a Settings pick meets the write door: each row's own `SETTINGS` policy
@@ -64,5 +65,51 @@ pub(super) fn execute(command: PreferenceCmd) {
                 plx_machine::idle::invalidate();
             });
         }
+        PreferenceCmd::SaveSetup { server, summary, section, kind, reply } => {
+            setup_job(server, reply, move |client| {
+                let saved = client.write_saved_setup(&summary, section, kind);
+                plx_base::eventlog::log(&format!("setup: save to server {} -> {saved}", server.raw()));
+                if saved { SetupReply::Saved } else { SetupReply::Failed }
+            });
+        }
+        PreferenceCmd::ReadSetup { server, reply } => {
+            setup_job(server, reply, move |client| {
+                let read = client.read_saved_setup();
+                plx_base::eventlog::log(&format!("setup: read from server {} -> {}", server.raw(), match &read {
+                    ReadOutcome::Found(text) => format!("found {} bytes", text.len()),
+                    ReadOutcome::Nothing => "nothing".into(),
+                    ReadOutcome::Failed => "failed".into(),
+                }));
+                match read {
+                    ReadOutcome::Found(text) => SetupReply::Found(text),
+                    ReadOutcome::Nothing => SetupReply::Nothing,
+                    ReadOutcome::Failed => SetupReply::Failed,
+                }
+            });
+        }
+    }
+}
+
+/// Run one saved-setup request on a worker. A server with no client, or a refused spawn, answers
+/// `Failed` at once so the screen never waits on a request that was not sent.
+fn setup_job(
+    server: plx_plex::plex::ServerId,
+    reply: Sender<SetupReply>,
+    work: impl FnOnce(&'static plx_plex::plex::Client) -> SetupReply + Send + 'static,
+) {
+    let Some(client) = plx_plex::plex::client_for(server) else {
+        plx_base::eventlog::log(&format!("setup: server {} is not registered", server.raw()));
+        let _ = reply.send(SetupReply::Failed);
+        plx_machine::idle::invalidate();
+        return;
+    };
+    let failed = reply.clone();
+    let spawned = plx_base::task::spawn_small("saved setup", move || {
+        let _ = reply.send(work(client));
+        plx_machine::idle::invalidate();
+    });
+    if !spawned {
+        let _ = failed.send(SetupReply::Failed);
+        plx_machine::idle::invalidate();
     }
 }

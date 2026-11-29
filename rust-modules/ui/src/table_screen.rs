@@ -85,6 +85,14 @@ impl<'a> Header<'a> {
         self
     }
 
+    /// Where an aside table sits: under the measured copy, ending above the action band.
+    pub fn aside_frame(&self, measure: &dyn Measure) -> Rect {
+        let n = self.layout.narrative;
+        let top = self.layout.narrative_end(self.crumb.is_some(), self.title, self.copy, self.copy_size, measure)
+            + theme::space::LG;
+        Rect::new(n.x, top, n.w, (self.layout.action.y - theme::space::XL - top).max(0.0))
+    }
+
     /// The one drawing routine, for both loops.
     pub fn paint(&self, p: Painter, measure: &dyn Measure) {
         let copy_end = self.layout.draw_narrative(p, self.crumb, self.title, self.copy, self.copy_size, measure);
@@ -145,9 +153,12 @@ pub struct TablePart<'a> {
     pub entry: EntryId,
     /// Rule 9's guard: `true` while the screen holds an edit BACK would discard — LEFT is a wall.
     pub uncommitted: bool,
-    /// A band sits beside the table this frame: LEFT is the geometric move into it (rule 5)
-    /// rather than BACK (rule 9), and DOWN off the last row finds it (rule 2).
+    /// A band or an aside sits beside the table this frame: LEFT is the geometric move into it
+    /// (rule 5) rather than BACK (rule 9), and DOWN off the last row finds the band (rule 2).
     pub has_band: bool,
+    /// This table is an aside in the narrative column: RIGHT moves geometrically to the content
+    /// column, and it draws as a panel clipped to its frame, above the band.
+    pub aside: bool,
     /// A form-backed table's row-key map. Present: a row's focus element IS its [`RowKey`] number
     /// (a reorder moves no key) and every hook and pointer stop translates key <-> row index.
     /// Absent: the element is the row index, as for every table not yet on a `FormTable`.
@@ -185,6 +196,10 @@ impl TablePart<'_> {
     }
 
     pub fn paint(&self, p: Painter, measure: &dyn Measure) {
+        if self.aside {
+            self.table.draw(p, self.frame, measure);
+            return;
+        }
         // a route's content column is a PAGE: its rows run off the bottom of the screen, not the
         // safe-area frame ([`TableView::draw_page`])
         self.table.draw_page(p, self.frame, measure);
@@ -209,7 +224,7 @@ where
             } else {
                 EdgeRule::Nav(NavOpKind::Back)
             };
-            g.edge[3] = EdgeRule::Screen;
+            g.edge[3] = if self.aside { EdgeRule::Geometric } else { EdgeRule::Screen };
             // a row commits on the DOWN edge, as every row in the app does (no press dip)
             g.elem = ElemKind::Bare;
         }
@@ -464,6 +479,8 @@ pub struct TableScreen<'a> {
     pub table: TablePart<'a>,
     /// The action band (rules 2, 4, 6, 7), `None` for a screen whose every row is a door.
     pub band: Option<BandPart<'a>>,
+    /// A second table in the narrative column, under the copy.
+    pub aside: Option<TablePart<'a>>,
 }
 
 impl<'a> TableScreen<'a> {
@@ -479,9 +496,11 @@ impl<'a> TableScreen<'a> {
                 entry,
                 uncommitted: false,
                 has_band: false,
+                aside: false,
                 keys: None,
             },
             band: None,
+            aside: None,
         }
     }
 
@@ -503,6 +522,27 @@ impl<'a> TableScreen<'a> {
         if let Some(b) = self.band.as_mut() {
             b.uncommitted = v;
         }
+        if let Some(a) = self.aside.as_mut() {
+            a.uncommitted = v;
+        }
+        self
+    }
+
+    /// Put a second table in the narrative column, in `aside_frame`'s place: the content table's
+    /// LEFT moves into it, and its own RIGHT moves back.
+    pub fn with_aside(mut self, table: &'a TableView, group: GroupId, keys: Option<&'a dyn RowKeys>,
+        measure: &dyn Measure) -> Self {
+        self.table.has_band = true;
+        self.aside = Some(TablePart {
+            table,
+            frame: self.header.aside_frame(measure),
+            group,
+            entry: self.table.entry,
+            uncommitted: self.table.uncommitted,
+            has_band: false,
+            aside: true,
+            keys,
+        });
         self
     }
 
@@ -519,6 +559,9 @@ impl<'a> TableScreen<'a> {
     pub fn paint(&self, p: Painter, measure: &dyn Measure) {
         self.header.paint(p, measure);
         self.table.paint(p, measure);
+        if let Some(aside) = &self.aside {
+            aside.paint(p, measure);
+        }
     }
 }
 
@@ -531,19 +574,24 @@ where
         if let Some(band) = &self.band {
             v.push((PartId(2), band.extent(cx.measure)));
         }
+        if let Some(aside) = &self.aside {
+            v.push((PartId(3), aside.frame));
+        }
         v
     }
     fn part(&self, id: PartId) -> &dyn Part<H> {
-        match (id, self.band.as_ref()) {
-            (PartId(0), _) => &self.header,
-            (PartId(2), Some(b)) => b,
+        match (id, self.band.as_ref(), self.aside.as_ref()) {
+            (PartId(0), _, _) => &self.header,
+            (PartId(2), Some(b), _) => b,
+            (PartId(3), _, Some(a)) => a,
             _ => &self.table,
         }
     }
     fn part_mut(&mut self, id: PartId) -> &mut dyn Part<H> {
-        match (id, self.band.as_mut()) {
-            (PartId(0), _) => &mut self.header,
-            (PartId(2), Some(b)) => b,
+        match (id, self.band.as_mut(), self.aside.as_mut()) {
+            (PartId(0), _, _) => &mut self.header,
+            (PartId(2), Some(b), _) => b,
+            (PartId(3), _, Some(a)) => a,
             _ => &mut self.table,
         }
     }
@@ -554,7 +602,15 @@ where
     H::Elem: IndexElem,
 {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
-        composed_groups(self, cx, out)
+        let n = out.len();
+        composed_groups(self, cx, out);
+        if self.aside.is_some() {
+            // Beside an aside the content column is reached sideways only, so UP and DOWN stay in
+            // the narrative column (the content table's extent spans the whole screen height).
+            if let Some(g) = out[n..].iter_mut().find(|g| g.id == self.table.group) {
+                g.reachable = AxisMask::HORIZONTAL;
+            }
+        }
     }
     fn group_of(&self, key: &H::Elem, cx: &Cx<'_, H>) -> Option<GroupId> {
         composed_group_of(self, key, cx)
@@ -859,11 +915,11 @@ mod tests {
         let frame = RouteLayout::screen().sectioned_table();
         let keyed = TablePart {
             table: &form.table, frame, group: G, entry: E,
-            uncommitted: false, has_band: false, keys: Some(&form),
+            uncommitted: false, has_band: false, aside: false, keys: Some(&form),
         };
         let plain = TablePart {
             table: &form.table, frame, group: G, entry: E,
-            uncommitted: false, has_band: false, keys: None,
+            uncommitted: false, has_band: false, aside: false, keys: None,
         };
         let fk = |elem: u32| FocusKey { entry: E, elem };
         type H = FixtureHost;
@@ -922,6 +978,31 @@ mod tests {
         let mut groups = Vec::new();
         Focusable::<FixtureHost>::groups(&dirty.table, &cx, &mut groups);
         assert_eq!(groups[0].edge[2], EdgeRule::Stop, "an edit at stake makes LEFT a wall");
+    }
+
+    #[test]
+    fn an_aside_sits_under_the_copy_and_trades_left_and_right_with_the_content_table() {
+        let (m, v) = (FixtureMeasure, FixtureView::default());
+        let cx = cx(&m, &v);
+        let (t, aside_t) = (table(3), table(2));
+        let layout = RouteLayout::screen();
+        let header = Header::new(layout, Some("Settings"), "Favorite libraries", "copy");
+        let copy_end = layout.narrative_end(true, "Favorite libraries", "copy", theme::size::LABEL, &m);
+        let ts = TableScreen::new(header, &t, G, E)
+            .with_aside(&aside_t, GroupId(3), None, &m)
+            .uncommitted(true);
+        let aside = ts.aside.as_ref().expect("an aside");
+        assert!(aside.frame.y > copy_end, "below the copy");
+        assert!(aside.frame.x == layout.narrative.x && aside.frame.y + aside.frame.h < layout.action.y,
+            "in the narrative column, above the band");
+        let mut groups = Vec::new();
+        Focusable::<FixtureHost>::groups(&ts, &cx, &mut groups);
+        let content = groups.iter().find(|g| g.id == G).expect("the content table");
+        let side = groups.iter().find(|g| g.id == GroupId(3)).expect("the aside");
+        assert_eq!(content.edge[2], EdgeRule::Geometric, "LEFT moves into the aside");
+        assert_eq!(content.reachable, AxisMask::HORIZONTAL, "UP and DOWN in the left column stay there");
+        assert_eq!(side.edge[3], EdgeRule::Geometric, "RIGHT moves back to the content");
+        assert_eq!(side.edge[2], EdgeRule::Stop, "the edit guard reaches the aside");
     }
 
     /// Spec §7.1: geometry IS `place` — a row's placement is the rect `TableView` draws it at,

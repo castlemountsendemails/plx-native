@@ -100,6 +100,25 @@ pub enum PreferenceCmd {
     /// The Interface resolution picked in its picker: install-wide, applied at the next launch. The
     /// app writes it through the session; `reply` learns whether the write was durable.
     UiResolution { mode: plx_plex::plex::session::UiResolution, reply: std::sync::mpsc::Sender<bool> },
+    /// Write `summary` to the profile's own server. `section` and `kind` name one of that server's
+    /// libraries, for a playlist that has to be created.
+    SaveSetup {
+        server: plx_plex::plex::ServerId,
+        summary: String,
+        section: i64,
+        kind: &'static str,
+        reply: std::sync::mpsc::Sender<SetupReply>,
+    },
+    ReadSetup { server: plx_plex::plex::ServerId, reply: std::sync::mpsc::Sender<SetupReply> },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SetupReply {
+    Saved,
+    Found(String),
+    Nothing,
+    /// Unreachable, refused, or an answer that would not parse.
+    Failed,
 }
 
 /// Whether an item has a context menu to open (`item_menu::has_actions`): the one predicate the
