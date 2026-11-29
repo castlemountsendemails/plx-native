@@ -24,7 +24,7 @@ use super::registry::word;
 /// **The one contact address the application prints.**
 /// `every_document_prints_only_the_one_contact_address` scans the documents for stray `@`s;
 /// `screens::consent` imports it.
-pub const CONTACT_EMAIL: &str = "support@plxnative.com";
+pub const CONTACT_ADDRESS: &str = "github.com/castlemountsendemails/plx-native/issues";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
@@ -577,25 +577,12 @@ mod tests {
         }
     }
 
-    /// **No document may print an address other than [`CONTACT_EMAIL`].** Written against the
-    /// personal address these pages used to carry: a support address that reaches only some of
-    /// the screens is worse than none, because the reader cannot tell which one is current. The
-    /// scan is for `@` rather than for the old address, so the NEXT stray address fails too.
+    /// **No document may print an email address.** Contact is [`CONTACT_ADDRESS`], the fork's
+    /// issues page; a stray `@` means an old or second address crept back in.
     #[test]
     fn every_document_prints_only_the_one_contact_address() {
         for page in Page::ALL {
-            let local_len = CONTACT_EMAIL.find('@').expect("CONTACT_EMAIL has a local part");
-            for (i, _) in page.body().match_indices('@') {
-                let tail = i
-                    .checked_sub(local_len)
-                    .map(|start| &page.body()[start..])
-                    .unwrap_or("");
-                assert!(
-                    tail.starts_with(CONTACT_EMAIL),
-                    "{:?} prints an address that is not CONTACT_EMAIL",
-                    page.title()
-                );
-            }
+            assert!(!page.body().contains('@'), "{:?} prints an email address", page.title());
         }
     }
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.2.44] - 2026-11-29
+
+### Updated
+- About credits the Fire TV adaptation (Samuel Shlozberg) alongside the original author, links the fork's source, and names Amazon Fire TV in the subtitle, trademarks and non-affiliation lines.
+- Privacy questions and security reports now go to the fork's GitHub issues; the app no longer shows an email address.
+- The LG package names Samuel Shlozberg as maintainer (GitHub no-reply address) and the fork as its homepage.
+- The translation help link and QR code under Settings > Language open the fork's localization guide.
+- The privacy page's note on removing the app now covers Fire TV, where uninstalling deletes everything including the sign-in.
+
 ## [0.2.43] - 2026-11-28
 
 ### Fixed
