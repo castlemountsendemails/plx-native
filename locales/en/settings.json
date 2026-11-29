@@ -519,7 +519,7 @@
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.uninstall"
   },
   "settings.legal.privacy.uninstall_body": {
-    "value": "Removing PlxNative removes the application, but webOS gives an application no way to run code as it is removed, so anything kept outside the application’s own directory can survive. Your sign-in is deliberately kept there so that reinstalling does not sign you out. Your optional-reporting answers and their Crash report ID and Analytics ID are kept with that sign-in, so that a decision you have already made is not put to you again after a reinstall. Your app language preference is also kept there. Use Delete all local data BEFORE uninstalling if you want nothing of PlxNative left on this television.",
+    "value": "LG webOS: Removing PlxNative removes the application, but webOS gives an application no way to run code as it is removed, so anything kept outside the application’s own directory can survive. Your sign-in is deliberately kept there so that reinstalling does not sign you out. Your optional-reporting answers and their Crash report ID and Analytics ID are kept with that sign-in, so that a decision you have already made is not put to you again after a reinstall. Your app language preference is also kept there. Use Delete all local data BEFORE uninstalling if you want nothing of PlxNative left on this television.\n\nFire TV: Removing PlxNative deletes everything it stored on this device, including your sign-in, so after reinstalling you sign in again.",
     "description": "Settings, account, onboarding or privacy UI: settings.legal.privacy.uninstall_body"
   },
   "settings.legal.privacy.contact": {

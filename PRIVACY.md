@@ -65,7 +65,8 @@ its category off or sign out. The event log and the error-output log are emptied
 kept until the television restarts (the television clears its temporary storage then), and the storage
 snapshot is replaced when its bounded status changes. **webOS gives an application no way to run code as it
 is removed**, so the sign-in and the reporting answers can survive an uninstall — use Delete all
-local data before uninstalling if you want nothing of PlxNative left on the television.
+local data before uninstalling if you want nothing of PlxNative left on the television. On Fire TV,
+removing PlxNative deletes everything it stored on the device, including the sign-in.
 
 ## Optional crash reports
 
