@@ -345,3 +345,27 @@ fn the_registry_counts_each_region_as_a_scan_of_the_table_does() {
         assert!(pruned > 0 && !keys.keys().is_empty(), "seed {seed}: premise: the mix pruned and minted");
     }
 }
+
+#[test]
+fn a_page_rebuilt_from_its_memory_keeps_focus_on_the_collection_heading() {
+    let _guard = plx_base::testlock::serial();
+    let hub = |id: &str, key: &str, title: &str| (id.to_owned(), key.to_owned(), title.to_owned());
+    let recent = hub("movie.recentlyadded.1", "/hubs/sections/1/recentlyAdded", "Recently Added");
+    let collection = hub("custom.collection.1.50001.50001", "/library/collections/50001/children", "Toy Story Collection");
+    let mut fixture = Fixture::named_shelves(&[recent.clone(), collection.clone()], 5);
+    let page = fixture.screen();
+    let (_, heading) = page.shelves[1].heading.expect("the collection shelf is linked");
+    let want = page.key(heading);
+    let memory = page.page_memory();
+
+    reseed(&mut fixture, &[collection, recent], 5);
+    fixture.republish();
+    let cx = fixture.cx(Some(want));
+    let unrestored = fixture.screen();
+    assert_ne!(unrestored.shelves[0].heading.map(|(_, elem)| elem), Some(heading), "premise: only the memory holds the key");
+    let mut restored = RecommendedScreen::new(super::recommended_tests::ENTRY, InstanceId(19), SecKind::Movie);
+    restored.restore(&memory);
+    restored.sync(&cx);
+    assert_eq!(restored.shelves[0].heading.map(|(_, elem)| elem), Some(heading));
+    assert_eq!(Focusable::<super::recommended_tests::HostFixture>::reconcile(&restored, want, &cx), want);
+}
