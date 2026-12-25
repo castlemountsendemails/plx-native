@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.45] - 2026-12-25
+
+### Added
+- CI builds, signs and checks an Android app package for Samsung phones and tablets (arm64, Android 11 and later) beside the Fire TV one. Not released and not yet tried on any device; playback on these devices is not expected to work yet.
+
 ## [0.2.44] - 2026-11-29
 
 ### Updated
