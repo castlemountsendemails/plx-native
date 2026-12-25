@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.graphics.Matrix;
 import android.graphics.PixelFormat;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
@@ -25,7 +26,9 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.text.format.DateFormat;
 import android.util.Log;
+import android.view.InputDevice;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
@@ -249,14 +252,63 @@ public class PlxActivity extends SDLActivity {
         }
     }
 
-    // The UI is drawn at 1920x1080 on every stick; the display hardware scales it to the panel.
+    // The UI is drawn at 1920x1080 on every device; the display hardware scales it to the view.
     @Override
     protected SDLSurface createSDLSurface(Context context) {
-        SDLSurface surface = new SDLSurface(context);
-        surface.getHolder().setFixedSize(1920, 1080);
+        SDLSurface surface = new CanvasSurface(context);
+        // SDL adds the surface to its RelativeLayout without params, so these are the ones used.
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        params.addRule(RelativeLayout.CENTER_IN_PARENT);
+        surface.setLayoutParams(params);
+        surface.getHolder().setFixedSize(CanvasFit.WIDTH, CanvasFit.HEIGHT);
         surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         surface.setZOrderMediaOverlay(true);
         return surface;
+    }
+
+    // SDL's surface at the canvas's shape, as large as fits. SDL reads pointer positions as buffer
+    // pixels, so they are scaled from the view's size first.
+    private static final class CanvasSurface extends SDLSurface {
+        CanvasSurface(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int[] size = CanvasFit.size(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
+            setMeasuredDimension(size[0], size[1]);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            MotionEvent scaled = toCanvas(event);
+            boolean handled = super.dispatchTouchEvent(scaled);
+            scaled.recycle();
+            return handled;
+        }
+
+        @Override
+        public boolean dispatchGenericMotionEvent(MotionEvent event) {
+            // A joystick's axes are not positions.
+            if (!event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) {
+                return super.dispatchGenericMotionEvent(event);
+            }
+            MotionEvent scaled = toCanvas(event);
+            boolean handled = super.dispatchGenericMotionEvent(scaled);
+            scaled.recycle();
+            return handled;
+        }
+
+        // A copy: the parent still uses the event it passed in.
+        private MotionEvent toCanvas(MotionEvent event) {
+            float[] scale = CanvasFit.touchScale(getWidth(), getHeight());
+            Matrix matrix = new Matrix();
+            matrix.setScale(scale[0], scale[1]);
+            MotionEvent scaled = MotionEvent.obtain(event);
+            scaled.transform(matrix);
+            return scaled;
+        }
     }
 
     // A key the native side maps is consumed here, so SDL never sees it; SDL's BACK would finish the

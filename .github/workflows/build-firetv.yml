@@ -96,6 +96,12 @@ jobs:
           PY
           fi
 
+      - name: Check the canvas fit and tap mapping
+        run: |
+          javac -d "$RUNNER_TEMP/canvas-check" android/src/main/java/com/beb/plxnative/CanvasFit.java \
+            android/src/test/java/com/beb/plxnative/CanvasFitCheck.java
+          java -cp "$RUNNER_TEMP/canvas-check" com.beb.plxnative.CanvasFitCheck
+
       - uses: ./.github/actions/rust-toolchain
 
       - name: Add the Android target
