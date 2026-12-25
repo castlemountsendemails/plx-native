@@ -1,4 +1,4 @@
-# Third-party notices — Fire TV APK
+# Third-party notices — Fire TV and Samsung APKs
 
 This file accompanies the **PlxNative** Fire TV package (`com.beb.plxnative`, and the
 `com.beb.plxnative.dev` build), an unofficial native Plex client for Amazon Fire TV sticks.
@@ -7,7 +7,8 @@ PlxNative itself is Copyright (c) 2026 Gleb Linnik and is distributed under GPL-
 notice file, `THIRD-PARTY-NOTICES.md`; this one lists what the APK contains.
 
 Inside the APK this file is `assets/THIRD-PARTY-NOTICES-FIRETV.md` and the licence texts it names
-are in `assets/licenses/`. The APK contains exactly these third-party components:
+are in `assets/licenses/`. The APK contains exactly these third-party components. The Samsung APK, for
+phones and tablets, has the same ones, with its libraries in `lib/arm64-v8a/`:
 
 | File in the APK | Contents | Section |
 |---|---|---|
@@ -384,7 +385,7 @@ date is used under Apache-2.0 with the LLVM exception.
 Unicode, Inc. Licence: **UNICODE LICENSE V3** (`licenses/Unicode-3.0.txt`).
 
 The tables above are generated, not typed: `ci/gen-firetv-notices.py` takes the versions from
-`rust-modules/Cargo.lock` and `cargo tree --target armv7-linux-androideabi -p plx_android` and the
+`rust-modules/Cargo.lock` and `cargo tree -p plx_android` for both Android targets, and the
 licence and copyright columns from `ci/third-party-crates.json`, and CI fails when this section
 disagrees with the Android graph. Build-time machinery (proc-macro crates, build and dev
 dependencies) is not linked and has no row.

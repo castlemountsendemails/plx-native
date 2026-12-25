@@ -246,7 +246,7 @@ jobs:
 
       - name: Fire TV notices vs the Android graph
         # THIRD-PARTY-NOTICES-FIRETV.md's Rust tables are generated from `cargo tree` for plx_android on
-        # armv7-linux-androideabi (it resolves and compiles nothing); a crate the APK links with no row
+        # both Android targets (it resolves and compiles nothing); a crate the APK links with no row
         # in ci/third-party-crates.json fails here with the name to classify.
         run: python3 ci/gen-firetv-notices.py --check
 
@@ -671,7 +671,7 @@ jobs:
       artifact: firetv-${{ github.sha }}
     secrets: inherit
 
-  # The arm64-v8a libraries of the Samsung app, built by the same workflow; no APK.
+  # The Samsung debug APK, built by the same workflow.
   samsung:
     name: samsung
     needs: changes
@@ -680,6 +680,7 @@ jobs:
     with:
       device: samsung
       artifact: samsung-${{ github.sha }}
+    secrets: inherit
 
   # The production webOS package (`com.beb.plxnative`): stable flavour, production telemetry
   # (the PLX_SENTRY_DSN / PLX_POSTHOG_KEY repository variables, placeholders on this fork),
