@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.47] - 2026-12-25
+
+### Updated
+- On Samsung phones and tablets the app now sits centered at its 16:9 shape, with bars around it where the screen is a different shape, and taps are scaled to match. Fire TV and LG are unchanged. Not yet tried on a device.
+
 ## [0.2.46] - 2026-12-25
 
 ### Updated
