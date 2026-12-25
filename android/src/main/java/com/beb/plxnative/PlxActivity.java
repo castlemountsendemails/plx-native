@@ -83,6 +83,11 @@ public class PlxActivity extends SDLActivity {
                 args.add(key + "=" + value);
             }
         }
+        // Not an intent extra, so a launch cannot choose it.
+        String name = Settings.Global.getString(getContentResolver(), "device_name");
+        if (name != null) {
+            args.add("device_name=" + name);
+        }
         return args.toArray(new String[0]);
     }
 
