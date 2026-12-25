@@ -3818,9 +3818,9 @@ pub fn seed_named_hubs_for_test(
 }
 
 #[cfg(any(test, feature = "test-support"))]
-pub fn seed_recent_window_for_test(state: &mut PmsState, adapter: &Arc<PmsAdapter>, offset: usize, items: usize, more: bool) {
+pub fn seed_deck_page_for_test(state: &mut PmsState, adapter: &Arc<PmsAdapter>, offset: usize, items: usize, more: bool) {
     seed_named_hubs_for_test(state, adapter, items,
-        &[("home.movies.recent", "/hubs/home/recentlyAdded?type=1", "Recent")]);
+        &[("home.continue", "", "Continue Watching")]);
     let shelf = &mut state.srcs[0].last.as_mut().unwrap().shelves[0];
     shelf.offset = offset;
     shelf.end = offset + items;

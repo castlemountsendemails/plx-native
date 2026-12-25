@@ -1789,7 +1789,7 @@ fn a_landing_the_row_cannot_honour_clamps_the_scroll_and_the_pop_follows() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 1, 8);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 8, plx_data::pms::HubState::Ready);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.jump(1.0);
@@ -1838,26 +1838,26 @@ fn shelf_viewports_follow_identity_across_a_catalog_reorder() {
 }
 
 #[test]
-fn the_grid_holds_one_motion_row_per_published_row() {
+fn the_grid_holds_a_motion_row_only_while_continue_watching_is_published() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 5, 24);
-    let five = plx_data::pms::hubs_snapshot(&state);
-    let mut s = screen(five.view());
-    assert_eq!(s.rows.len(), 5);
-    assert_eq!(s.grid.shelves.len(), s.rows.len());
-    let kept = s.rows[1].identity.clone();
-    s.grid.shelves[1].restore_scroll(900.0, 24);
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 3, 24);
-    let three = plx_data::pms::hubs_snapshot(&state);
-    s.sync_catalog(&cx(three.view(), None));
-    assert_eq!(s.rows.len(), 3);
-    assert_eq!(s.grid.shelves.len(), 3, "the grid shrinks with the published rows");
-    assert_eq!(s.rows[1].identity, kept);
-    assert_eq!(s.grid.shelves[1].scroll(), 900.0, "a surviving row keeps its motion");
-    assert_eq!(s.grid.shelves[0].scroll(), 0.0);
-    assert_eq!(s.grid.scroll_x(9), 0.0, "a stale row index reads a resting row");
+    let ready = plx_data::pms::HubState::Ready;
+    plx_data::pms::seed_for_test(&mut state, &adapter, 24, ready);
+    let full = plx_data::pms::hubs_snapshot(&state);
+    let mut s = screen(full.view());
+    assert_eq!((s.rows.len(), s.grid.shelves.len()), (1, 1));
+    s.grid.shelves[0].restore_scroll(900.0, 24);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 23, ready);
+    let fewer = plx_data::pms::hubs_snapshot(&state);
+    s.sync_catalog(&cx(fewer.view(), None));
+    assert_eq!(s.rows[0].elems.len(), 23, "premise: the row changed");
+    assert_eq!(s.grid.shelves[0].scroll(), 900.0, "the row keeps its motion");
+    plx_data::pms::seed_for_test(&mut state, &adapter, 0, ready);
+    let none = plx_data::pms::hubs_snapshot(&state);
+    s.sync_catalog(&cx(none.view(), None));
+    assert_eq!((s.rows.len(), s.grid.shelves.len()), (0, 0), "the grid goes with the row");
+    assert_eq!(s.grid.scroll_x(0), 0.0, "a stale row index reads a resting row");
 }
 
 #[test]
@@ -1865,10 +1865,10 @@ fn an_empty_loading_publication_does_not_consume_restored_viewports() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 2, 24);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 24, plx_data::pms::HubState::Ready);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut original = screen(snapshot.view());
-    original.grid.shelves[1].restore_scroll(900.0, 24);
+    original.grid.shelves[0].restore_scroll(900.0, 24);
     let PageMemory::Home(memory) = <HomeScreen as Screen<TestHost>>::memory(&original) else { unreachable!() };
     plx_data::pms::seed_for_test(&mut state, &adapter, 0, plx_data::pms::HubState::Loading);
     let loading = plx_data::pms::hubs_snapshot(&state);
@@ -1879,10 +1879,10 @@ fn an_empty_loading_publication_does_not_consume_restored_viewports() {
     let PageMemory::Home(pending) = <HomeScreen as Screen<TestHost>>::memory(&restored) else { unreachable!() };
     let mut restored = screen(loading.view());
     restored.restore(&pending);
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 2, 24);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 24, plx_data::pms::HubState::Ready);
     let ready = plx_data::pms::hubs_snapshot(&state);
     restored.sync_catalog(&cx(ready.view(), None));
-    assert_eq!(restored.grid.shelves[1].scroll(), 900.0);
+    assert_eq!(restored.grid.shelves[0].scroll(), 900.0);
 }
 
 #[test]
@@ -2140,7 +2140,7 @@ fn quick_down_then_ok_activates_the_hero_still_visible_before_the_snap_midpoint(
 }
 
 #[test]
-fn back_from_grid_folds_to_hero_before_root_back() {
+fn back_from_the_shelf_reaches_the_rail_before_root_back() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
@@ -2148,35 +2148,21 @@ fn back_from_grid_folds_to_hero_before_root_back() {
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     let card = first_card(&s);
-    s.snap.jump(1.0);
-    s.snap_target = 1.0;
+    let at_root = |out: &[Stamped<TestHost>]| out.iter()
+        .any(|stamped| matches!(&stamped.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot))));
     let back = ScreenEvent::Input(InputEvent {
         at: Tick::default(),
         source: Source::Sdl,
-        kind: InputKind::Key {
-            key: Key::Back,
-            sym: 0,
-            wcode: 0,
-            edge: Edge::Down,
-            at_edge: false,
-        },
+        kind: InputKind::Key { key: Key::Back, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
     });
-    let (_, fold, _) = step(&mut s, snapshot.view(), Some(card), &back);
-    assert_eq!(s.snap_target, 0.0);
-    assert!(has_home(&fold, |req| matches!(req, HomeReq::FoldToHero)));
-    assert!(!fold
-        .iter()
-        .any(|stamped| matches!(&stamped.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot)))));
+    let rail = FocusKey { entry: s.entry, elem: STRIP_HOME_ELEM };
+    let (_, climb, _) = step(&mut s, snapshot.view(), Some(card), &back);
+    assert!(matches!(enter_target(&climb), Some(FocusTarget::Elem(key)) if key == rail));
+    assert!(!at_root(&climb), "the first BACK stays in the app");
 
-    s.snap.jump(0.0);
-    let hero = FocusKey {
-        entry: s.entry,
-        elem: HERO_PLAY_ELEM,
-    };
-    let (_, root, _) = step(&mut s, snapshot.view(), Some(hero), &back);
-    assert!(root
-        .iter()
-        .any(|stamped| matches!(&stamped.fx, Fx::App(AppFx::Loop(LoopReq::BackAtRoot)))));
+    let (_, root, _) = step(&mut s, snapshot.view(), Some(rail), &back);
+    assert!(at_root(&root));
+    assert!(enter_target(&root).is_none());
 }
 
 fn enter_target(out: &[Stamped<TestHost>]) -> Option<FocusTarget<u32>> {
@@ -2213,10 +2199,7 @@ fn addressed_focus_commands_reseat_only_through_enter_fresh() {
         Some(card),
         &ScreenEvent::App(AppMsg::Home(HomeCmd::Hero)),
     );
-    assert!(matches!(
-        enter_target(&hero),
-        Some(FocusTarget::ContainerGroup(HERO_GROUP))
-    ));
+    assert!(matches!(enter_target(&hero), Some(FocusTarget::FirstInGroup(group)) if group == s.rows[0].group));
 
     for (tab, elem) in [
         (HomeTab::Home, STRIP_HOME_ELEM),
@@ -2232,6 +2215,13 @@ fn addressed_focus_commands_reseat_only_through_enter_fresh() {
         );
         assert!(matches!(enter_target(&strip), Some(FocusTarget::Elem(key)) if key.elem == elem));
     }
+
+    plx_data::pms::seed_for_test(&mut state, &adapter, 0, plx_data::pms::HubState::Ready);
+    let empty = plx_data::pms::hubs_snapshot(&state);
+    let mut s = screen(empty.view());
+    let (_, home, _) = step(&mut s, empty.view(), None, &ScreenEvent::App(AppMsg::Home(HomeCmd::Hero)));
+    assert!(matches!(enter_target(&home), Some(FocusTarget::Elem(key)) if key.elem == STRIP_HOME_ELEM),
+        "with nothing in progress the Home item keeps the focus");
 }
 
 #[test]
@@ -2297,7 +2287,7 @@ fn loading_has_no_phantom_hero_and_only_failed_has_an_action() {
 }
 
 #[test]
-fn first_catalog_landing_reseats_the_default_cta_unless_the_strip_was_chosen() {
+fn first_catalog_landing_seats_the_first_card_unless_the_rail_was_chosen() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
@@ -2322,7 +2312,7 @@ fn first_catalog_landing_reseats_the_default_cta_unless_the_strip_was_chosen() {
     );
     assert!(matches!(
         enter_target(&out),
-        Some(FocusTarget::ContainerGroup(HERO_GROUP))
+        Some(FocusTarget::FirstInGroup(group)) if group == automatic.rows[0].group
     ));
 
     plx_data::pms::seed_for_test(&mut state, &adapter, 0, plx_data::pms::HubState::Loading);
@@ -3250,7 +3240,7 @@ fn locate_agrees_with_a_row_scan() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 5, 7);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 7, plx_data::pms::HubState::Ready);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let s = screen(snapshot.view());
     let scan = |elem: u32| s.rows.iter().enumerate().find_map(|(row, hub)| {
@@ -3263,7 +3253,7 @@ fn locate_agrees_with_a_row_scan() {
             seen += 1;
         }
     }
-    assert_eq!(seen, 35);
+    assert_eq!(seen, 7);
     // A key the table holds but no row lists (a card that left the catalog), and one it never held.
     for stale in [s.next_elem, s.next_elem + 1] {
         assert_eq!(s.locate(stale), scan(stale));
@@ -3277,6 +3267,20 @@ fn republish(s: &mut HomeScreen, state: &mut plx_data::pms::PmsState, adapter: &
     s.sync_catalog(&cx(snapshot.view(), None));
 }
 
+fn republish_deck(s: &mut HomeScreen, state: &mut plx_data::pms::PmsState, adapter: &std::sync::Arc<plx_data::pms::PmsAdapter>, items: usize) {
+    plx_data::pms::seed_for_test(state, adapter, items, plx_data::pms::HubState::Ready);
+    let snapshot = plx_data::pms::hubs_snapshot(state);
+    s.sync_catalog(&cx(snapshot.view(), None));
+}
+
+fn replace_every_deck_card(s: &mut HomeScreen, state: &mut plx_data::pms::PmsState, tag: usize, focus: Option<FocusKey<u32>>) {
+    plx_data::pms::edit_first_shelf_for_test(state, |items| {
+        for (i, card) in items.iter_mut().enumerate() { Arc::make_mut(card).rk = format!("{tag}-{i}"); }
+    });
+    let snapshot = plx_data::pms::hubs_snapshot(state);
+    s.sync_catalog(&cx(snapshot.view(), focus));
+}
+
 /// Every shelf rests where `layout_grid` puts it for the current dive and scroll.
 fn assert_shelves_laid_out(s: &HomeScreen) {
     let top = PEEK_Y + (GRID_TOP_Y - PEEK_Y) * s.snap.pos;
@@ -3288,28 +3292,30 @@ fn assert_shelves_laid_out(s: &HomeScreen) {
     }
 }
 
-/// A catalog that lands on an event (`Mount`, `StoreChanged`) is drawn before the next `Tick`'s
-/// `update_grid` has laid it out; a fresh `CardRow` rests at `base_y = 0`, which is the strip of
-/// tiles drawn over the hero for one frame. The shelves must be placed by the landing itself.
 #[test]
 fn a_catalog_landing_on_an_event_is_laid_out_before_any_tick() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
+    let ord = StoreId::Hubs.ord();
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 3, 4);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 4, plx_data::pms::HubState::Ready);
     let first = plx_data::pms::hubs_snapshot(&state);
     step(&mut s, first.view(), None, &ScreenEvent::Mount);
-    assert_eq!(s.grid.shelves.len(), 3);
+    assert_eq!(s.grid.shelves.len(), 1);
     assert_shelves_laid_out(&s);
-    assert_eq!(s.grid.shelves[0].base_y(), PEEK_Y, "the billboard shows the first row as a peek");
 
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 5, 4);
-    let wider = plx_data::pms::hubs_snapshot(&state);
-    let ord = StoreId::Hubs.ord();
-    step(&mut s, wider.view(), None, &ScreenEvent::StoreChanged(ord, wider.view().generation));
-    assert_eq!(s.grid.shelves.len(), 5);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 0, plx_data::pms::HubState::Loading);
+    let empty = plx_data::pms::hubs_snapshot(&state);
+    step(&mut s, empty.view(), None, &ScreenEvent::StoreChanged(ord, empty.view().generation));
+    assert_eq!(s.grid.shelves.len(), 0);
+
+    plx_data::pms::seed_for_test(&mut state, &adapter, 5, plx_data::pms::HubState::Ready);
+    let landed = plx_data::pms::hubs_snapshot(&state);
+    step(&mut s, landed.view(), None, &ScreenEvent::StoreChanged(ord, landed.view().generation));
+    assert_eq!(s.grid.shelves.len(), 1);
     assert_shelves_laid_out(&s);
+    assert!(s.grid.shelves[0].base_y() > 0.0, "a fresh row never stands at the top of the screen");
 }
 
 #[test]
@@ -3318,23 +3324,19 @@ fn item_keys_are_stable_across_republication() {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    republish(&mut s, &mut state, &adapter, 4, 5);
-    let first: Vec<Vec<u32>> = s.rows.iter().map(|r| r.elems.clone()).collect();
+    republish_deck(&mut s, &mut state, &adapter, 5);
+    let first = s.rows[0].elems.clone();
     let table = s.items.clone();
-    // The same catalog again, and a wider one: no card already keyed changes its element, and the
-    // new cards take the next elements in publication order.
-    republish(&mut s, &mut state, &adapter, 4, 5);
-    assert_eq!(s.rows.iter().map(|r| r.elems.clone()).collect::<Vec<_>>(), first);
+    assert_eq!(first.len(), 5);
+    republish_deck(&mut s, &mut state, &adapter, 5);
+    assert_eq!(s.rows[0].elems, first);
     assert_eq!(s.items, table);
     let next = s.next_elem;
-    republish(&mut s, &mut state, &adapter, 6, 5);
-    for (row, elems) in first.iter().enumerate() {
-        assert_eq!(&s.rows[row].elems, elems);
-    }
+    republish_deck(&mut s, &mut state, &adapter, 8);
+    assert_eq!(s.rows[0].elems[..5], first);
     assert_eq!(s.items[..table.len()].iter().map(|k| k.elem).collect::<Vec<_>>(),
         table.iter().map(|k| k.elem).collect::<Vec<_>>());
-    let fresh: Vec<u32> = s.rows[4..].iter().flat_map(|r| r.elems.iter().copied()).collect();
-    assert_eq!(fresh, (next..next + 10).collect::<Vec<_>>());
+    assert_eq!(s.rows[0].elems[5..], (next..next + 3).collect::<Vec<_>>());
 }
 
 #[test]
@@ -3600,12 +3602,11 @@ fn the_focused_vanished_key_survives_a_prune() {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    republish_named(&mut s, &mut state, &adapter, &[""], 4, None);
+    republish_deck(&mut s, &mut state, &adapter, 4);
     let (focused, other) = (s.rows[0].elems[1], s.rows[0].elems[2]);
     let focus = Some(FocusKey { entry: EntryId(7), elem: focused });
-    // enough publications for a batch of keys to have left the page, and so for a sweep to run
-    for _ in 0..KEY_PRUNE_BATCH {
-        republish_named(&mut s, &mut state, &adapter, &[""], 4, focus);
+    for tag in 0..100 {
+        replace_every_deck_card(&mut s, &mut state, tag, focus);
     }
     assert!(s.items.iter().any(|k| k.elem == focused), "the focused key was pruned");
     assert!(!s.items.iter().any(|k| k.elem == other), "an unfocused vanished key was kept");
@@ -3613,17 +3614,16 @@ fn the_focused_vanished_key_survives_a_prune() {
 }
 
 #[test]
-fn focus_recovers_to_the_same_row_after_its_card_rotates_out() {
+fn focus_recovers_to_the_same_place_after_its_card_rotates_out() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    republish(&mut s, &mut state, &adapter, 4, 5);
-    let focused = s.rows[2].elems[3];
+    republish_deck(&mut s, &mut state, &adapter, 5);
+    let focused = s.rows[0].elems[3];
     let focus = FocusKey { entry: EntryId(7), elem: focused };
-    // The card (rk "4" in every row) leaves the catalog, and a few publications pass.
     for _ in 0..4 {
-        plx_data::pms::seed_grid_for_test(&mut state, &adapter, 4, 5);
+        plx_data::pms::seed_for_test(&mut state, &adapter, 5, plx_data::pms::HubState::Ready);
         plx_data::pms::remove_test_item(&mut state, "4");
         let snapshot = plx_data::pms::hubs_snapshot(&state);
         s.sync_catalog(&cx(snapshot.view(), Some(focus)));
@@ -3631,7 +3631,7 @@ fn focus_recovers_to_the_same_row_after_its_card_rotates_out() {
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     assert_eq!(s.locate(focused), None, "the card is gone");
     let got = Focusable::<TestHost>::reconcile(&s, focus, &cx(snapshot.view(), Some(focus)));
-    assert!(s.rows[2].elems.contains(&got.elem), "recovered outside the row");
+    assert_eq!(got.elem, s.rows[0].elems[3], "the card now in its place takes the focus");
 }
 
 #[test]
@@ -3640,21 +3640,19 @@ fn memory_shares_the_key_table() {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    republish(&mut s, &mut state, &adapter, 4, 5);
+    republish_deck(&mut s, &mut state, &adapter, 5);
     let memory = match <HomeScreen as Screen<TestHost>>::memory(&s) {
         PageMemory::Home(m) => m,
         _ => unreachable!(),
     };
     assert!(Arc::ptr_eq(&memory.items, &s.items));
-    // The same catalog republished moves no card and mints no key: still one table.
-    republish(&mut s, &mut state, &adapter, 4, 5);
+    republish_deck(&mut s, &mut state, &adapter, 5);
     assert!(Arc::ptr_eq(&memory.items, &s.items), "an unchanged republication copied the table");
-    // A new row writes the table, which must not reach what memory took.
     let before = memory.items.len();
-    republish(&mut s, &mut state, &adapter, 5, 5);
+    republish_deck(&mut s, &mut state, &adapter, 8);
     assert!(!Arc::ptr_eq(&memory.items, &s.items));
-    assert_eq!(memory.items.len(), before);
-    assert_eq!(s.items.len(), before + 5);
+    assert_eq!(memory.items.len(), before, "a new card reached what memory took");
+    assert_eq!(s.items.len(), before + 3);
 }
 
 /// A Home whose hubs carry identifiers and whose cards carry rating keys never loses a key while
@@ -3680,35 +3678,27 @@ fn a_stable_home_under_the_cap_prunes_nothing() {
     }
 }
 
-/// Focus walking down the page leaves every row it visited parked at exact rest once the motion
-/// settles, so `update_grid` skips them: a visited row used to stall one ulp from rest and be
-/// stepped on every frame for the rest of the session.
 #[test]
-fn walking_focus_down_leaves_every_released_row_at_exact_rest() {
+fn focus_leaving_for_the_rail_parks_the_row_at_exact_rest() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    let rows = 12;
-    republish(&mut s, &mut state, &adapter, rows, 4);
+    republish_deck(&mut s, &mut state, &adapter, 4);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     s.snap.jump(1.0);
     s.snap_target = 1.0;
     let dt = 1.0 / 60.0;
-    for row in 0..rows {
-        let context = cx(snapshot.view(), Some(FocusKey { entry: EntryId(7), elem: s.rows[row].elems[0] }));
-        for _ in 0..30 {
-            s.update_grid_for_test(snapshot.view(), &context, dt);
-        }
+    let card = cx(snapshot.view(), Some(first_card(&s)));
+    for _ in 0..30 {
+        s.update_grid_for_test(snapshot.view(), &card, dt);
     }
-    let context = cx(snapshot.view(), Some(FocusKey { entry: EntryId(7), elem: s.rows[rows - 1].elems[0] }));
+    assert!(!s.grid.shelves[0].at_rest(), "the focused row is live");
+    let rail = cx(snapshot.view(), Some(FocusKey { entry: EntryId(7), elem: STRIP_HOME_ELEM }));
     for _ in 0..120 {
-        s.update_grid_for_test(snapshot.view(), &context, dt);
+        s.update_grid_for_test(snapshot.view(), &rail, dt);
     }
-    for row in 0..rows - 1 {
-        assert!(s.grid.shelves[row].at_rest(), "row {row} never parked");
-    }
-    assert!(!s.grid.shelves[rows - 1].at_rest(), "the focused row is live");
+    assert!(s.grid.shelves[0].at_rest(), "the row never parked");
 }
 
 #[test]
@@ -3717,14 +3707,13 @@ fn stable_keys_are_bounded_oldest_first() {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    let ids: Vec<String> = (0..100).map(|i| format!("hub.{i}")).collect();
-    for id in &ids {
-        republish_named(&mut s, &mut state, &adapter, &[id.as_str()], 4, None);
+    republish_deck(&mut s, &mut state, &adapter, 4);
+    for tag in 0..100 {
+        replace_every_deck_card(&mut s, &mut state, tag, None);
     }
     let cap = 2 * 4 + 256;
     assert!(s.items.len() <= cap, "{} keys", s.items.len());
     assert!(s.items.len() > 4 * 2, "the window is not just the last two publications");
-    // The newest survive and the table is still in elem order.
     let elems: Vec<u32> = s.items.iter().map(|k| k.elem).collect();
     assert!(elems.windows(2).all(|w| w[0] < w[1]));
     assert_eq!(elems.last().copied(), s.rows[0].elems.last().copied());
@@ -3936,22 +3925,18 @@ fn the_hint_does_not_stand_up_by_itself_while_the_screenshot_clocks_are_held() {
     });
 }
 
-/// Home's focus groups are what the focus engine's remembered cursors and the stored session are
-/// keyed on: moving a row onto `cards::Shelf` does not renumber them, reorder them or change where
-/// a fresh page puts focus.
 #[test]
 fn the_focus_groups_and_the_first_focus_keep_their_ids_and_order() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_grid_for_test(&mut state, &adapter, 3, 4);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 4, plx_data::pms::HubState::Ready);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let s = screen(snapshot.view());
     let mut groups = Vec::new();
     Focusable::<TestHost>::groups(&s, &cx(snapshot.view(), None), &mut groups);
     let ids: Vec<u32> = groups.iter().map(|g| g.id.0).collect();
-    assert_eq!(ids, [0, FIRST_HUB_GROUP, FIRST_HUB_GROUP + 1, FIRST_HUB_GROUP + 2], "hero, then one group per row in order");
-    assert_eq!(groups[0].seat, Seat::First, "a fresh page opens on the hero");
+    assert_eq!(ids, [0, FIRST_HUB_GROUP], "the read-out's action, then Continue Watching");
     let first = s.rows[0].elems[0];
     assert_eq!(first, FIRST_ITEM_ELEM, "the first card keeps the first element id");
     assert_eq!(s.rows[0].elems.iter().map(|e| e - FIRST_ITEM_ELEM).collect::<Vec<_>>(), [0, 1, 2, 3]);
@@ -3975,19 +3960,16 @@ fn drawn_stops(s: &mut HomeScreen, context: &Cx<'_, TestHost>) -> Vec<Stop<u32>>
     f.into_stops()
 }
 
-/// **The pointer's rect is the rect the screen's own `draw` registers**, for every card of every
-/// row on screen (plain headings and a promoted collection's linked heading alike), popped or not,
-/// and mid-press: the stops come out of the real `Screen::draw`, not a re-derivation, and equal
-/// what `place(.., At::Drawn)` reports.
 #[test]
 fn every_shelf_cards_stop_from_the_real_draw_is_the_placed_rect() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    let snapshot = collection_home(&mut state, &adapter);
+    plx_data::pms::seed_for_test(&mut state, &adapter, 6, plx_data::pms::HubState::Ready);
+    let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     on_grid(&mut s);
-    let key = FocusKey { entry: s.entry, elem: s.rows[1].elems[1] };
+    let key = FocusKey { entry: s.entry, elem: s.rows[0].elems[1] };
     pop_card(&mut s, snapshot.view(), key, 80);
     for press in [1.0, 0.93] {
         let mut context = cx(snapshot.view(), Some(key));
@@ -4013,11 +3995,11 @@ fn every_shelf_cards_stop_from_the_real_draw_is_the_placed_rect() {
 }
 
 #[test]
-fn a_recent_page_keeps_the_focused_card_and_its_drawn_position() {
+fn a_deck_page_keeps_the_focused_card_and_its_drawn_position() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 24, true);
     let old = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(old.view());
     s.snap.pos = 1.0;
@@ -4025,7 +4007,7 @@ fn a_recent_page_keeps_the_focused_card_and_its_drawn_position() {
     let key = FocusKey { entry: s.entry, elem: s.rows[0].elems[18] };
     pop_card(&mut s, old.view(), key, 90);
     let before = drawn_rect(&s, old.view(), Some(key), 0, 18);
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let next = plx_data::pms::hubs_snapshot(&state);
     step(&mut s, next.view(), Some(key), &ScreenEvent::StoreChanged(StoreId::Hubs.ord(), next.view().generation));
     step(&mut s, next.view(), Some(key), &ScreenEvent::Tick(Tick { ms: 1600, dt_us: 16_667 }));
@@ -4042,7 +4024,7 @@ fn recent_rows_request_pages_only_when_the_shelves_are_visible() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 12, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 12, true);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     let is_page = |out: &[Stamped<TestHost>]| out.iter().any(|fx|
@@ -4071,22 +4053,20 @@ fn a_tick_on_the_view_from_before_the_frames_landing_does_not_move_the_landed_wi
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 12, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 12, true);
     let captured = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(captured.view());
     s.snap.pos = 1.0;
     s.snap_target = 1.0;
     s.layout_grid();
     // the landing: delivered after the capture, before the tick
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 24, true);
     let focus = Some(FocusKey { entry: s.entry, elem: s.rows[0].elems[10] });
     let tick = ScreenEvent::Tick(Tick { ms: 16, dt_us: 0 });
     let asks: Vec<_> = step(&mut s, captured.view(), focus, &tick).1.into_iter().filter_map(|fx| match fx.fx {
         Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { before, seen, .. }))) => Some((before, seen)),
         _ => None,
     }).collect();
-    // The ask names the window it was computed from, which is what lets the store refuse it
-    // (`an_ask_computed_from_a_window_the_store_has_since_moved_is_refused`, in `plx_data`).
     let landed = plx_data::pms::hubs_snapshot(&state);
     assert_eq!(asks, vec![(false, captured.view().generation)], "the captured window ends six cards past the focus");
     assert_ne!(captured.view().generation, landed.view().generation);
@@ -4108,13 +4088,13 @@ fn a_landing_follows_the_focused_element() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 24, true);
     let first = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(first.view());
     let focus = FocusKey { entry: s.entry, elem: s.rows[0].elems[18] };
     let key = |s: &HomeScreen, focus: FocusKey<u32>| s.rows[0].elems.iter().position(|&e| e == focus.elem);
     // one slide: the card at column 18 of 0..24 is column 6 of 12..36, and focus follows it
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let landed = plx_data::pms::hubs_snapshot(&state);
     let context = cx(landed.view(), Some(focus));
     s.sync_catalog(&context);
@@ -4144,18 +4124,18 @@ fn the_continue_watching_row_asks_for_a_page_at_its_trailing_edge() {
 }
 
 #[test]
-fn returning_to_a_previous_recent_page_does_not_load_the_next_page_again() {
+fn returning_to_a_previous_deck_page_does_not_load_the_next_page_again() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let old = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(old.view());
     s.snap.pos = 1.0;
     s.snap_target = 1.0;
     let key = FocusKey { entry: s.entry, elem: s.rows[0].elems[5] };
     pop_card(&mut s, old.view(), key, 90);
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 24, true);
     let next = plx_data::pms::hubs_snapshot(&state);
     step(&mut s, next.view(), Some(key), &ScreenEvent::StoreChanged(StoreId::Hubs.ord(), next.view().generation));
     assert_eq!(s.rows[0].elems[17], key.elem);
@@ -4172,7 +4152,7 @@ fn a_pending_backward_page_is_repeated_on_a_ladder_not_every_tick() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.pos = 1.0;
@@ -4196,7 +4176,7 @@ fn leaving_a_backward_page_edge_allows_a_new_request_on_return() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.pos = 1.0;
@@ -4218,7 +4198,7 @@ fn covering_home_cancels_its_page_even_after_focus_has_left_the_entry() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.pos = 1.0;
@@ -4246,7 +4226,7 @@ fn a_row_whose_page_was_given_up_asks_again_on_the_next_focus_move_or_edge_press
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let snapshot = plx_data::pms::hubs_snapshot(&state);
     let mut s = screen(snapshot.view());
     s.snap.pos = 1.0;
@@ -4414,12 +4394,6 @@ fn a_released_rows_remembered_card_is_seated_again_when_the_row_returns() {
     assert_eq!(Focusable::<TestHost>::reconcile(&s, want, &context), want);
 }
 
-/// Right held for twenty seconds over a paged Recently Added row whose pages land after a latency,
-/// frame by frame. A page landing slides the 24-card window by twelve; a key repeat can fall
-/// between the same two ticks as the landing, before or after it. In every frame the row must be
-/// the row of the frame before: each card that was on screen and is still in the window stands
-/// within one frame's scroll of where it stood, the focused card is the one the keys walked to
-/// and is on screen (so its caption is drawn), and a card that stayed keeps its artwork.
 #[test]
 fn a_held_right_over_a_sliding_window_never_moves_the_row_under_the_focus() {
     let _guard = plx_base::testlock::serial();
@@ -4429,7 +4403,7 @@ fn a_held_right_over_a_sliding_window_never_moves_the_row_under_the_focus() {
         let mut state = plx_data::pms::PmsState::default();
         let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
         let mut offset = 0usize;
-        plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, offset, 24, true);
+        plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, offset, 24, true);
         let mut snap = plx_data::pms::hubs_snapshot(&state);
         let mut s = screen(snap.view());
         s.snap.pos = 1.0;
@@ -4456,7 +4430,7 @@ fn a_held_right_over_a_sliding_window_never_moves_the_row_under_the_focus() {
                 landing = None;
                 landings += 1;
                 offset += 12;
-                plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, offset, 24, true);
+                plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, offset, 24, true);
                 snap = plx_data::pms::hubs_snapshot(&state);
                 step(&mut s, snap.view(), Some(key), &ScreenEvent::StoreChanged(StoreId::Hubs.ord(), snap.view().generation));
             }
@@ -4511,7 +4485,7 @@ fn no_landing_ever_leaves_the_focused_card_outside_the_window() {
         let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
         let mut offset = 0usize;
         let seed_window = |state: &mut plx_data::pms::PmsState, offset: usize|
-            plx_data::pms::seed_recent_window_for_test(state, &adapter, offset, 24, offset + 24 < TOTAL);
+            plx_data::pms::seed_deck_page_for_test(state, &adapter, offset, 24, offset + 24 < TOTAL);
         seed_window(&mut state, offset);
         let mut latest = plx_data::pms::hubs_snapshot(&state);
         let mut s = screen(latest.view());
@@ -4605,11 +4579,11 @@ fn a_slid_row_names_its_cards_by_listing_position() {
     let _guard = plx_base::testlock::serial();
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, 24, true);
     let snap = plx_data::pms::hubs_snapshot(&state);
     let s = screen(snap.view());
     assert_eq!(ui_cards::CardSource::<TestHost>::global(&s.cards(snap.view(), 0), 23), 23);
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 12, 24, true);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 12, 24, true);
     let snap = plx_data::pms::hubs_snapshot(&state);
     let s = screen(snap.view());
     let cards = s.cards(snap.view(), 0);
@@ -4634,7 +4608,7 @@ fn washed_snapshot() -> (plx_data::pms::PmsState, plx_data::pms::HubsSnapshot) {
 fn washed_snapshot_of(cards: usize) -> (plx_data::pms::PmsState, plx_data::pms::HubsSnapshot) {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_recent_window_for_test(&mut state, &adapter, 0, cards, false);
+    plx_data::pms::seed_deck_page_for_test(&mut state, &adapter, 0, cards, false);
     plx_data::pms::blur_first_shelf_for_test(&mut state, |i| card_blur(i));
     let snap = plx_data::pms::hubs_snapshot(&state);
     (state, snap)
@@ -5056,8 +5030,7 @@ fn focus_follows_show_after_cw_commit() {
     // a quiet read answered the finished episode "3" of show3 with its next one; it waits staged
     plx_data::pms::stage_test_item(&mut state, "3", &|m| m.rk = "31".into());
     assert_eq!(card_rk(&state, 2), "3", "premise: the published row still holds the finished episode");
-    // the focus is on another row and nothing is pressed: the Continue Watching change lands
-    assert!(publish(&mut state, &adapter, Some(1)), "premise: the staged change was published");
+    assert!(publish(&mut state, &adapter, None), "premise: the staged change was published");
     assert_eq!(card_rk(&state, 2), "31", "premise: the tile now holds the next episode");
     let seated = land_following(&mut s, &state, focus);
     assert_eq!(s.rows[0].elems, before, "the row keeps every element");
@@ -5701,79 +5674,70 @@ fn home_opens_its_focused_shelf_band_by_the_policys_band_h() {
     }
 }
 
-/// **A caption's inputs are not in the projection, so a row the sync keeps whole cannot show a stale
-/// one.** The incremental sync keeps a row while the cards it was projected from are the very same
-/// cards (`Arc::ptr_eq`), and the caption is worded at the draw (`HomeCards::label`) from the card
-/// the published row holds NOW and from the Under posters setting. So the two inputs of a caption
-/// reach the drawn block by the two routes this pins: a FACT of a card (its title, genre, ...) that
-/// changes is a new card, which projects its own row again and no other, and the block it words is
-/// the new fact's; the SETTING changes nothing in the projection (no publication, no sync) and the
-/// block, and the band the shelf reserves for it, follow it on the next layout.
 #[test]
-fn a_caption_input_that_changes_under_a_kept_row_reaches_the_drawn_block() {
+fn a_caption_input_that_changes_reaches_the_drawn_block() {
     use plx_plex::plex::session::{UnderPosters, UnderPostersDetails as Details};
     use crate::registry::captions::TEST_UNDER_POSTERS;
+    const MINUTE_MS: i64 = 60_000;
     let _guard = plx_base::testlock::serial();
-    let (rows, items) = (4usize, 5usize);
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-    plx_data::pms::seed_ring_for_test(&mut state, &adapter, rows, items, &|_| 0, (0, rows - 1));
+    let items = 5usize;
+    plx_data::pms::seed_for_test(&mut state, &adapter, items, plx_data::pms::HubState::Ready);
     let setting = |title, details| TEST_UNDER_POSTERS.with(|cell| cell.set(Some(UnderPosters { title, details })));
-    // The block the shelf draws under card `col` of `row`, as the card source words it.
-    let block = |s: &HomeScreen, state: &plx_data::pms::PmsState, row: usize, col: usize| {
+    let block = |s: &HomeScreen, state: &plx_data::pms::PmsState, col: usize| {
         let snapshot = plx_data::pms::hubs_snapshot(state);
-        let label = ui_cards::CardSource::<TestHost>::label(&s.cards(snapshot.view(), row), col);
+        let label = ui_cards::CardSource::<TestHost>::label(&s.cards(snapshot.view(), 0), col);
         let text = |line: &Option<std::ffi::CString>| line.as_ref().map(|line| line.to_string_lossy().into_owned());
         [text(&label.title), text(&label.caption)]
     };
+    let land = |s: &mut HomeScreen, state: &plx_data::pms::PmsState| {
+        let after = plx_data::pms::hubs_snapshot(state);
+        let cost = s.cost;
+        s.sync_catalog(&cx(after.view(), None));
+        assert_eq!(s.cost.elem_at_writes - cost.elem_at_writes, items, "the row is projected again, once");
+        assert_matches_a_full_projection(s, after.view());
+    };
 
     setting(true, Details::Genre);
-    let first = plx_data::pms::hubs_snapshot(&state);
-    let mut s = screen(first.view());
-    drop(first);
-    let (row, col) = (1usize, 2usize);
+    let mut s = screen(plx_data::pms::hubs_snapshot(&state).view());
+    let col = 2usize;
     assert_eq!(band_h(), 112.0, "premise: Title on over a details line is the tall band");
-    assert!(s.grid.shelves.iter().all(|shelf| shelf.band_h() == band_h()));
-    let untouched = [(0, 0), (2, 3), (3, 4)].map(|(r, c)| (r, c, block(&s, &state, r, c)));
-    let before = block(&s, &state, row, col);
+    assert_eq!(s.grid.shelves[0].band_h(), band_h());
+    let untouched = [0, 1, 4].map(|c| (c, block(&s, &state, c)));
+    let before = block(&s, &state, col);
 
-    // The server answers row 1 again with card 2's facts changed: a new card, the same rating key.
-    let rk = format!("0-{row}-{col}");
-    plx_data::pms::edit_test_item(&mut state, &rk, &|m| {
+    plx_data::pms::edit_test_item(&mut state, "3", &|m| {
         m.title = "Heat".into();
         m.genre = Some("Crime".into());
-        m.video_resolution = Some("4k".into());
     });
-    let cost = s.cost;
-    let after = plx_data::pms::hubs_snapshot(&state);
-    s.sync_catalog(&cx(after.view(), None));
-    assert_eq!(s.cost.elem_at_writes - cost.elem_at_writes, items,
-        "only the row whose card changed was projected again, and the others were kept whole");
-    assert_matches_a_full_projection(&s, after.view());
-    drop(after);
-    assert_ne!(block(&s, &state, row, col), before, "premise: the fact is a caption input");
-    assert_eq!(block(&s, &state, row, col), [Some("Heat".to_owned()), Some("Crime".to_owned())],
+    land(&mut s, &state);
+    assert_ne!(block(&s, &state, col), before, "premise: the fact is a caption input");
+    assert_eq!(block(&s, &state, col), [Some("Heat".to_owned()), Some("Crime".to_owned())],
         "the block words the card the store publishes now");
-    for (r, c, was) in untouched {
-        assert_eq!(block(&s, &state, r, c), was, "({r}, {c}) is a card nobody changed");
+
+    plx_data::pms::edit_test_item(&mut state, "3", &|m| {
+        m.dur_ns = 100 * MINUTE_MS * 1_000_000;
+        m.resume_ms = 40 * MINUTE_MS;
+    });
+    land(&mut s, &state);
+    let left = Some(plx_ui::fmt::time_left(60 * MINUTE_MS));
+    assert_eq!(block(&s, &state, col), [Some("Heat".to_owned()), left.clone()],
+        "the time left takes the details line once the movie is in progress");
+    for (c, was) in untouched {
+        assert_eq!(block(&s, &state, c), was, "{c} is a card nobody changed");
     }
 
-    // The setting changes: no publication reaches the page, so no sync runs and no row is projected.
     let cost = s.cost;
     setting(false, Details::Video);
     s.layout_grid();
     assert_eq!(s.cost.elem_at_writes, cost.elem_at_writes, "a setting is not a publication");
-    let video = block(&s, &state, row, col);
-    assert_eq!(video[0], None, "Title off draws no title line");
-    assert_eq!(video[1].as_deref(), Some("4K"), "the Video details line reads the card's own resolution");
-    assert_eq!(band_h(), 80.0, "premise: one line is an 80 px band, the two lines it was were 112");
-    assert!(s.grid.shelves.iter().all(|shelf| shelf.band_h() == band_h()), "every shelf reserves the new setting's band");
+    let one_line = block(&s, &state, col);
+    assert_eq!(one_line, [None, left], "Title off leaves the time left alone");
+    assert_eq!(band_h(), 80.0, "premise: one line is an 80 px band");
+    assert_eq!(s.grid.shelves[0].band_h(), band_h(), "the shelf reserves the new setting's band");
 
-    // Nothing in it is a stale projection: a page remounted on the very same catalog words the same block.
-    let remounted = {
-        let snapshot = plx_data::pms::hubs_snapshot(&state);
-        screen(snapshot.view())
-    };
-    assert_eq!(block(&remounted, &state, row, col), video);
+    let remounted = screen(plx_data::pms::hubs_snapshot(&state).view());
+    assert_eq!(block(&remounted, &state, col), one_line, "nothing in the block is left from before");
     TEST_UNDER_POSTERS.with(|cell| cell.set(None));
 }
