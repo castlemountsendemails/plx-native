@@ -194,34 +194,27 @@ fn the_sort_and_filter_menu_reorders_narrows_and_resets_the_grid_by_keys() {
     assert_eq!(w.elem(), Some(PILL_ELEM), "with focus back on the pill");
 }
 
-/// **An icon-only hero control names itself while it holds focus** (design review S25), on the Home
-/// hero and on a movie's Detail hero: Right from Play reaches the bookmark disc and the page DRAWS
+/// **An icon-only hero control names itself while it holds focus** (design review S25), on a movie's
+/// Detail hero: Right from Play reaches the bookmark disc and the page DRAWS
 /// the disc's name ("Add to Watchlist"), OK flips the face and the name with it ("On Watchlist"), and
 /// Left back to Play takes the name away. Read off the frame the product draws, so a caption that is
 /// built but not drawn, or drawn for the wrong face, is red here.
 #[test]
-fn the_focused_bookmark_disc_names_itself_on_the_home_hero_and_the_detail_hero() {
+fn the_focused_bookmark_disc_names_itself_on_the_detail_hero() {
     use plx_platform::i18n::msg::{watchlist_action_add, watchlist_action_on_list};
-    // One world at a time (the serial lock is not re-entrant): each is built when its turn comes.
-    let pages: [(&str, fn() -> World); 2] = [
-        ("home", || World::home_with_disc("r14-caption-home", HEX)),
-        ("detail", || World::detail_with_disc("r14-caption-detail", HEX)),
-    ];
-    for (page, mount) in pages {
-        let mut w = mount();
-        w.frames(40);
-        assert!(!w.drawn().says(watchlist_action_add()), "{page}: premise: the focused Play control draws no disc name");
-        w.press(Key::Right);
-        let (add, on_list) = (watchlist_action_add(), watchlist_action_on_list());
-        let drawn = w.drawn();
-        assert!(drawn.says(add) && !drawn.says(on_list), "{page}: the focused disc names the action its outline offers; drew {:?}", drawn.words.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>());
-        w.press(Key::Ok);
-        let drawn = w.drawn();
-        assert!(drawn.says(on_list) && !drawn.says(add), "{page}: the filled face names the state it reports");
-        w.press(Key::Left);
-        let drawn = w.drawn();
-        assert!(!drawn.says(add) && !drawn.says(on_list), "{page}: focus off the disc takes its name away");
-    }
+    let mut w = World::detail_with_disc("r14-caption-detail", HEX);
+    w.frames(40);
+    assert!(!w.drawn().says(watchlist_action_add()), "premise: the focused Play control draws no disc name");
+    w.press(Key::Right);
+    let (add, on_list) = (watchlist_action_add(), watchlist_action_on_list());
+    let drawn = w.drawn();
+    assert!(drawn.says(add) && !drawn.says(on_list), "the focused disc names the action its outline offers; drew {:?}", drawn.words.iter().map(|(s, _)| s.as_str()).collect::<Vec<_>>());
+    w.press(Key::Ok);
+    let drawn = w.drawn();
+    assert!(drawn.says(on_list) && !drawn.says(add), "the filled face names the state it reports");
+    w.press(Key::Left);
+    let drawn = w.drawn();
+    assert!(!drawn.says(add) && !drawn.says(on_list), "focus off the disc takes its name away");
 }
 
 /// **Sort & Filter lifts its opener** (design review S12), on the Watchlist as on the Library: OK on

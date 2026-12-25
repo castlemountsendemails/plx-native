@@ -39,8 +39,7 @@ pub(super) fn home_shelves_of(name: &str, cols: usize) -> World {
     w
 }
 
-/// [`home_shelves_of`] before the hero's Down: the six shelves are published and settled, focus is
-/// still on the billboard.
+/// [`home_shelves_of`] before the Down: the six shelves are published and settled.
 pub(super) fn home_hero_of(name: &str, cols: usize) -> World {
     let mut w = World::home_with_disc(name, [7; 12]);
     let ids: Vec<String> = (0..TITLES.len()).map(|i| format!("test.row.{i}")).collect();

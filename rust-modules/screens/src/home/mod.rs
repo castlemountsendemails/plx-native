@@ -1641,16 +1641,20 @@ impl HomeScreen {
         // Arrival: the first Continue Watching card once there is one, unless the reader chose
         // the rail; with nothing in progress, the rail's Home item.
         let cta_available = !self.rows.is_empty();
+        let on_hero = matches!(self.focused_loc(cx.focus.current), Some(Located::Hero(_)));
         if cta_available
             && !self.cta_available
             && !self.strip_chosen
             && cx
                 .focus
                 .current
-                .is_none_or(|key| key.elem >= plx_ui::dispatch::STRIP_BASE)
+                .is_none_or(|key| on_hero || key.elem >= plx_ui::dispatch::STRIP_BASE)
         {
             self.reseat(FocusTarget::FirstInGroup(self.rows[0].group), cx, fx);
-        } else if !cta_available && cx.focus.current.is_none() && view.state != plx_data::pms::HubState::Loading {
+        } else if !cta_available
+            && (cx.focus.current.is_none() || (on_hero && self.hero_len(view) == 0))
+            && view.state != plx_data::pms::HubState::Loading
+        {
             self.reseat(FocusTarget::Elem(FocusKey { entry: self.entry, elem: STRIP_HOME_ELEM }), cx, fx);
         }
         self.cta_available = cta_available;

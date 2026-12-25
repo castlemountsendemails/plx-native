@@ -475,7 +475,7 @@ impl World {
         w.mount_home()
     }
 
-    /// Home over `rows` shelves of `cols` cards each (`seed_grid_for_test`), settled, focus on the hero. The
+    /// Home over `rows` shelves of `cols` cards each (`seed_grid_for_test`), settled. The
     /// world is the Home-disc one (a scripted plex.tv), the one Home mount the rig has with no library registry.
     pub(super) fn home_grid(name: &str, rows: usize, cols: usize) -> World {
         let mut w = Self::scripted(name);
