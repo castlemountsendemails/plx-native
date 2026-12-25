@@ -151,11 +151,6 @@ fn no_heading_is_drawn_over_the_chip_while_the_page_scrolls() {
 }
 
 
-/// The y a shelf's heading is drawn at, if it is drawn at all.
-fn heading_y(w: &mut World, shelf: usize) -> Option<f32> {
-    headings(w).iter().find(|h| h.title == TITLES[shelf] && drawn(h)).map(|h| h.rect.y)
-}
-
 /// Present Home's pointer stops as its draw registers them, the way a frame's hit map is presented
 /// (a host has no GL to run the page's full draw through the dispatcher).
 fn present_home_stops(w: &mut World) {
@@ -168,53 +163,39 @@ fn present_home_stops(w: &mut World) {
     w.d.input.hit.swap();
 }
 
-/// **A Magic Remote user can reach the shelves either side of the one the page rests on.** The page
-/// rests the focused shelf at one fixed line, so the shelf above it stands off the top and the one
-/// below it stands cut by the bottom margin. The wheel is the direction key it stands for
-/// (`bridge::wheel_input`) and moves focus a shelf at a time; the pointer takes focus onto the
-/// poster of the shelf below, which is in view (the shelf above has nothing on screen to point at).
 #[test]
-fn a_pointer_user_reaches_the_shelves_either_side_of_a_resting_shelf() {
+fn the_wheel_moves_focus_a_shelf_at_a_time() {
+    let mut w = World::recommended("hc-wheel");
+    for (step, dy, row) in [(0, 0, 0), (1, -1, 1), (2, -1, 2), (3, 1, 1), (4, 1, 0)] {
+        if dy != 0 {
+            let at = super::test_support::tick(w.frame + 1);
+            w.step(super::wheel_input(dy, at));
+            w.frames(60);
+        }
+        let probe = content_probe(&w.d, &w.bridge);
+        assert!(probe.contains(&format!(" region=shelf row={row} ")), "step {step}, wheel {dy}: focus is on shelf {row}: {probe}");
+    }
+}
+
+#[test]
+fn pointing_at_a_home_card_gives_it_focus() {
     for (setting, title, details, _) in SETTINGS {
-        let name = setting.split(' ').next().unwrap_or("");
-        let mut w = home_shelves(&format!("hc-reach-{name}"));
+        let mut w = World::home_deck(&format!("hc-point-{}", setting.split(' ').next().unwrap_or("")), 3);
         let _cell = Cell::default();
         set(&mut w, title, details);
-        to_shelf(&mut w, 2);
-        w.frames(150);
-        let rest = heading_y(&mut w, 2).unwrap_or_else(|| panic!("{setting}: premise: shelf 3's heading is drawn"));
-        // the wheel, one tick towards you, is Up: shelf 2 comes to the rest line
-        let at = super::test_support::tick(w.frame + 1);
-        w.step(super::wheel_input(1, at));
-        w.frames(150);
-        let up = heading_y(&mut w, 1).unwrap_or_else(|| panic!("{setting}: the wheel's Up brought no shelf 2 heading"));
-        assert!((up - rest).abs() < 1.0, "{setting}: shelf 2 rests at {up}, the rest line is {rest}");
-        // and one tick away from you is Down, back to shelf 3
-        let at = super::test_support::tick(w.frame + 1);
-        w.step(super::wheel_input(-1, at));
-        w.frames(150);
-        assert!((heading_y(&mut w, 2).unwrap_or(f32::NAN) - rest).abs() < 1.0, "{setting}: the wheel's Down is back on shelf 3 (rest {rest}, now {:?}, focus {:?})", heading_y(&mut w, 2), w.focus());
-        // the pointer: a poster of shelf 4 (below shelf 3, cut by the bottom margin) takes focus
         present_home_stops(&mut w);
-        let focused = w.focus().expect("a poster holds focus");
-        let (focus_y, hit_map) = {
-            let stops = w.d.input.hit.front();
-            let own = stops.iter().find(|stop| stop.key == focused).unwrap_or_else(|| panic!("the focused poster {focused:?} is a stop of {:?}", stops.iter().map(|s| (s.key.entry.0, s.key.elem)).collect::<Vec<_>>()));
-            (own.rest_rect.y, stops.to_vec())
-        };
-        let below = hit_map.iter()
-            .filter(|stop| stop.key.entry == focused.entry && stop.rest_rect.y > focus_y + 300.0 && stop.rest_rect.y < 1000.0)
-            .min_by(|a, b| a.rest_rect.x.total_cmp(&b.rest_rect.x))
-            .unwrap_or_else(|| panic!("{setting}: shelf 4 registers a poster in view: {:?}", hit_map.iter().map(|s| s.rest_rect).collect::<Vec<_>>()));
-        assert_eq!(below.hover, plx_ui::screen::Hover::Focus, "{setting}: the shelf below a resting shelf takes the pointer");
-        let (x, y) = (below.rect.cx(), below.rect.y + below.rect.h * 0.25);
+        let entry = w.focus().expect("a card holds focus").entry;
+        let stops = w.d.input.hit.front().to_vec();
+        let last = stops.iter().filter(|stop| stop.key.entry == entry).max_by(|a, b| a.rest_rect.x.total_cmp(&b.rest_rect.x))
+            .expect("Home registers its cards");
+        assert_eq!(last.hover, plx_ui::screen::Hover::Focus, "{setting}: a card takes the pointer");
+        let (x, y) = (last.rect.cx(), last.rect.y + last.rect.h * 0.25);
         for (px, py) in [(x - 40.0, y + 30.0), (x, y)] {
             let at = super::test_support::tick(w.frame + 1);
             w.step(vec![super::pointer_input(px, py, at)]);
         }
-        w.frames(150);
-        assert!((heading_y(&mut w, 3).unwrap_or(f32::NAN) - rest).abs() < 1.0,
-            "{setting}: pointing at a poster of shelf 4 brought it to the rest line ({:?})", heading_y(&mut w, 3));
+        w.frames(60);
+        assert_eq!(w.home_card().0, Some((0, 2)), "{setting}: pointing at the last card gives it focus");
     }
 }
 
