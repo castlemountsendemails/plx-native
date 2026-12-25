@@ -25,31 +25,6 @@ const SETTINGS: [(&str, bool, Details, f32); 3] = [
     ("0 (nothing)", false, Details::None, 0.0),
 ];
 
-/// Home over six named shelves of three posters, the hero's Down already taken: focus is on the first
-/// poster of the first shelf.
-fn home_shelves(name: &str) -> World {
-    home_shelves_of(name, 3)
-}
-
-/// [`home_shelves`] with `cols` posters on every shelf (rating keys `1..=cols`, the same on every
-/// shelf), for a walk along a shelf that needs room to scroll.
-pub(super) fn home_shelves_of(name: &str, cols: usize) -> World {
-    let mut w = home_hero_of(name, cols);
-    w.press(Key::Down);
-    w
-}
-
-/// [`home_shelves_of`] before the Down: the six shelves are published and settled.
-pub(super) fn home_hero_of(name: &str, cols: usize) -> World {
-    let mut w = World::home_with_disc(name, [7; 12]);
-    let ids: Vec<String> = (0..TITLES.len()).map(|i| format!("test.row.{i}")).collect();
-    let rows: Vec<(&str, &str, &str)> = ids.iter().zip(TITLES).map(|(id, title)| (id.as_str(), "", title)).collect();
-    let adapter = w.bridge.stores.hubs.adapter_for_test();
-    plx_data::pms::seed_named_hubs_for_test(w.bridge.stores.hubs.state_mut(), &adapter, cols, &rows);
-    w.frames(30);
-    w
-}
-
 /// The band of the chrome the page is drawn under: the tab track's full width, from its top edge to
 /// the bottom of the pills' band.
 fn chrome_band() -> Rect {
@@ -87,13 +62,6 @@ pub(super) fn drawn(h: &Heading) -> bool {
     h.alpha > 0.02
 }
 
-/// Focus on the first poster of shelf `n` (0-based), the way a person gets there: Down, a row at a time.
-pub(super) fn to_shelf(w: &mut World, n: usize) {
-    for _ in 0..n {
-        w.press(Key::Down);
-    }
-}
-
 #[test]
 fn a_resting_heading_is_always_clear_of_the_chrome_and_rests_where_it_did_whatever_the_band() {
     let band = chrome_band();
@@ -121,32 +89,6 @@ fn a_resting_heading_is_always_clear_of_the_chrome_and_rests_where_it_did_whatev
         problems.push(format!("the focused heading rests at one y whatever the Under posters band, got {rested:?}"));
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-}
-
-#[test]
-fn no_heading_is_drawn_over_the_chip_while_the_page_scrolls() {
-    // A heading fades by where it is DRAWN (the lift included), so no ink of it stands over the
-    // chip's rows: over the chip it is gone, whatever the scroll is doing.
-    for (setting, title, details, _) in SETTINGS {
-        let mut w = home_shelves(&format!("hc-scroll-{}", setting.split(' ').next().unwrap_or("")));
-        let _cell = Cell::default();
-        set(&mut w, title, details);
-        let mut crossed = 0;
-        for press in 0..4 {
-            w.tap(Key::Down, 0);
-            for frame in 0..30 {
-                w.step(vec![]);
-                for h in headings(&mut w) {
-                    if overlaps(h.rect, CHIP_FRAME) {
-                        crossed += 1;
-                        assert!(h.alpha <= 0.02,
-                            "{setting}, Down {press} frame {frame}: the heading {:?} at {:?} is drawn at alpha {} over the chip (none allowed)", h.title, h.rect, h.alpha);
-                    }
-                }
-            }
-        }
-        assert!(crossed > 0, "{setting}: premise: a heading crosses the chip's rows while the page scrolls");
-    }
 }
 
 

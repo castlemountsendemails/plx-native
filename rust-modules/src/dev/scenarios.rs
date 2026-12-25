@@ -56,8 +56,6 @@ pub(crate) mod toast_probe;
 pub(crate) struct DevFlags {
     pub(crate) detail_osc: bool,
     pub(crate) home_osc: bool,
-    pub(crate) hero_osc: bool,
-    pub(crate) home_fold_osc: bool,
     pub(crate) lib_osc: bool,
     pub(crate) lib_switch: bool,
     pub(crate) search_osc: bool,
@@ -85,9 +83,6 @@ pub(crate) struct Scenarios {
     pub(crate) poster_gate: poster_gate::Scene,
     pub(crate) pick_user: Option<usize>,
     pub(crate) home_osc_last: u32,
-    pub(crate) hero_osc_last: u32,
-    pub(crate) home_fold_osc_last: u32,
-    pub(crate) home_fold_down: bool,
     pub(crate) lib_osc_last: u32,
     pub(crate) lib_switch_last: u32,
     pub(crate) lib_switch_step: u32,
@@ -305,15 +300,6 @@ pub(crate) fn arm_cardsplit() {
     }
 }
 
-/// `/tmp/plxnative-heroground` — the one-pass hero ground A/B.
-pub(crate) fn arm_heroground() {
-    if plx_base::devtrig::flag("heroground") {
-        plx_ui::widgets::set_hero_ground(true);
-        #[cfg(feature = "devtriggers")]
-        plx_base::eventlog::log("hero: one-pass ground ENABLED by /tmp/plxnative-heroground");
-    }
-}
-
 /// `/tmp/plxnative-profile` / `/tmp/plxnative-hwcnt` — the two GPU-time profilers. Both present
 /// is refused; either alone arms its mode.
 ///
@@ -507,14 +493,6 @@ pub(crate) fn detailosc_armed() -> bool {
 pub(crate) fn homeosc_armed() -> bool {
     plx_base::devtrig::flag("homeosc")
 }
-/// `/tmp/plxnative-heroosc`.
-pub(crate) fn heroosc_armed() -> bool {
-    plx_base::devtrig::flag("heroosc")
-}
-/// `/tmp/plxnative-homefoldosc`.
-pub(crate) fn homefoldosc_armed() -> bool {
-    plx_base::devtrig::flag("homefoldosc")
-}
 /// `/tmp/plxnative-libosc`.
 pub(crate) fn libosc_armed() -> bool {
     plx_base::devtrig::flag("libosc")
@@ -610,17 +588,14 @@ pub(crate) fn deepbench_value() -> Option<(u32, String)> {
         (parse_bench_n(n), rk.trim().to_string())
     })
 }
-/// `/tmp/plxnative-herobench[=<n>[,<period_ms>[,grid]]]` — `(n, period_ms, target)`, defaulting to
-/// 100 cycles at [`bench::DEFAULT_HERO_PERIOD_MS`] over the hero carousel. A period below the
-/// carousel's flip cooldown is raised to it by [`bench::HeroBench::new`]; `grid` flips focus
-/// across the first shelf's cards instead.
-pub(crate) fn herobench_value() -> Option<(u32, u32, bench::PongTarget)> {
+/// `/tmp/plxnative-herobench[=<n>[,<period_ms>]]` — `(n, period_ms)`, defaulting to
+/// 100 cycles at [`bench::DEFAULT_HERO_PERIOD_MS`] across the first shelf's cards.
+pub(crate) fn herobench_value() -> Option<(u32, u32)> {
     plx_base::devtrig::read("herobench").map(|v| {
         let mut parts = v.trim().split(',').map(str::trim);
         let n = parse_bench_n(parts.next().unwrap_or(""));
         let period = parts.next().and_then(|p| p.parse().ok()).unwrap_or(bench::DEFAULT_HERO_PERIOD_MS);
-        let target = if parts.next() == Some("grid") { bench::PongTarget::Grid } else { bench::PongTarget::Hero };
-        (n, period, target)
+        (n, period)
     })
 }
 /// `/tmp/plxnative-holdbench[=<n>[,<period_ms>[,tap]]]` — `(n, period_ms, kind)`: `n` cycles
@@ -1174,7 +1149,7 @@ fn autoplay_arm(app: &mut App, fr: &mut Frame) {
     }
 }
 
-fn grid_library_search_heroidx_arm(app: &mut App, _fr: &mut Frame) {
+fn grid_library_search_arm(app: &mut App, _fr: &mut Frame) {
     if !app.scenarios.grid_tried && _fr.now.wrapping_sub(app.t0) > 400 {
         app.scenarios.grid_tried = true;
         // `grid` alone (or `itemmenu`) seats the first card; `grid=<row>,<col>` any other.
@@ -1209,18 +1184,6 @@ fn grid_library_search_heroidx_arm(app: &mut App, _fr: &mut Frame) {
         // url>`; a value that is not 24 hex digits arms nothing.
         if let Some(hex) = plx_base::devtrig::read("catalog").and_then(|v| plx_data::watchlist::decode_hex(v.trim())) {
             crate::app::bridge::open_catalog(&mut app.pages, hex, None);
-        }
-        if let Some(s) = plx_base::devtrig::read("heroidx") {
-            if let Ok(n) = s.parse::<c_int>() {
-                app.bridge.home_command(HomeCmd::SelectHero(n));
-            }
-        }
-        // `/tmp/plxnative-heropin=<n>` — `heroidx`, then HOLD that billboard (no auto-advance):
-        // the screenshot pipeline's pin, so a settled capture shows the slot its scene named.
-        if let Some(s) = plx_base::devtrig::read("heropin") {
-            if let Ok(n) = s.parse::<c_int>() {
-                app.bridge.home_command(HomeCmd::PinHero(n));
-            }
         }
     }
 }
@@ -2164,7 +2127,7 @@ pub(crate) unsafe fn each_frame(app: &mut App, fr: &mut Frame) -> bool {
     #[cfg(feature = "devtriggers")]
     phcount::tick(fr.now);
     autoplay_arm(app, fr);
-    grid_library_search_heroidx_arm(app, fr);
+    grid_library_search_arm(app, fr);
     settings_boot_arm(app, fr);
     press_arm(app, fr);
     itemmenu_arm(app, fr);
@@ -2283,27 +2246,6 @@ pub(crate) fn nav_osc_tick(app: &mut App, now: u32) {
             }
             _ => {}
         }
-    }
-}
-
-/// `/tmp/plxnative-heroosc` — perpetually page the real hero carousel.
-pub(crate) fn hero_osc_tick(app: &mut App, now: u32) {
-    if app.scenarios.dev.hero_osc && now.wrapping_sub(app.scenarios.hero_osc_last) > 700 {
-        app.scenarios.hero_osc_last = now;
-        app.bridge.home_command(HomeCmd::Flip(1));
-    }
-}
-
-/// `/tmp/plxnative-homefoldosc` — alternate the real hero↔first-shelf snap.
-pub(crate) fn home_fold_osc_tick(app: &mut App, now: u32) {
-    if app.scenarios.dev.home_fold_osc && now.wrapping_sub(app.scenarios.home_fold_osc_last) > 700 {
-        app.scenarios.home_fold_osc_last = now;
-        if app.scenarios.home_fold_down {
-            app.bridge.home_command(HomeCmd::FocusGrid { row: 0, col: 0 });
-        } else {
-            app.bridge.home_command(HomeCmd::Hero);
-        }
-        app.scenarios.home_fold_down = !app.scenarios.home_fold_down;
     }
 }
 
@@ -2777,10 +2719,10 @@ pub(crate) fn deep_bench_tick(app: &mut App, now: u32) {
     }
 }
 
-/// `/tmp/plxnative-herobench` — see [`bench::HeroBench`]: `n` cycles of two flips of the real Home
-/// hero carousel through the same `HomeCmd::Flip` the Left/Right key lands on, walking three titles
+/// `/tmp/plxnative-herobench` — see [`bench::HeroBench`]: `n` cycles of two Left/Right
+/// moves, walking three cards
 /// and back. Called from `land_results` beside the other bench ticks. Each half of the round-trip
-/// clock is one flip, measured to its settle point.
+/// clock is one move, measured to its settle point.
 pub(crate) fn hero_bench_tick(app: &mut App, now: u32) {
     let Some(period) = app.scenarios.hero_bench.as_ref().map(|b| b.period_ms) else { return };
     let step = {
@@ -2791,16 +2733,8 @@ pub(crate) fn hero_bench_tick(app: &mut App, now: u32) {
         bench::BenchStep::Nothing => {}
         bench::BenchStep::Settled(waited, capped) => log_bench_settled("hero", waited, capped),
         bench::BenchStep::Start(cycle) | bench::BenchStep::Settle(cycle) => {
-            let dir = bench::hero_flip_dir(cycle);
-            match app.scenarios.hero_bench.as_ref().unwrap().target {
-                bench::PongTarget::Hero => {
-                    app.bridge.home_command(HomeCmd::Flip(dir));
-                }
-                bench::PongTarget::Grid => {
-                    let key = if dir > 0 { Key::Right } else { Key::Left };
-                    app.inputs.extend(crate::app::bridge::script_key(key, Tick { ms: now, dt_us: 0 }));
-                }
-            }
+            let key = if bench::hero_flip_dir(cycle) > 0 { Key::Right } else { Key::Left };
+            app.inputs.extend(crate::app::bridge::script_key(key, Tick { ms: now, dt_us: 0 }));
         }
         bench::BenchStep::Report(cycle) => {
             let b = app.scenarios.hero_bench.as_ref().unwrap();

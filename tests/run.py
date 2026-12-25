@@ -140,7 +140,7 @@ ALL_TRIGGERS = [
     "plxnative-grid", "plxnative-autoplay", "plxnative-h265", "plxnative-playidx", "plxnative-url",
     "plxnative-play", "plxnative-server", "plxnative-ffprobe", "plxnative-token", "plxnative-servers",
     # UI/FPS scenes (both profiler triggers MUST be cleared; either invalidates production pacing)
-    "plxnative-detailosc", "plxnative-homeosc", "plxnative-heroosc", "plxnative-herobench", "plxnative-holdbench", "plxnative-homefoldosc",
+    "plxnative-detailosc", "plxnative-homeosc", "plxnative-herobench", "plxnative-holdbench",
     "plxnative-info", "plxnative-chapters", "plxnative-profile",
     "plxnative-hwcnt",
     # the track's material and the instruments that override or narrate it. `flattabs` is the one
@@ -149,7 +149,7 @@ ALL_TRIGGERS = [
     "plxnative-tabglassdim", "plxnative-flattabs", "plxnative-groundlog",
     # boot-flow and full-screen route triggers.  The list is documentary (cleanup is glob-based),
     # but keeping the real names here makes a new performance scene grep-discoverable.
-    "plxnative-heroidx", "plxnative-pickuser", "plxnative-firstrun",
+    "plxnative-pickuser", "plxnative-firstrun",
     "plxnative-onboardosc", "plxnative-consent", "plxnative-consentosc",
     "plxnative-settings", "plxnative-settingsosc", "plxnative-acct", "plxnative-acctosc",
     # itemmenu snaps into the grid and opens the press-and-hold card context menu

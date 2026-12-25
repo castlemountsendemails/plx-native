@@ -520,16 +520,12 @@ class HeroGeometry(unittest.TestCase):
     def test_a_subject_in_the_text_column_fails_and_names_the_zone(self):
         v = self.verdict(3840, 2160, [600, 700, 1200, 1000])  # frame (300,350)-(600,500)
         self.assertEqual(v["verdict"], "fail")
-        self.assertIn("overlap:home text column", v["reasons"])
-        self.assertGreater(v["overlaps"]["home text column"], 0)
-
-    def test_a_subject_on_the_shelf_row_fails(self):
-        v = self.verdict(3840, 2160, [2800, 1700, 3400, 2100])  # frame (1400,850)-(1700,1050)
-        self.assertIn("overlap:home shelf row", v["reasons"])
+        self.assertIn("overlap:detail text column", v["reasons"])
+        self.assertGreater(v["overlaps"]["detail text column"], 0)
 
     def test_a_subject_in_the_starring_column_fails(self):
         v = self.verdict(3840, 2160, [3000, 1420, 3400, 1540])  # frame (1500,710)-(1700,770)
-        self.assertEqual(v["reasons"], ["overlap:detail starring column"])  # y 770 is above the shelf row
+        self.assertEqual(v["reasons"], ["overlap:detail starring column"])
 
     def test_a_subject_over_the_detail_synopsis_or_facts_fails(self):
         v = self.verdict(3840, 2160, [1800, 700, 2000, 900])  # frame (900,350)-(1000,450)
@@ -655,11 +651,8 @@ class HeroGeometry(unittest.TestCase):
     def test_the_zones_are_built_from_the_pins_and_every_pin_feeds_a_zone(self):
         zones = tool.hero_zones()
         self.assertEqual([z["name"] for z in zones if not z.get("advisory")],
-                         ["home text column", "home shelf row", "detail text column",
-                          "detail facts row", "detail starring column"])
+                         ["detail text column", "detail facts row", "detail starring column"])
         by = {z["name"]: z["rect"] for z in zones}
-        self.assertEqual(by["home text column"], [96, 260, 756, 776])
-        self.assertEqual(by["home shelf row"], [0, 777, 1920, 1080])
         self.assertEqual(by["detail text column"], [96, 298, 1039, 1080])
         self.assertEqual(by["detail facts row"], [1039, 702, 1264, 830])
         self.assertEqual(by["detail starring column"], [1264, 702, 1824, 1080])
@@ -668,8 +661,8 @@ class HeroGeometry(unittest.TestCase):
         self.assertEqual(used, set(tool.HERO_PINS) - {n for n, p in tool.HERO_PINS.items() if p[1] == "text"})
 
     def test_a_drifted_python_copy_fails_naming_the_constant_and_its_file(self):
-        for name, wrong in (("MARGIN_X", 90.0), ("COL_W", 600.0), ("PEEK_Y", 828.0), ("HERO_TEXT_W", 990.0),
-                            ("HERO_LOGO_TOP_HOME", 300.0), ("HERO_SCRIM_W", 1500.0)):
+        for name, wrong in (("MARGIN_X", 90.0), ("HERO_TEXT_W", 990.0),
+                            ("PEOPLE_W", 500.0), ("HERO_SCRIM_W", 1500.0)):
             with self.subTest(name=name):
                 pins = {k: list(v) for k, v in tool.HERO_PINS.items()}
                 pins[name][-1] = wrong
@@ -687,19 +680,19 @@ class HeroGeometry(unittest.TestCase):
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy(ROOT / pin[0], dst)
             tool.check_hero_pins(root=root)  # the copy is faithful
-            f = root / "rust-modules" / "ui" / "src" / "landing_hero.rs"
-            f.write_text(f.read_text().replace("pub const COL_W: f32 = 660.0;", "pub const COL_W: f32 = 700.0;"))
+            f = root / "rust-modules" / "ui" / "src" / "detail_layout.rs"
+            f.write_text(f.read_text().replace("pub const PEOPLE_W: f32 = 560.0;", "pub const PEOPLE_W: f32 = 600.0;"))
             with self.assertRaises(AssertionError) as e:
                 tool.check_hero_pins(root=root)
-            self.assertIn("COL_W", str(e.exception))
+            self.assertIn("PEOPLE_W", str(e.exception))
             # a constant that has vanished is as stale as one that moved
-            f.write_text(f.read_text().replace("pub const COL_W: f32 = 700.0;", ""))
+            f.write_text(f.read_text().replace("pub const PEOPLE_W: f32 = 600.0;", ""))
             with self.assertRaises(AssertionError) as e:
                 tool.check_hero_pins(root=root)
-            self.assertIn("COL_W", str(e.exception))
+            self.assertIn("PEOPLE_W", str(e.exception))
 
     def test_a_changed_layout_formula_fails_the_pin_check(self):
-        # the zones that are a FORMULA (the shelf's heading line) pin the source text of the rule
+        # the zones that are a FORMULA (the people column's box) pin the source text of the rule
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
             for pin in tool.HERO_PINS.values():
@@ -707,11 +700,11 @@ class HeroGeometry(unittest.TestCase):
                 if not dst.exists():
                     dst.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy(ROOT / pin[0], dst)
-            f = root / "rust-modules" / "screens" / "src" / "home" / "mod.rs"
-            f.write_text(f.read_text().replace("row_y - TITLE_DY - lift", "row_y - lift"))
+            f = root / "rust-modules" / "ui" / "src" / "detail_layout.rs"
+            f.write_text(f.read_text().replace("PEOPLE_W, 700.0, PEOPLE_W, 100.0", "PEOPLE_W, 710.0, PEOPLE_W, 100.0"))
             with self.assertRaises(AssertionError) as e:
                 tool.check_hero_pins(root=root)
-            self.assertIn("HOME_SHELF_HEADING_RULE", str(e.exception))
+            self.assertIn("DETAIL_PEOPLE_RULE", str(e.exception))
 
     def test_rust_expressions_are_evaluated_from_the_pinned_names(self):
         ev = tool._rust_expr
@@ -739,8 +732,8 @@ class HeroGeometry(unittest.TestCase):
         for key in ("wing-it", "sprite-fright"):  # `not_hero` titles are not in the report
             self.assertNotRegex(r.stdout, rf"(?m)^{key} ")
         self.assertIn("hero art: 11 pass, 0 fail, 0 skip", r.stdout)
-        self.assertIn("home text column", r.stdout)  # the zone table, with its pins
-        self.assertIn("rust-modules/ui/src/landing_hero.rs", r.stdout)
+        self.assertIn("detail text column", r.stdout)  # the zone table, with its pins
+        self.assertIn("rust-modules/ui/src/detail_layout.rs", r.stdout)
 
     def test_hero_report_shows_the_mapped_box_and_overlaps_of_a_declared_title(self):
         cat = copy.deepcopy(self.catalog)

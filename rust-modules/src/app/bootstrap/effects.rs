@@ -32,9 +32,6 @@ fn home_command(command: &plx_screens::registry::HomeCmd) -> Value {
             HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search",
             HomeTab::Watchlist => "watchlist", HomeTab::Library(_) => "library", HomeTab::More => "more",
             HomeTab::Star(_) => "star" }}),
-        HomeCmd::Flip(delta) => json!({"flip":delta}),
-        HomeCmd::SelectHero(index) => json!({"select_hero":index}),
-        HomeCmd::PinHero(index) => json!({"pin_hero":index}),
         HomeCmd::ItemMenu => json!("itemmenu"),
     }
 }
@@ -96,7 +93,6 @@ fn page_memory(memory: &plx_screens::registry::PageMemory) -> Result<Value, &'st
             ])).collect::<Vec<_>>(),
             "next_group":memory.next_group,
             "next_elem":memory.next_elem,
-            "carousel":memory.carousel.as_ref().map(|(sid,rk)| json!([sid.raw(),rk])),
             "strip_chosen":memory.strip_chosen,
             "scroll_y_bits":memory.scroll_y.to_bits(),
             "row_scroll":memory.row_scroll.iter().map(|(group,x)|
@@ -202,7 +198,6 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),
         AppFx::StoreWork(work) => json!({"work":work_value(work)?}),
         AppFx::Content(req) => json!({"content":content_request(req)?}),
-        AppFx::Home(plx_screens::registry::HomeReq::FoldToHero) => json!({"home":"fold"}),
         _ => return Err("unsupported Home application effect"),
     })
 }

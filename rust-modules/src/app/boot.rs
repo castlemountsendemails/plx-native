@@ -1650,10 +1650,6 @@ pub(crate) unsafe fn construct(
         crate::dev::scenarios::arm_drawmask();
         crate::dev::scenarios::arm_cardsplit();
     }
-    // dev: /tmp/plxnative-heroground — draw the hero's photograph and BOTH of its scrim fields
-    // in one pass instead of the art plus four blended gradient quads over it. Absent, the
-    // shipped four-quad path draws, which is what makes this an A/B on one binary.
-    if !controlled { crate::dev::scenarios::arm_heroground(); }
     // dev: /tmp/plxnative-nobudget — the frame budget's A/B CONTROL leg (spec §8.1). Read here
     // with the other boot triggers; applied to the one `Budget` below, once the tree exists.
     let nobudget = !controlled && crate::dev::scenarios::nobudget_armed();
@@ -1682,15 +1678,6 @@ pub(crate) unsafe fn construct(
     // vertical-scroll judder for the frame-drop detector / retui profiler.
     let home_osc = !controlled && crate::dev::scenarios::homeosc_armed();
     let home_osc_last = 0u32;
-    // dev: the two Home transition scenes the old home-hero/home-grid pair could not see.
-    // `heroosc` continuously pages the real carousel; `homefoldosc` alternates the real
-    // hero↔first-shelf snap. Their intervals overlap the spring lifetime so the FPS heartbeat
-    // samples motion rather than the efficient idle gaps at either end.
-    let hero_osc = !controlled && crate::dev::scenarios::heroosc_armed();
-    let hero_osc_last = 0u32;
-    let home_fold_osc = !controlled && crate::dev::scenarios::homefoldosc_armed();
-    let home_fold_osc_last = 0u32;
-    let home_fold_down = true;
     // dev: /tmp/plxnative-libosc — the Library twin of homeosc: sweep the browse grid focus
     // down↔up perpetually for the library_scroll FPS scene.
     let lib_osc = !controlled && crate::dev::scenarios::libosc_armed();
@@ -1814,12 +1801,12 @@ pub(crate) unsafe fn construct(
             let rk = if rk.is_empty() { nav_osc_rk.clone() } else { rk };
             crate::dev::scenarios::bench::DeepBench::new(depth, rk)
         });
-    // dev: /tmp/plxnative-herobench[=<n>[,<period_ms>]] — flips the real Home hero carousel back and
-    // forth over three titles (`bench::HeroBench`), one `bench:` line per two flips.
+    // dev: /tmp/plxnative-herobench[=<n>[,<period_ms>]] — moves focus back and forth over
+    // three cards (`bench::HeroBench`), one `bench:` line per two moves.
     let hero_bench = (!controlled)
         .then(crate::dev::scenarios::herobench_value)
         .flatten()
-        .map(|(n, period, target)| crate::dev::scenarios::bench::HeroBench::new(n, period, target));
+        .map(|(n, period)| crate::dev::scenarios::bench::HeroBench::new(n, period));
     // dev: /tmp/plxnative-holdbench[=<n>[,<period_ms>[,tap]]] — a REAL press-and-hold (or press-and-
     // cancel) on the focused card, cycle after cycle (`bench::PressBench`).
     let hold_bench = (!controlled)
@@ -2086,9 +2073,6 @@ pub(crate) unsafe fn construct(
             poster_gate: Default::default(),
             pick_user,
             home_osc_last,
-            hero_osc_last,
-            home_fold_osc_last,
-            home_fold_down,
             lib_osc_last,
             lib_switch_last,
             lib_switch_step,
@@ -2149,8 +2133,6 @@ pub(crate) unsafe fn construct(
             dev: crate::dev::scenarios::DevFlags {
                 detail_osc,
                 home_osc,
-                hero_osc,
-                home_fold_osc,
                 lib_osc,
                 lib_switch,
                 search_osc,

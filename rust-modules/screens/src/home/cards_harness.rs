@@ -57,11 +57,6 @@ impl Harness {
         h
     }
 
-    /// Home opens on its hero, and a card arrival there first runs the hero-to-grid dive
-    /// (`snap_target`), during which `update_grid` pops nothing (`grid_live`). The pop rule is
-    /// about a card arrival on a page already showing the grid, so open it the way a restored
-    /// page does (`RestoreMemory`, then a `Restore` arrival jumps the dive), then let go: the
-    /// page is left on the grid with nothing focused and every card at rest.
     fn prime_on_grid(&mut self) {
         let Some(&first) = self.screen.borrow().rows.first().and_then(|r| r.elems.first()) else { return };
         let mem = Screen::<HomeHost>::memory_at(&*self.screen.borrow(), None);

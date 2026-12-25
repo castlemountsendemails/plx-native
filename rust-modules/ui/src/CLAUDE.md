@@ -81,7 +81,7 @@ kill. Full design + migration status: `docs/ui-system-migration.md`.
    - **Menus**: `Popover` (`popover.rs`) around a `TableView` (`table.rs`). **Strips and grids of
      tiles**: `cards::Shelf` / `cards::Grid` (`cards/`, next section).
    - **Springs**: `Spring` (`lib.rs`) stepped at the shared stiffness (`consts::K_SCALE`,
-     `K_SCROLL`, `K_SNAP`; `popover::K_APPEAR`), not a new constant or a hand-made easing.
+     `K_SCROLL`; `popover::K_APPEAR`), not a new constant or a hand-made easing.
 
 ## Card shelves and grids: `cards::Shelf` / `cards::Grid`
 

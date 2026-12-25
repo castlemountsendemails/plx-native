@@ -30,11 +30,9 @@ fn pending_home_grid_focus_wins_when_the_first_catalog_arrives() {
         frame(&mut d, &mut rig, AppArg::Home, tick(2), vec![]);
         assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)),
             Some(Some((0, 2))), "the first CTA must not override explicit grid intent; on_strip={on_strip}");
-        assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
 
         for i in 3..628 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
         assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 2))));
-        assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
     }
 }
 
@@ -58,7 +56,6 @@ fn the_first_home_catalog_seats_the_first_card_by_default_and_by_command() {
         frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
         assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)),
             Some(Some((0, 0))), "commands={commands:?}");
-        assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
     }
 }
 
@@ -77,7 +74,7 @@ fn home_requests_keep_the_emitting_instance_and_captured_return_memory() {
         items: std::sync::Arc::new(vec![
             HomeItemKey { elem: 10, identity: HomeItemIdentity::Item { hub: groups[0].clone(), sid, rk: "1".into() }, last_row: 0, last_col: 0 },
             HomeItemKey { elem: 11, identity: HomeItemIdentity::Slot { hub: groups[3].clone(), generation: 9, ordinal: 0 }, last_row: 0, last_col: 0 },
-        ]), next_elem: 12, next_group: 4, carousel: Some((sid, "1".into())), strip_chosen: false,
+        ]), next_elem: 12, next_group: 4, strip_chosen: false,
         ..Default::default()
     };
     let ret = ReturnState { memory: PageMemory::Home(memory), ..Default::default() };
@@ -187,59 +184,6 @@ fn mounted_home_navigation_stays_inside_a_full_or_oversized_catalog() {
 }
 
 #[test]
-fn mounted_home_walks_to_the_twentieth_row() {
-    let _guard = plx_base::testlock::serial();
-    let mut d = Dispatcher::<AppHost>::new();
-    let mut rig = Bridge::for_test(|| 0);
-    rig.stores.hubs.seed_grid_for_test(20, 3);
-    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
-    frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
-    let mut i = 2;
-    for row in 0..20 {
-        frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(Key::Down, tick(i)));
-        i += 1;
-        assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)),
-            Some(Some((row, 0))), "row={row}");
-    }
-    assert_eq!(rig.with_home(&d, |home, _, _| home.shelf_len(19)), Some(Some(3)));
-}
-
-#[test]
-fn hero_edge_keys_page_without_seating_a_pager_or_leaving_the_control() {
-    let _guard = plx_base::testlock::serial();
-    let mut d = Dispatcher::<AppHost>::new();
-    let mut rig = Bridge::for_test(|| 0);
-    rig.stores.hubs.seed_for_test(3, plx_data::pms::HubState::Ready);
-    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
-    frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
-    let selected = |rig: &Bridge, d: &Dispatcher<AppHost>| rig.with_home(d,
-        |home, cx, _| home.hero_item::<AppHost>(cx).unwrap().rk.clone()).unwrap();
-    let mut i = 2;
-    for (direction, control) in [(Key::Left, 0), (Key::Right, 1), (Key::Right, 1)] {
-        if control == 1 && d.focus().unwrap().elem == 0 {
-            frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(Key::Right, tick(i)));
-            i += 1;
-        }
-        let before = selected(&rig, &d);
-        frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(direction, tick(i)));
-        i += 1;
-        assert_eq!(d.focus().unwrap().elem, control);
-        assert_ne!(selected(&rig, &d), before, "the delivered edge must page, not just report an edge");
-        rig.with_home(&d, |home, cx, _| {
-            let mut draw = DrawFrame::new(cx, plx_ui::Painter::root());
-            home.record_stops(&mut draw, cx.views.hubs);
-            let mut keys: Vec<_> = draw.into_stops().into_iter().map(|s| s.key.elem).collect();
-            keys.sort();
-            assert_eq!(keys, vec![0, 1], "pager chevron/dots are not hit stops");
-        }).unwrap();
-        for _ in 0..30 {
-            frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]);
-            i += 1;
-        }
-    }
-}
-
-#[test]
 fn a_removed_home_type_tab_recovers_to_home_not_the_profile_chip() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();
@@ -311,7 +255,6 @@ fn home_return_restores_the_offscreen_item_and_viewport_after_retention_or_evict
         assert_eq!(d.focus(), Some(focus));
         let after = rig.with_home(&d, |s, cx, f| {
             assert_eq!(s.grid_position::<AppHost>(f, cx), Some((0, if reorder { 9 } else { 14 })));
-            assert_eq!(s.snap_target(), 1.0, "restored grid must not remain behind the hero");
             s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap()
         }).unwrap();
         if !reorder {

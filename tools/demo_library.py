@@ -616,7 +616,7 @@ def check(assets, catalog):
 
 # ------------------------------------------------------------------ hero art geometry --------
 
-# The home hero and the detail page both paint a title's derived 1920x1080 backdrop full bleed
+# The detail page paints a title's derived 1920x1080 backdrop full bleed
 # with text laid over its left; the owner's rule is that the picture's SUBJECT is on the RIGHT and
 # neither logo nor text covers the centre of the composition. A machine cannot see a subject, so a
 # person reads it off the SOURCE image and declares it, `art.subject = [x0, y0, x1, y1]` in source
@@ -645,29 +645,15 @@ HERO_PINS = {
     "SCR_W": ["rust-modules/base/src/surface.rs", "const", "LOGICAL_W", 1920.0],
     "SCR_H": ["rust-modules/base/src/surface.rs", "const", "LOGICAL_H", 1080.0],
     "MARGIN_X": ["rust-modules/ui/src/consts.rs", "const", "MARGIN_X", 96.0],
-    "PEEK_Y": ["rust-modules/ui/src/consts.rs", "const", "PEEK_Y", 811.0],
-    "TITLE_DY": ["rust-modules/ui/src/consts.rs", "const", "TITLE_DY", 34.0],
-    "COL_W": ["rust-modules/ui/src/landing_hero.rs", "const", "COL_W", 660.0],
-    "TEXT_BOTTOM": ["rust-modules/ui/src/landing_hero.rs", "const", "TEXT_BOTTOM", 692.0],
-    "SPACE_MD": ["rust-modules/ui/src/theme.rs", "const", "space::MD", 24.0],
-    "CTRL_H": ["rust-modules/ui/src/widgets.rs", "const", "CTRL_H", 60.0],
     "HERO_SCRIM_W": ["rust-modules/ui/src/widgets.rs", "const", "HERO_SCRIM_W", 1536.0],
     "HERO_SCRIM_TOP": ["rust-modules/ui/src/widgets.rs", "const", "HERO_SCRIM_TOP", 162.0],
     "HERO_SCRIM_R_TOP": ["rust-modules/ui/src/widgets.rs", "const", "HERO_SCRIM_R_TOP", 702.0],
     "HERO_LOGO_TOP_DETAIL": ["rust-modules/ui/src/widgets.rs", "literal", r"y=(\d+) on detail", 298.0],
-    "HERO_LOGO_TOP_HOME": ["rust-modules/ui/src/hero_logo.rs", "literal", r"tall\.y,\s*([0-9.]+),", 260.0],
     "HERO_TEXT_W": ["rust-modules/ui/src/detail_layout.rs", "const", "HERO_TEXT_W", 943.0],
     "PEOPLE_W": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_W", 560.0],
     "PEOPLE_LEAD": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_LEAD", 32.0],
     "PEOPLE_MAX_LINES": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_MAX_LINES", 4.0],
     # The formulas the zones rebuild from those numbers:
-    "HOME_ROW_RULE": ["rust-modules/screens/src/home/mod.rs", "text",
-                      "const HERO_ROW_Y: f32 = HERO_TEXT_BOTTOM + theme::space::MD;", None],
-    "HOME_CTRL_RULE": ["rust-modules/screens/src/home/mod.rs", "text",
-                       "const HERO_CTRL_D: f32 = StatusOverlay::CTRL_H;", None],
-    "HOME_SHELF_HEADING_RULE": ["rust-modules/screens/src/home/mod.rs", "text", "row_y - TITLE_DY - lift", None],
-    "HOME_SHELF_PEEK_RULE": ["rust-modules/screens/src/home/mod.rs", "text",
-                             "let top = PEEK_Y + (GRID_TOP_Y - PEEK_Y) * self.snap.pos;", None],
     "DETAIL_PEOPLE_RULE": ["rust-modules/ui/src/detail_layout.rs", "text",
                            "Rect::new(SCR_W - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0)", None],
     "DETAIL_TEXT_RULE": ["rust-modules/ui/src/detail_layout.rs", "text",
@@ -766,13 +752,6 @@ def hero_zones(pins=None):
     def zone(name, rect, uses, **extra):
         return dict(name=name, rect=rect, uses=uses, **extra)
     return [
-        # Home: the logo (paints up from the band to y 260), title, meta, synopsis and the CTA row
-        # (HERO_ROW_Y = TEXT_BOTTOM + MD, CTRL_H tall), all in the COL_W column from the margin.
-        zone("home text column", [v["MARGIN_X"], v["HERO_LOGO_TOP_HOME"], v["MARGIN_X"] + v["COL_W"],
-                                  v["TEXT_BOTTOM"] + v["SPACE_MD"] + v["CTRL_H"]],
-             ["MARGIN_X", "HERO_LOGO_TOP_HOME", "COL_W", "TEXT_BOTTOM", "SPACE_MD", "CTRL_H"]),
-        # The peek shelf: its heading draws TITLE_DY above the row origin PEEK_Y, its cards below.
-        zone("home shelf row", [0.0, v["PEEK_Y"] - v["TITLE_DY"], w, h], ["PEEK_Y", "TITLE_DY", "SCR_H", "SCR_W"]),
         # Detail: logo, identity line, synopsis and buttons, to the synopsis' wrap edge. The chain
         # below the title is measured at run time, so this runs to the foot of the frame.
         zone("detail text column", [v["MARGIN_X"], v["HERO_LOGO_TOP_DETAIL"], text_r, h],

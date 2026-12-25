@@ -950,33 +950,10 @@ impl Bridge {
         self.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx).is_some()).unwrap_or(false)
     }
 
-    /// The catalog row Home's focus is on, when it is on a card of one (`None`: the billboard, a
-    /// heading, the top bar or no Home mounted).
+    /// The catalog row Home's focus is on, when it is on a card of one (`None`: the
+    /// read-out, the top bar or no Home mounted).
     pub(crate) fn home_focused_hub(&self, d: &Dispatcher<AppHost>) -> Option<usize> {
         self.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)).flatten().map(|(row, _)| row)
-    }
-
-    #[cfg(feature = "devtriggers")]
-    pub(crate) fn home_grid_position(&self, d: &Dispatcher<AppHost>) -> Option<(usize, usize)> {
-        self.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)).flatten()
-    }
-
-    #[cfg(feature = "devtriggers")]
-    pub(crate) fn home_motion_witness(&self, d: &Dispatcher<AppHost>) -> Option<[f32; 3]> {
-        self.with_home(d, |home, _, _| home.motion_witness(0)).flatten()
-    }
-
-    #[cfg(feature = "devtriggers")]
-    pub(crate) fn home_shelf_len(&self, d: &Dispatcher<AppHost>, row: usize) -> Option<usize> {
-        self.with_home(d, |home, _, _| home.shelf_len(row)).flatten()
-    }
-
-    pub(crate) fn home_snap_target(&self, d: &Dispatcher<AppHost>) -> f32 {
-        self.with_home(d, |home, _, _| home.snap_target()).unwrap_or(0.0)
-    }
-
-    pub(crate) fn home_snap_pos(&self, d: &Dispatcher<AppHost>) -> f32 {
-        self.with_home(d, |home, _, _| home.snap_pos()).unwrap_or(0.0)
     }
 
     fn capture_chrome(&mut self, d: &mut Dispatcher<AppHost>) {
@@ -1095,7 +1072,7 @@ impl Bridge {
         // Retain data-dependent boot intentions until the first catalog arrives. A command
         // is addressed only after the Home body exists; no UI state is mutated by this queue.
         while let Some(command) = self.home_commands.front().copied() {
-            if !ready && matches!(command, HomeCmd::FocusGrid { .. } | HomeCmd::SelectHero(_) | HomeCmd::PinHero(_) | HomeCmd::Flip(_) | HomeCmd::ItemMenu) {
+            if !ready && matches!(command, HomeCmd::FocusGrid { .. } | HomeCmd::ItemMenu) {
                 break;
             }
             self.home_commands.pop_front();
@@ -2555,10 +2532,10 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             plx_ui::widgets::TopFocus::Pill(i) => -(i as i64 + 2),
             plx_ui::widgets::TopFocus::Away => focus.filter(|key| key.elem < 2).map_or(-1, |key| key.elem as i64),
         };
-        let grid = home.snap_target() >= 0.5;
+        let grid = home.has_cards();
         let mut out = format!(" snapt={} snapp={} hf={hf} row={row} col={col}", grid as u8,
             (!<plx_screens::home::HomeScreen as Screen<AppHost>>::strip_reachable(home)) as u8);
-        crate::focusprobe::push_item(&mut out, if grid { home.focused_item::<AppHost>(focus, &cx) } else { home.hero_item::<AppHost>(&cx) });
+        crate::focusprobe::push_item(&mut out, home.focused_item::<AppHost>(focus, &cx));
         // `plxnative-focusx`: where the focused card is DRAWN, in whole canvas pixels. It moves
         // every frame a row scrolls, so an armed run logs a line per frame: that is the point.
         // `tests/paging_link.py` reads a row that jumps under the focus (the trailing-edge to
@@ -3477,8 +3454,7 @@ fn rail_up_jump(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, tick: Tick, mut i
 /// Every other pill drops focus into the page it opens (a tab mint seats the first element and
 /// animates the arrival). The Home pill used to keep it on the strip, so one pill of the four
 /// answered a press differently: Home returned with focus restored to wherever the press had left
-/// it, which is the strip, or did nothing at all on Home. It seats the hero's action row instead,
-/// the same place the strip's DOWN link goes. The BACK key is not a press on the pill and still
+/// it, which is the strip, or did nothing at all on Home. The BACK key is not a press on the pill and still
 /// lands on the strip pill the user came from ([`nav_tab`]'s `focus_pill`).
 pub(crate) fn nav_home_pill(
     d: &mut Dispatcher<AppHost>, rig: &mut Bridge, ret: Option<ReturnState<u32, PageMemory>>,

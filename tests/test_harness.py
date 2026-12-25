@@ -6457,9 +6457,9 @@ impl PersonOwnerGateFixture {
 
 
 class PosterGateCoverage(unittest.TestCase):
-    def test_device_manifest_has_settle_eviction_and_dive_workloads(self):
+    def test_device_manifest_has_settle_and_eviction_workloads(self):
         scenes = {s.get('poster_gate', {}).get('kind'): s for s in _manifest()['fps_scenes'] if s.get('poster_gate')}
-        self.assertEqual(set(scenes), {'settle', 'eviction', 'dive'})
+        self.assertEqual(set(scenes), {'settle', 'eviction'})
         for scene in scenes.values():
             self.assertGreaterEqual(scene['poster_gate']['moving_fps_floor'], 55)
             self.assertIn('plxnative-postergate', scene['triggers'])
@@ -6479,10 +6479,6 @@ class PosterGateCoverage(unittest.TestCase):
                               moving_frames=60, moving_ms=983, requested=12,
                               refused_new=20, refused_evicted=10, rearmed=12,
                               uploads=12, lost=12, last_draws=12, last_ready=12, complete=1)
-                if kind == 'dive':
-                    values.update(shelf_start_px=1500, shelf_end_px=1500,
-                                  snap_end_milli=0 if phase == 'hero' else 1000,
-                                  snap_begin_milli=0 if phase in ('warm','dive') else 1000)
                 records.append('poster-gate: kind='+kind+' phase='+phase+' '+' '.join(f'{k}={v}' for k,v in values.items()))
             records.append('poster-gate: kind='+kind+' phase=done')
             return records
@@ -6497,10 +6493,6 @@ class PosterGateCoverage(unittest.TestCase):
                 self.assertFalse(run.grade_poster_gate(scene, broken)[0], (kind,bad))
             self.assertFalse(run.grade_poster_gate(scene, lines[:-1])[0])
             self.assertFalse(run.grade_poster_gate(scene, ['loop=60 route=library fps=60'])[0])
-        dive = {'poster_gate': {'kind': 'dive', 'moving_fps_floor': 55}}
-        for bad,replacement in [('shelf_end_px=1500','shelf_end_px=0'), ('shelf_span_px=0','shelf_span_px=20'),
-                                ('shelf_v_milli=0','shelf_v_milli=2000'), ('snap_end_milli=1000','snap_end_milli=700')]:
-            self.assertFalse(run.grade_poster_gate(dive,[line.replace(bad,replacement) for line in evidence('dive')])[0])
         scene = {'poster_gate': {'kind': 'eviction','moving_fps_floor':55}}
         for bad in ('lost=12','rearmed=12','refused_evicted=10'):
             self.assertFalse(run.grade_poster_gate(scene,[line.replace(bad,bad.split('=')[0]+'=0') for line in evidence('eviction')])[0])
@@ -6758,7 +6750,7 @@ class FpsMock(unittest.TestCase):
                                  *self.PAGING_SURFACES,
                                  "library-shelves-deep", "library-burst", "library-hold",
                                  "library-recommended",
-                                 "hero-pong", "grid-pong", "home-idle", "item-menu", "library-scroll",
+                                 "grid-pong", "home-idle", "item-menu", "library-scroll",
                                  "library-idle", "collection-page", "person-page", "search-type",
                                  "show-detail", "home-hold", "collection-hold", "home-tap",
                                  "collection-tap", "watchlist-idle", "catalog-idle",

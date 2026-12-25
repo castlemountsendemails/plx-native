@@ -189,7 +189,7 @@ class Lexer(unittest.TestCase):
         self.assertEqual([f[3] for f in verdicts({'a.rs': src})], ['UNACCOUNTED'])
 
 
-ENUM = 'pub enum Reason {\n    CardSkeleton,\n    HomeBackdrop,\n    HeroLogoText,\n}\n'
+ENUM = 'pub enum Reason {\n    CardSkeleton,\n    DetailBackdrop,\n    HeroLogoText,\n}\n'
 
 
 class Hooks(unittest.TestCase):
@@ -201,14 +201,14 @@ class Hooks(unittest.TestCase):
     def test_a_reason_with_no_hook_left_fails(self):
         files = {'ui/src/placeholder.rs': ENUM,
                  'ui/src/widgets.rs': 'fn f() { note(p, Reason::CardSkeleton, ""); }\n',
-                 'screens/src/home/mod.rs': 'fn g() { note(p, Reason::HomeBackdrop, ""); }\n'}
+                 'screens/src/detail/mod.rs': 'fn g() { note(p, Reason::DetailBackdrop, ""); }\n'}
         out = self.problems(files)
         self.assertTrue(out and all('HeroLogoText' in m for m in out), out)
 
     def test_a_hook_that_survives_only_in_a_comment_or_a_test_does_not_count(self):
         files = {'ui/src/placeholder.rs': ENUM,
                  'ui/src/widgets.rs': 'fn f() { note(p, Reason::CardSkeleton, ""); }\n',
-                 'screens/src/home/mod.rs': ('fn g() { note(p, Reason::HomeBackdrop, ""); }\n'
+                 'screens/src/detail/mod.rs': ('fn g() { note(p, Reason::DetailBackdrop, ""); }\n'
                                              '// note(p, Reason::HeroLogoText, "")\n'
                                              '#[cfg(test)]\nmod t {\n    fn x() { Reason::HeroLogoText; }\n}\n'),
                  'ui/src/hero_logo_tests.rs': 'fn x() { Reason::HeroLogoText; }\n'}
@@ -218,18 +218,18 @@ class Hooks(unittest.TestCase):
     def test_every_reason_named_is_green(self):
         files = {'ui/src/placeholder.rs': ENUM,
                  'ui/src/widgets.rs': 'fn f() { note(p, Reason::CardSkeleton, ""); }\n',
-                 'screens/src/home/mod.rs': 'fn g() { note(p, Reason::HomeBackdrop, ""); }\n',
+                 'screens/src/detail/mod.rs': 'fn g() { note(p, Reason::DetailBackdrop, ""); }\n',
                  'ui/src/hero_logo.rs': 'fn h() { ink(p, Reason::HeroLogoText, "", c); }\n'}
         self.assertEqual(self.problems(files), [])
 
     def test_a_required_site_must_stay_in_its_file(self):
         files = {'ui/src/placeholder.rs': ENUM,
                  'ui/src/widgets.rs': ('fn f() { note(p, Reason::CardSkeleton, ""); }\n'
-                                       'fn g() { note(p, Reason::HomeBackdrop, ""); }\n'),
+                                       'fn g() { note(p, Reason::DetailBackdrop, ""); }\n'),
                  'ui/src/hero_logo.rs': 'fn h() { ink(p, Reason::HeroLogoText, "", c); }\n'}
         out = self.problems(files)
         self.assertEqual(len(out), 1, out)
-        self.assertIn('screens/src/home/mod.rs must name Reason::HomeBackdrop', out[0])
+        self.assertIn('screens/src/detail/mod.rs must name Reason::DetailBackdrop', out[0])
 
     def test_the_real_tree_names_every_required_site(self):
         self.assertEqual(gate.hook_problems(gate.REPO), [])

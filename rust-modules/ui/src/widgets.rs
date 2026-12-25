@@ -1,5 +1,5 @@
 //! Reusable retui leaves + shared helpers. These are the "reusable UI elements":
-//! Button, CircleButton, TabPill, TransportButton, PageDots, Badge, plus the shared art-card
+//! Button, CircleButton, TabPill, TransportButton, Badge, plus the shared art-card
 //! core (`card`/`draw_card`) and the poster-resolve helper. (Multi-line text wrapping
 //! now lives in the `TextView` primitive in `text_view.rs`.)
 use crate::label::{HAlign, Label, VAlign};
@@ -2439,93 +2439,6 @@ pub fn hero_scrim(p: Painter, strength: f32, right: bool) {
     }
 }
 
-/// Is the one-pass hero ground armed? `/tmp/plxnative-heroground`, read once at boot.
-///
-/// EXPERIMENT, not a default. The shipped path is the four blended quads, and it stays reachable
-/// on one binary so the two are an A/B rather than a replacement.
-static HERO_GROUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Arm the one-pass hero ground (`app.rs`, from the dev trigger).
-pub fn set_hero_ground(on: bool) {
-    HERO_GROUND.store(on, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// May a hero draw its ground in one pass? Both halves must hold: the trigger, and a program that
-/// actually linked (`gfx::hero_ground_ok`) — a driver that refused it keeps the shipped picture.
-pub fn hero_ground_armed() -> bool {
-    HERO_GROUND.load(std::sync::atomic::Ordering::Relaxed) && plx_gfx::gfx::hero_ground_ok()
-}
-
-/// The one-pass ground's WEDGE field, exactly as `fs_hero.frag` evaluates it from the same four
-/// numbers. Pure, and written twice on purpose: a GLSL expression cannot be graded by `make check`,
-/// so this is the copy the tests pin against [`hero_scrim_quads`] — the shipped picture — at every
-/// corner of both its quads. If the shader and this ever disagree, the test is the one that is
-/// right and the shader is the bug.
-pub fn hero_ground_wedge_a(wedge: [f32; 4], x: f32, y: f32) -> f32 {
-    let u = (x / wedge[1]).clamp(0.0, 1.0);
-    let v = ((y - wedge[2]) / (wedge[3] - wedge[2])).clamp(0.0, 1.0);
-    wedge[0] * (1.0 - u) * v
-}
-
-/// The one-pass ground's atmospheric RAMP field, as `fs_hero.frag` evaluates it — two linear
-/// segments meeting at `ramp[1]`, from `(ramp[0], 0)` through `(ramp[1], ramp[2])` to
-/// `(SCR_H, ramp[3])`. Same contract as [`hero_ground_wedge_a`]: the tests pin it against the
-/// screen's own curve.
-pub fn hero_ground_ramp_a(ramp: [f32; 4], y: f32) -> f32 {
-    let t0 = ((y - ramp[0]) / (ramp[1] - ramp[0])).clamp(0.0, 1.0);
-    let t1 = ((y - ramp[1]) / (crate::consts::SCR_H - ramp[1])).clamp(0.0, 1.0);
-    ramp[2] * t0 + (ramp[3] - ramp[2]) * t1
-}
-
-/// The wedge's four shader parameters for a hero at `strength` — the ONE place they are derived,
-/// so the draw and the test cannot read two different geometries.
-pub fn hero_ground_wedge(strength: f32) -> [f32; 4] {
-    [
-        hero_scrim_a(0.0, strength),
-        HERO_SCRIM_W,
-        HERO_SCRIM_TOP,
-        HERO_SCRIM_KNEE,
-    ]
-}
-
-/// THE HERO GROUND IN ONE PASS — the backdrop art carrying both scrim fields, instead of the art
-/// plus [`hero_scrim`]'s two quads plus the screen's own two atmospheric-ramp bands.
-///
-/// **This is the same picture by construction, not a cheaper approximation of it.** Both fields are
-/// closed forms of the authored pixel position, both are [`theme::SCRIM_INK`], and two straight-alpha
-/// layers of one ink compose exactly as `a1 + a2 - a1*a2`; `fs_hero.frag` carries the algebra and
-/// the one thing that does differ (the shipped path quantises the framebuffer three times where
-/// this quantises once).
-///
-/// **Why it is worth a program of its own.** Measured on the dev television with
-/// `/tmp/plxnative-overdraw`: Home's hero submits 5.39M authored pixels against a 2.07M-pixel panel
-/// — 2.60x — and the ramp (1,368,576 px) plus the wedge (1,410,048 px) are 52% of it, for fields
-/// that are three ALU operations each. Their cost is not their shading, it is that they are 2.78M
-/// more fragments through the blender landing on pixels the art has already written.
-///
-/// `art` is the resolved texture and the rect `crate::screens::home` would have drawn it at; `art_a`
-/// its tint alpha; `ramp` is the screen's atmospheric curve as `(y0, knee, a_knee, a_foot)` —
-/// **the screen's, not this module's**, because home's is a two-stop curve with a midpoint knee and
-/// detail's a single linear stop, and unifying them is a design decision nobody has taken.
-/// `strength` is the hero fade the wedge scales with, exactly as [`hero_scrim`] takes it.
-///
-/// The CALLER owns the preconditions, because they are all facts about the screen's own state: the
-/// art must be there and be the only layer (a hero FLIP slides two of them, and one quad cannot
-/// carry a scrim over both), and the wedge must actually be wanted. Anything else falls back.
-pub fn hero_ground(
-    p: Painter,
-    tex: u32,
-    r: Rect,
-    art_a: f32,
-    ramp: [f32; 4],
-    strength: f32,
-) {
-    // The wedge's own geometry, in the same authored units [`hero_scrim_quads`] builds its corners
-    // from — and its peak through the very function the legibility table is graded on, so the one
-    // pass and the four quads cannot be two different curves.
-    p.hero_ground(tex, r, art_a, ramp, hero_ground_wedge(strength));
-}
-
 /// The profile chip's diameter: ONE control height with the tab pills and the circle-button
 /// family, so the focused chip's capsule — the avatar plus [`TAB_TRACK_PAD`] all round — is
 /// exactly the tab-bar track's band, and the two sit concentric on the top chrome line.
@@ -3266,82 +3179,6 @@ impl View for CircleButton {
     }
 }
 
-// ---- PageDots: page indicators; active dot elongated ----
-pub struct PageDots {
-    pub count: usize,
-    pub active: usize,
-    pub x: f32,
-    pub y: f32,
-}
-impl PageDots {
-    const GAP: f32 = 12.0; // equal edge-gap between every element (dot↔dot and dot↔pill)
-    const DOT: f32 = 10.0; // inactive diameter (also the pill height)
-    const PILL: f32 = 24.0; // active pill width
-
-    pub fn new(count: usize) -> Self {
-        Self {
-            count,
-            active: 0,
-            x: 0.0,
-            y: 0.0,
-        }
-    }
-    /// the lit dot (0-based); clamped into range so a stale index degrades to the last dot.
-    pub fn active(mut self, i: usize) -> Self {
-        self.active = if self.count == 0 {
-            0
-        } else {
-            i.min(self.count - 1)
-        };
-        self
-    }
-    pub fn at(mut self, x: f32, y: f32) -> Self {
-        self.x = x;
-        self.y = y;
-        self
-    }
-    /// Place the row so it is CENTRED on `cx` — the billboard pager idiom, where the dots belong to
-    /// the screen rather than to the control they sit under. Resolves to a left origin through
-    /// [`width`](Self::width), so `draw` stays one left-to-right walk.
-    pub fn centered_at(self, cx: f32, y: f32) -> Self {
-        let w = self.width();
-        self.at(cx - w * 0.5, y)
-    }
-    /// The row's drawn width — the SAME advance `draw` walks (each element's own width plus one
-    /// gap between neighbours), so a centred row can't drift from the pixels.
-    pub fn width(&self) -> f32 {
-        if self.count == 0 {
-            return 0.0;
-        }
-        (self.count - 1) as f32 * (Self::DOT + Self::GAP) + Self::PILL
-    }
-}
-impl View for PageDots {
-    fn draw(&self, _e: &Env, p: Painter) {
-        // Advance by each element's own width + a fixed gap, so the gaps are equal even around the
-        // wider active pill (equal centre-pitch would squeeze the pill's neighbours). The pill just
-        // takes more width and nudges the trailing dots along.
-        let mut x = self.x;
-        for d in 0..self.count {
-            let active = d == self.active;
-            let w = if active { Self::PILL } else { Self::DOT };
-            // tokens, not a raw literal: full-strength white for the current page, dimmed for the rest
-            let col = crate::theme::with_a(
-                crate::theme::TEXT_PRIMARY,
-                if active { 1.0 } else { 0.35 },
-            );
-            p.rect(
-                Rect::new(x, self.y, w, Self::DOT),
-                Self::DOT * 0.5,
-                col,
-                col,
-                0.0,
-            );
-            x += w + Self::GAP;
-        }
-    }
-}
-
 // ---- Spinner: dots around a circle, the leading one bright and trailing into a fade. A loading/
 // buffering indicator (e.g. the player HUD while a seek resolves). `phase` (ms) drives rotation. ----
 pub struct Spinner {
@@ -3360,7 +3197,7 @@ impl Spinner {
     /// The **page** radius — a wait that owns a whole surface: the [`StatusOverlay`] read-out, and
     /// any screen whose content is simply not there yet. Sized to be read from the couch.
     ///
-    /// Associated consts on the widget are the house pattern ([`PageDots::DOT`]/`PILL`/`GAP`): a
+    /// Associated consts on the widget are the house pattern: a
     /// spinner radius is neither a text size nor a gap, so it does not belong in `theme.rs`.
     pub const R_PAGE: f32 = 22.0;
     /// The **inline** radius — a mark that belongs to one line of text or one control, sized to sit

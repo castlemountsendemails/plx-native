@@ -269,8 +269,6 @@ pub enum HomeReq {
     Play { sid: plx_plex::plex::ServerId, rk: String, resume_ns: i64 },
     Detail { sid: plx_plex::plex::ServerId, rk: String },
     ItemMenu { sid: plx_plex::plex::ServerId, rk: String },
-    /// BACK from the shelves: fold to the hero and seat the engine in its remembered hero group.
-    FoldToHero,
     Account,
     Tab(HomeTab),
 }
@@ -315,18 +313,12 @@ impl HomeTab {
 }
 
 /// Addressed bootstrap/diagnostic intentions. They use the same owned step and focus engine as
-/// remote input; application scripts never write a Home cursor or carousel global.
+/// remote input; application scripts never write a Home cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeCmd {
     FocusGrid { row: usize, col: usize },
     Hero,
     FocusStrip(HomeTab),
-    Flip(i32),
-    SelectHero(i32),
-    /// [`SelectHero`](Self::SelectHero), then HOLD that slot: the auto-advance stops for the
-    /// life of the page. The screenshot pipeline's pin (`/tmp/plxnative-heropin=<n>`), so a
-    /// capture taken whenever the page settles shows the billboard the scene manifest named.
-    PinHero(i32),
     ItemMenu,
 }
 
@@ -959,7 +951,6 @@ pub struct HomeMemory {
     pub items: Arc<Vec<HomeItemKey>>,
     pub next_group: u32,
     pub next_elem: u32,
-    pub carousel: Option<(plx_plex::plex::ServerId, String)>,
     pub strip_chosen: bool,
     pub scroll_y: f32,
     /// Stable group keys, not row ordinals: provider reorder must not transfer a viewport.
@@ -1055,9 +1046,6 @@ impl plx_machine::machine::LogicalState for PageMemory {
                     }
                     c.u32(key.elem).u32(key.last_row).u32(key.last_col);
                 }
-                c.option(memory.carousel.as_ref(), |c, (sid, rk)| {
-                    c.u32(u32::from(sid.raw())).str(rk);
-                });
                 c.bool(memory.strip_chosen).f32(memory.scroll_y).seq(memory.row_scroll.len());
                 for &(group, scroll) in &memory.row_scroll { c.u32(group).f32(scroll); }
             }
@@ -1124,7 +1112,7 @@ fn write_home_hub(hub: &HomeHubIdentity, c: &mut plx_machine::machine::Canon) {
     }
 }
 
-pub const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
+pub const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
 
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub enum ContentReq {

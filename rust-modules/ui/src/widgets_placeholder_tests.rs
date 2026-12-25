@@ -2,7 +2,7 @@
 //!
 //! Each test draws through the real primitive on the host GL stubs and asks the counter what the
 //! draw said. Each fails when its hook is removed: the draw still happens, the count does not.
-//! The hero logo is tested in `hero_logo.rs`, Home's backdrop in `screens/src/home/placeholder_tests.rs`
+//! The hero logo is tested in `hero_logo.rs`
 //! and the Detail backdrop's condition in `screens/src/detail/placeholder_tests.rs`. The screens'
 //! other sites (spinners, the Loading title, the stale strip, the info panel's still) draw through
 //! GL the host cannot run and are held by `ci/check-placeholders.py` alone.

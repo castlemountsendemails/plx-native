@@ -87,7 +87,7 @@
 //!    spinner is counter-only for practical purposes: its dots are 6.16 px (page) or 3.36 px
 //!    (inline) radius with antialiased edges, so a page dot is an ~84-pixel blob and never a 64-pixel
 //!    scanline run; only a component scan sees them. COUNTER-ONLY reasons, which no pixel scan can
-//!    see and which the run report must list as such: [`Reason::HomeBackdrop`],
+//!    see and which the run report must list as such:
 //!    [`Reason::DetailBackdrop`], [`Reason::WorkingReadout`] and every other caption,
 //!    [`Reason::HeroLogoText`] (thin strokes), anything under a scrim or glass, and a held image.
 //! 8. **Build the sentinel in CI** (the `site-video-sim` target) and run the plan's negative tests
@@ -163,8 +163,6 @@ pub enum Reason {
     /// not a wait. Reported in [`Frame::absent`] only, so a driver whose storyboard promises a
     /// logo can fail fast on it instead of reading the frame as clean.
     HeroLogoAbsent,
-    /// The Home hero's backdrop art (path non-empty) has no texture yet.
-    HomeBackdrop,
     /// The Detail page's backdrop art (path non-empty) has no texture yet.
     DetailBackdrop,
 }
@@ -188,7 +186,6 @@ impl Reason {
             Reason::StaleEpisodes => "stale-episodes",
             Reason::HeroLogoText => "hero-logo-text",
             Reason::HeroLogoAbsent => "hero-logo-absent",
-            Reason::HomeBackdrop => "home-backdrop",
             Reason::DetailBackdrop => "detail-backdrop",
         }
     }
@@ -220,7 +217,6 @@ impl Reason {
             | Reason::PageSpinner
             | Reason::HeroLogoText
             | Reason::HeroLogoAbsent
-            | Reason::HomeBackdrop
             | Reason::DetailBackdrop => false,
         }
     }

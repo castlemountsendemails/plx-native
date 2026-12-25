@@ -112,13 +112,6 @@ pub fn inside_safe(r: crate::Rect) -> bool {
         && r.y + r.h <= SAFE.y + SAFE.h + EPS
 }
 
-// hero <-> grid continuum
-/// Shelf top in hero view. Re-derived once the peek row stopped magnifying its focused cell: the
-/// peek used to be judged off that popped tile, whose 1.09 scale about its centre lifted its top
-/// edge `CARD_H * 0.09 / 2 ≈ 17px` above every other card in the row. Un-popping the row dropped
-/// the whole shelf by that much, so the peek is 17px shallower here to keep the composition the
-/// hero view was tuned to (828 → 811; card top = `PEEK_Y + CARD_DY` = 837, as the popped one was).
-pub const PEEK_Y: f32 = 811.0;
 // shelf top in grid view, and the rest of the FOCUSED shelf on every scroll (`ui_cards::grid_rest_scroll`
 // pins it here whatever the Under posters band): leaves the hub title (row_y − TITLE_DY, lifted up to
 // ~17 more when its leftmost card magnifies) a clear space::MD under the profile chip (bottom edge 126).
@@ -494,7 +487,6 @@ pub fn is_bound(sym: c_uint, wcode: c_uint) -> bool {
 // spring stiffnesses (from ui_home.c, redistributed 1:1 to their owning views)
 pub const K_SCALE: f32 = 320.0;
 pub const K_SCROLL: f32 = 170.0;
-pub const K_SNAP: f32 = 200.0;
 
 #[cfg(test)]
 mod tests {

@@ -34,7 +34,7 @@
 //! `App` directly (`app.dev.<flag>`), it now calls [`crate::dev::scenarios::each_frame`] — one
 //! call at the same position `dev_scripts` occupied — and the per-arm state lives on
 //! `app.scenarios`. The oscillator continuations invoked from `update()` (`nav_osc_tick`,
-//! `hero_osc_tick`, `search_osc_tick`, …) and the replay-after-EOS check in `playback_tick` moved
+//! `search_osc_tick`, …) and the replay-after-EOS check in `playback_tick` moved
 //! the same way; see `dev::scenarios`'s own module doc for the full inventory.
 use super::*;
 
@@ -2393,8 +2393,6 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         if !super::bridge::host_frozen(&app.pages) && super::bridge::wears_tab_bar(&app.route()) {
             match app.route() {
                 AppArg::Home => {
-                    crate::dev::scenarios::hero_osc_tick(app, fr.now);
-                    crate::dev::scenarios::home_fold_osc_tick(app, fr.now);
                     crate::dev::scenarios::home_osc_tick(app, fr.now);
                 }
                 // (Each tick gates itself on the pages it drives: the sweep on the library family,
@@ -3108,11 +3106,9 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
             let spans = plx_base::diag::spans::take();
             for line in app.instr.frame_drop_lines(&|| {
                 format!(
-                    "route={rn} dip={} load={} snapt={:.2} snap={:.3} {spans}{}",
+                    "route={rn} dip={} load={} {spans}{}",
                     app.pages.dip_word(),
                     plx_ui::glassload::step_index(),
-                    app.bridge.home_snap_target(&app.pages),
-                    app.bridge.home_snap_pos(&app.pages),
                     plx_platform::tv::window::frame_probe_fields()
                 )
             }) {
@@ -3482,9 +3478,6 @@ mod lifecycle_regression_tests {
             poster_gate: Default::default(),
                 pick_user: Default::default(),
                 home_osc_last: Default::default(),
-                hero_osc_last: Default::default(),
-                home_fold_osc_last: Default::default(),
-                home_fold_down: Default::default(),
                 lib_osc_last: Default::default(),
                 lib_switch_last: Default::default(),
                 lib_switch_step: Default::default(),
@@ -3545,8 +3538,6 @@ mod lifecycle_regression_tests {
                 dev: crate::dev::scenarios::DevFlags {
                     detail_osc: Default::default(),
                     home_osc: Default::default(),
-                    hero_osc: Default::default(),
-                    home_fold_osc: Default::default(),
                     lib_osc: Default::default(),
                     lib_switch: Default::default(),
                     search_osc: Default::default(),

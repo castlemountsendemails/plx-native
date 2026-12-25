@@ -560,28 +560,21 @@ fade-out. It sends no key. `frame_gt33`, `frame_max` and p99 are printed from th
 them with `--save-logs`) and only `loop_floor` 50 is graded; a settled hint presents nothing, so
 `fps_floor` is blind there.
 
-The finite `poster-scroll-settle`, `poster-eviction-reversal` and `poster-hero-grid-dive`
+The finite `poster-scroll-settle` and `poster-eviction-reversal`
 scenes additionally grade `poster-gate:` telemetry. Run them with `--fps --only poster-`.
 Their moving FPS counts actual swaps between the first and last moving-card frames using the
 unclamped frame clock; new requests admitted for fast-moving cards must be zero. Requests for
 other cards or featured images, previously admitted work, and stale-image refresh can continue. The final settled
 window must request and upload missing art and then draw every artwork-bearing card resident.
 A high FPS with no poster work cannot pass. The reversal also requires real texture losses,
-refusals of evicted slots during reversal, and rearming afterward. The dive records
-actual snap plus shelf offset/velocity throughout Hero, dive and settle, requiring
-its horizontal spring to stay stationary (a Home shelf draws at the offset it holds and the
-dive does not scale it), so the motion it grades is the page's vertical travel (snap 0 to 1 is
-617 px for every shelf). The dive hands over at snap 0.9, while the dive is still moving;
-the settle phase captures its natural deceleration and resulting art arrivals.
+refusals of evicted slots during reversal, and rearming afterward.
 
 These scenes send focus commands only, and size their targets to the catalog they boot into
 (logged as `poster-gate: ... phase=planned`): settle sweeps to the grid's deepest row (18 at
-most), eviction seeds its head, a middle row and its deepest row (rows 0/6/12 at most), and dive
-seeds Home shelf 0 at its deepest card (column 11 at most). Each has a floor below which it
+most), and eviction seeds its head, a middle row and its deepest row (rows 0/6/12 at most). Each has a floor below which it
 cannot prove its property, and a catalog under it fails as `UNFIT CATALOG` naming what it needs:
-four grid rows for settle and six for eviction (19 and 31 items at six columns, 1080p), and ten
-cards in Home shelf 0 for dive (the graded 1000 px retained offset). All artwork must work; a
-mock catalog gives repeatable coverage. Eviction and dive explicitly lower the real texture
+four grid rows for settle and six for eviction (19 and 31 items at six columns, 1080p). All artwork must work; a
+mock catalog gives repeatable coverage. Eviction explicitly lowers the real texture
 byte-LRU ceiling to 12 MiB so cached textures are lost before the source's 64 identities
 recycle; once warm, eviction tightens it further to 1.5x the working set its warm window
 measurably drew (`phase=ceiling`), so a shallow grid still evicts the rows its reversal

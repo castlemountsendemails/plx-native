@@ -102,7 +102,6 @@ const DIAG: [&str; 41] = [
     "plxnative-overdraw",
     "plxnative-drawmask",
     "plxnative-nocardsplit",
-    "plxnative-heroground",
     // The FRAME BUDGET's A/B control leg (`ui/frame/budget.rs`, spec §8.1): admission as it was
     // before phase 11 — quota only, no time ceiling, no solo rule. DIAG for exactly the argument
     // the three above make: its whole method is an A/B against an unmasked control leg, and a

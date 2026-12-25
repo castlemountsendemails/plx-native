@@ -1,5 +1,5 @@
 //! **Deep pages under a key** (#858, #860, #861): the Library's Recommended page keeps its place when a
-//! publication arrives, a deep Home walked with a held Down reaches every row on a card that has landed,
+//! publication arrives,
 //! and a Home card's Detail returns onto that card at rest.
 
 use super::*;
@@ -22,26 +22,6 @@ fn a_publication_that_adds_a_shelf_leaves_the_focused_card_where_it_is_and_the_n
     for _ in 0..5 { w.press(Key::Down); }
     let last = content_probe(&w.d, &w.bridge);
     assert!(last.contains(" region=shelf row=6 "), "the seventh shelf the publication added is reachable by Down: {last}");
-}
-
-/// **A held Down through a deep Home reaches every row in order, on a card that has landed.** The
-/// screen tells the store which rows it wants held only when the rows in view near the edge of the
-/// band it last sent (`ui::cards::HoldBand`: margin 2, slack 2), so a band that hugged the view would
-/// leave the next row's cards behind the key. The rows the ring gives up are answered the way a server
-/// answers them (`land_kept_rows_for_test`), as in `home_retention_tests`. The band count itself
-/// (`the_hold_band_speaks_once_per_slack_...`) is the cards crate's; the app tier has no counter of
-/// the commands the store was sent.
-#[test]
-fn a_held_down_through_a_deep_home_reaches_every_row_in_order_on_a_card_that_has_landed() {
-    const ROWS: usize = 48;
-    let mut w = World::home_grid("route-home-deep", ROWS, 4);
-    for row in 0..ROWS {
-        w.bridge.stores.hubs.land_kept_rows_for_test();
-        w.tap(Key::Down, 3);
-        let (at, rk) = w.home_card();
-        assert_eq!(at, Some((row, 0)), "Down {row} lands on the next shelf's first card");
-        assert!(rk.is_some_and(|rk| !rk.is_empty()), "the card Down {row} lands on has landed: a placeholder behind the key is a band that hugged the view");
-    }
 }
 
 /// `frames` frames in which the held rows of section 0 answer, as a server answers them (`land_held_rows_for_test`),
