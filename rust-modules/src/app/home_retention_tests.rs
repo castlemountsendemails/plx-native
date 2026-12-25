@@ -447,6 +447,40 @@ fn all_splits_in_one_frame_keep_the_same_home_publication() {
 }
 
 #[test]
+fn losing_the_last_home_card_moves_focus_to_the_rail() {
+    let _guard = plx_base::testlock::serial();
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Loading);
+    frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+    rig.stores.hubs.seed_for_test(1, plx_data::pms::HubState::Ready);
+    for i in 1..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))), "premise: the only card holds focus");
+    let entry = d.nav.top_page().unwrap().id;
+    rig.stores.hubs.remove_test_item("1");
+    for i in 40..80 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    assert_eq!(d.focus(), Some(FocusKey { entry, elem: plx_screens::home::STRIP_HOME_ELEM }));
+}
+
+#[test]
+fn cards_that_arrive_after_a_retry_take_focus_from_the_retry_button() {
+    let _guard = plx_base::testlock::serial();
+    let mut d = Dispatcher::<AppHost>::new();
+    let mut rig = Bridge::for_test(|| 0);
+    rig.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Failed);
+    for i in 0..10 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    frame(&mut d, &mut rig, AppArg::Home, tick(10), script_key(Key::Right, tick(10)));
+    for i in 11..20 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    let entry = d.nav.top_page().unwrap().id;
+    assert_eq!(d.focus(), Some(FocusKey { entry, elem: 0 }), "premise: Right from the rail reaches Retry");
+    rig.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Loading);
+    for i in 20..30 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    rig.stores.hubs.seed_for_test(3, plx_data::pms::HubState::Ready);
+    for i in 30..70 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))));
+}
+
+#[test]
 fn removing_the_pressed_home_item_cancels_instead_of_activating_its_replacement() {
     let _guard = plx_base::testlock::serial();
     let mut d = Dispatcher::<AppHost>::new();
