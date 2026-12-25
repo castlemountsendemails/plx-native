@@ -713,19 +713,19 @@ fn a_shared_source_extends_the_heading_past_the_title() {
     assert_eq!(runs[0].dx, 0.0, "the title still starts at the origin");
     assert_eq!(
         annotated,
-        bare + 2.0 * SOURCE_PAD
+        bare + 2.0 * theme::space::XS
             + width_of("\u{b7}", theme::size::BODY, 0)
             + width_of("friend", theme::size::BODY, 0),
         "the growth is exactly the dot, the handle and one pad either side of the dot"
     );
     assert_eq!(
         runs[1].dx,
-        bare + SOURCE_PAD,
+        bare + theme::space::XS,
         "the dot is one pad past the title"
     );
     assert_eq!(
         runs[2].dx,
-        runs[1].dx + width_of("\u{b7}", theme::size::BODY, 0) + SOURCE_PAD,
+        runs[1].dx + width_of("\u{b7}", theme::size::BODY, 0) + theme::space::XS,
         "the handle is one pad past the dot"
     );
 }
@@ -1902,8 +1902,7 @@ const HINT_TICK_MS: u32 = 16;
 fn hint_home(view: HubsView<'_>) -> HomeScreen {
     plx_ui::hold_hint::reset_learned_for_test();
     plx_ui::hold_hint::reset_shown_for_test();
-    let mut s = screen(view);
-    s
+    screen(view)
 }
 
 /// Tick `frames` times with `focus` and a card held `held_ms` (None = no press), from `ms0`;

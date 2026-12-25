@@ -167,8 +167,7 @@ fn pump_requests(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, mut item: Option
     // route. One is performed: a card's Detail (`perform_home_detail`, the Pump only). The rest are drained and left
     // undone, so a test that presses OK on a pill sees what it always saw.
     for (source, request, ret) in rig.take_home_reqs() {
-        let Some(entry) = asker(d, source) else { continue };
-        if d.top_arg() != Some(&AppArg::Home) { continue; }
+        if asker(d, source).is_none() || d.top_arg() != Some(&AppArg::Home) { continue; }
         match (request, item.as_mut()) {
             (plx_screens::registry::HomeReq::Detail { sid, rk }, Some((pump, now))) => {
                 perform_home_detail(pump, *now, d, rig, sid, &rk, ret);
