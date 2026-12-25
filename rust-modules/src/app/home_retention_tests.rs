@@ -489,8 +489,7 @@ fn removing_the_pressed_home_item_cancels_instead_of_activating_its_replacement(
     frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
     for i in 1..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
     let pressed = d.focus().unwrap();
-    assert_eq!(rig.with_home(&d, |home, cx, focus| home.focused_item::<AppHost>(focus, cx).map(|item| item.rk.clone())).flatten().as_deref(),
-        Some("1"), "premise: Home seats its first card");
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))), "Home seats its first card");
     let mut down = script_key(Key::Ok, tick(40));
     down.truncate(1);
     frame(&mut d, &mut rig, AppArg::Home, tick(40), down);
@@ -519,6 +518,7 @@ fn a_midframe_reorder_keeps_painted_keys_matched_and_a_click_activates_the_seen_
     frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
     for i in 1..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
     let focus = d.focus().unwrap();
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 0))), "Home seats its first card");
     let (stops, rect) = rig.with_home(&d, |home, cx, _| {
         assert_eq!(home.focused_item::<AppHost>(Some(focus), cx).unwrap().rk, "1");
         let mut draw = DrawFrame::new(cx, plx_ui::Painter::root());
