@@ -4,7 +4,8 @@
 Only plx_ass_* leaves the resulting shared library. No firmware FreeType, FriBidi,
 HarfBuzz, libass, or platform font provider can affect its ABI or rendering.
 The same source pins and configuration build the webOS ARM library, the host one, and (ANDROID=1,
-with ANDROID_NDK_HOME) the Fire TV one: libass-plx.so, armeabi-v7a, API 25.
+with ANDROID_NDK_HOME) the Android ones: libass-plx.so for PLX_ANDROID_ABI (armeabi-v7a) at
+PLX_ANDROID_API (25).
 """
 import fcntl
 import hashlib
@@ -25,6 +26,12 @@ sys.path.insert(0, str(ROOT / 'ci'))
 import deps  # noqa: E402  (the one fetch-and-verify routine; ci/dependencies.json is the one manifest)
 
 PINS = ROOT / 'ci/dependencies.json'
+
+# Each Android ABI's NDK clang prefix and autotools host.
+ANDROID_TRIPLES = {'armeabi-v7a': ('armv7a-linux-androideabi', 'arm-linux-androideabi'),
+                   'arm64-v8a': ('aarch64-linux-android', 'aarch64-linux-android')}
+ANDROID_ABI = os.environ.get('PLX_ANDROID_ABI') or 'armeabi-v7a'
+ANDROID_API = os.environ.get('PLX_ANDROID_API') or '25'
 
 
 def digest(path):
@@ -165,8 +172,10 @@ def build():
     if host and android:
         raise ValueError('HOST and ANDROID are separate builds')
     darwin = host and platform.system() == 'Darwin'
+    if android and ANDROID_ABI not in ANDROID_TRIPLES:
+        raise ValueError('no settings for ABI ' + ANDROID_ABI)
     target = 'host' if host else ('android' if android else 'arm')
-    suffix = '-host' if host else ('-android' if android else '')
+    suffix = '-host' if host else ('-android-' + ANDROID_ABI if android else '')
     prefix = ROOT / ('vendor/libass-prefix' + suffix)
     work = ROOT / ('vendor/libass-build' + suffix)
     sources = deps.cache_dir()
@@ -218,14 +227,16 @@ def build_locked(host, darwin, target, prefix, work, sources, android=False):
             raise ValueError('set ANDROID_NDK_HOME to the NDK')
         ndk = Path(ndk)
         tools = ndk / 'toolchains/llvm/prebuilt/linux-x86_64/bin'
-        cc, cxx = str(tools / 'armv7a-linux-androideabi25-clang'), str(tools / 'armv7a-linux-androideabi25-clang++')
+        clang, autotools_host = ANDROID_TRIPLES[ANDROID_ABI]
+        cc = str(tools / (clang + ANDROID_API + '-clang'))
+        cxx = cc + '++'
         ar, ranlib = str(tools / 'llvm-ar'), str(tools / 'llvm-ranlib')
         readelf = str(tools / 'llvm-readelf')
         identity = subprocess.check_output([cc, '--version'])
         cmake_flags += ['-DCMAKE_TOOLCHAIN_FILE=' + str(ndk / 'build/cmake/android.toolchain.cmake'),
-                        '-DANDROID_ABI=armeabi-v7a', '-DANDROID_PLATFORM=android-25',
+                        '-DANDROID_ABI=' + ANDROID_ABI, '-DANDROID_PLATFORM=android-' + ANDROID_API,
                         '-DCMAKE_FIND_ROOT_PATH=' + str(prefix)]
-        configure_flags += ['--host=arm-linux-androideabi']
+        configure_flags += ['--host=' + autotools_host]
     else:
         sdk = Path(os.environ.get('WEBOS_SDK', str(Path.home() / 'webos-ndk/arm-webos-linux-gnueabi_sdk-buildroot'))).resolve()
         cross = sdk / 'bin/arm-webos-linux-gnueabi-'

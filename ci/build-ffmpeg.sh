@@ -59,8 +59,9 @@
 # nothing here can be confused with the shipped ELF even by basename, and `make ipk`'s
 # `lib*-plx.so.*` glob cannot pick it up.
 #
-# ANDROID=1 BUILDS IT FOR THE FIRE TV APK (armeabi-v7a, API 25, ANDROID_NDK_HOME), with the same
-# component list, into `vendor/ffmpeg-prefix-android`. `--target-os=android` names each library and
+# ANDROID=1 BUILDS IT FOR THE ANDROID APKS (armeabi-v7a and API 25 unless PLX_ANDROID_ABI and
+# PLX_ANDROID_API say otherwise; needs ANDROID_NDK_HOME), with the same component list, into
+# `vendor/ffmpeg-prefix-android-<ABI>`. `--target-os=android` names each library and
 # its SONAME `lib<name>-plx.so` with no major: PackageManager extracts only `lib*.so` from an APK.
 set -eu
 
@@ -83,6 +84,12 @@ fi
 HOST=${HOST:-}
 ANDROID=${ANDROID:-}
 if [ -n "$ANDROID" ]; then
+  ANDROID_ABI=${PLX_ANDROID_ABI:-armeabi-v7a}
+  case "$ANDROID_ABI" in
+    armeabi-v7a) ANDROID_ARCH=arm ANDROID_TRIPLE=armv7a-linux-androideabi ;;
+    arm64-v8a) ANDROID_ARCH=aarch64 ANDROID_TRIPLE=aarch64-linux-android ;;
+    *) echo "ffmpeg: no settings for ABI $ANDROID_ABI" >&2; exit 2 ;;
+  esac
   NDK="${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the Android NDK}/toolchains/llvm/prebuilt/linux-x86_64"
   SYSROOT="$NDK/sysroot"
 else
@@ -122,7 +129,7 @@ fi
 if [ -n "$HOST" ]; then
   PREFIX="$ROOT/vendor/ffmpeg-prefix-host"
 elif [ -n "$ANDROID" ]; then
-  PREFIX="$ROOT/vendor/ffmpeg-prefix-android"
+  PREFIX="$ROOT/vendor/ffmpeg-prefix-android-$ANDROID_ABI"
 else
   PREFIX="$ROOT/vendor/ffmpeg-prefix"
 fi
@@ -158,7 +165,7 @@ CROSS="$NDK/bin/arm-webos-linux-gnueabi-"
 if [ -n "$ANDROID" ]; then
   # The NDK has no prefixed binutils, only `llvm-*`; the API level lives in the clang name.
   CROSS="$NDK/bin/llvm-"
-  ANDROID_CC="$NDK/bin/armv7a-linux-androideabi25-clang"
+  ANDROID_CC="$NDK/bin/$ANDROID_TRIPLE${PLX_ANDROID_API:-25}-clang"
   [ -x "$ANDROID_CC" ] || { echo "ffmpeg: no NDK clang at $ANDROID_CC" >&2; exit 1; }
 elif [ -z "$HOST" ]; then
   [ -x "${CROSS}gcc" ] || { echo "ffmpeg: no NDK at $NDK — run 'make setup-env'" >&2; exit 1; }
@@ -215,7 +222,7 @@ elif [ -n "$ANDROID" ]; then
   set -- --prefix=/plx \
     --enable-cross-compile --cross-prefix="$CROSS" --host-cc=cc \
     --cc="$ANDROID_CC" --cxx="$ANDROID_CC++" \
-    --arch=arm --target-os=android \
+    --arch="$ANDROID_ARCH" --target-os=android \
     --extra-ldflags='-Wl,--build-id=sha1'
 else
   # `--build-id=sha1` gives each shared object the same stable identity the app binary carries
@@ -257,7 +264,7 @@ fi
 # and a host build share this script and must not share a tree), the NDK and sysroot paths that
 # end up on the configure line, and the flag list itself — which is what keeps a RELEASE tree and
 # a dev tree apart.
-if [ -n "$HOST" ]; then ARCHTAG=host; elif [ -n "$ANDROID" ]; then ARCHTAG=android; else ARCHTAG=arm; fi
+if [ -n "$HOST" ]; then ARCHTAG=host; elif [ -n "$ANDROID" ]; then ARCHTAG=android-$ANDROID_ABI; else ARCHTAG=arm; fi
 CACHE_ROOT=${PLX_BUILD_CACHE-$HOME/.cache/plxnative}
 # ABSOLUTE, because this script `cd`s into $SRC before it uses $WORK again. A relative root such
 # as `PLX_BUILD_CACHE=.plx-cache` would leave $WORK relative too, and after the `cd` every later
@@ -392,7 +399,7 @@ if [ -n "$CACHE_ROOT" ]; then
   trap 'release_lock; trap - INT  EXIT; kill -INT  $$' INT
   trap 'release_lock; trap - TERM EXIT; kill -TERM $$' TERM
 else
-  if [ -n "$HOST" ]; then WORK="$ROOT/vendor/ffmpeg-build-host"; elif [ -n "$ANDROID" ]; then WORK="$ROOT/vendor/ffmpeg-build-android"; else WORK="$ROOT/vendor/ffmpeg-build"; fi
+  if [ -n "$HOST" ]; then WORK="$ROOT/vendor/ffmpeg-build-host"; elif [ -n "$ANDROID" ]; then WORK="$ROOT/vendor/ffmpeg-build-android-$ANDROID_ABI"; else WORK="$ROOT/vendor/ffmpeg-build"; fi
 fi
 SRC="$WORK/ffmpeg-$VERSION"
 mkdir -p "$WORK" "$TARDIR"

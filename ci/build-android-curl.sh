@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# Builds libcurl (ci/dependencies.json `curl`) as libcurl-plx.so for the Fire TV APK (armeabi-v7a,
+# Builds libcurl (ci/dependencies.json `curl`) as libcurl-plx.so for the Android APKs (armeabi-v7a,
 # API 25), with OpenSSL (`openssl`) linked into it statically, and installs it under PREFIX. `net`
 # and `curlio` open it by that name at run time; it has no built-in CA file, so the app sets
-# CURLOPT_CAINFO itself.
+# CURLOPT_CAINFO itself. PLX_ANDROID_ABI and PLX_ANDROID_API pick another ABI and API level.
 #
 #   ANDROID_NDK_HOME=<ndk> ci/build-android-curl.sh PREFIX
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 : "${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME to the NDK}"
+ABI=${PLX_ANDROID_ABI:-armeabi-v7a}
+API=${PLX_ANDROID_API:-25}
+case "$ABI" in
+  armeabi-v7a) OSSL_TARGET=android-arm ;;
+  arm64-v8a) OSSL_TARGET=android-arm64 ;;
+  *) echo "no OpenSSL target for ABI $ABI" >&2; exit 2 ;;
+esac
 [ $# -eq 1 ] || { echo "usage: $0 PREFIX" >&2; exit 2; }
 mkdir -p "$1"
 PREFIX=$(cd "$1" && pwd)
@@ -22,12 +29,12 @@ tar -xzf "$(python3 "$ROOT/ci/deps.py" fetch openssl)" -C "$WORK"
 tar -xJf "$(python3 "$ROOT/ci/deps.py" fetch curl)" -C "$WORK"
 
 # OpenSSL's android targets read ANDROID_NDK_ROOT (not _HOME) and want the NDK clang on PATH;
-# without -D__ANDROID_API__ they target the NDK's newest API instead of the sticks' 25.
+# without -D__ANDROID_API__ they target the NDK's newest API instead of $API.
 OSSL="$WORK/openssl"
 (
   cd "$WORK/openssl-$OPENSSL_VERSION"
   export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME" PATH="$TOOLCHAIN/bin:$PATH"
-  ./Configure android-arm -D__ANDROID_API__=25 --prefix="$OSSL" --libdir=lib \
+  ./Configure "$OSSL_TARGET" -D__ANDROID_API__="$API" --prefix="$OSSL" --libdir=lib \
     no-shared no-module no-tests
   make -j"$(nproc)" build_libs
   make install_dev
@@ -36,7 +43,7 @@ OSSL="$WORK/openssl"
 # --exclude-libs keeps OpenSSL's symbols out of libcurl-plx.so's exports, so only curl's API is visible.
 cmake -S "$WORK/curl-$CURL_VERSION" -B "$WORK/build" \
   -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
-  -DANDROID_ABI=armeabi-v7a -DANDROID_PLATFORM=android-25 \
+  -DANDROID_ABI="$ABI" -DANDROID_PLATFORM="android-$API" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" \
   -DCMAKE_SHARED_LINKER_FLAGS="-Wl,--exclude-libs,ALL" \
   -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DLIBCURL_OUTPUT_NAME=libcurl-plx \

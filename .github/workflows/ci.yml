@@ -671,6 +671,16 @@ jobs:
       artifact: firetv-${{ github.sha }}
     secrets: inherit
 
+  # The arm64-v8a libraries of the Samsung app, built by the same workflow; no APK.
+  samsung:
+    name: samsung
+    needs: changes
+    if: needs.changes.outputs.gated == 'true'
+    uses: ./.github/workflows/build-firetv.yml
+    with:
+      device: samsung
+      artifact: samsung-${{ github.sha }}
+
   # The production webOS package (`com.beb.plxnative`): stable flavour, production telemetry
   # (the PLX_SENTRY_DSN / PLX_POSTHOG_KEY repository variables, placeholders on this fork),
   # nothing tagged, released or sent to Sentry.
