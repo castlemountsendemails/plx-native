@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.48] - 2026-12-25
+
+### Fixed
+- When the app is recognizing your server by its saved key (for example because the device clock is wrong), seeking in a video should no longer be refused. Confirmed in automated tests; not yet tried on a device.
+
 ## [0.2.47] - 2026-12-25
 
 ### Updated
