@@ -3533,30 +3533,29 @@ pub fn seed_two_library_home_for_test(
         sections.len() >= 2 && sections[..2].iter().all(|section| section.sid == Some(sid)),
         "the two-library Home fixture requires two sections on its server"
     );
-    let item = |section: &crate::stores::browse::SectionView, rk: &str| Arc::new(PmsMovie {
-        sid,
-        sec: section.key,
-        rk: rk.into(),
-        title: rk.into(),
-        thumb: "/t.jpg".into(),
-        art: "/a.jpg".into(),
-        ..Default::default()
-    });
+    let card = |position: usize, rk: &str| CwItem {
+        last_viewed_at: 2 - position as i64,
+        m: Arc::new(PmsMovie {
+            sid,
+            sec: sections[position].key,
+            rk: rk.into(),
+            title: rk.into(),
+            thumb: "/t.jpg".into(),
+            art: "/a.jpg".into(),
+            ..Default::default()
+        }),
+        position,
+    };
     let mut source = Src::new(sid, String::new());
     source.state = HubState::Ready;
     source.last = Some(SourceBuild {
-        cw: Vec::new(),
+        cw: vec![card(0, "alpha"), card(1, "beta")],
         lane: Default::default(),
-        shelves: vec![Shelf { epoch: 0,
-            title: "Recent".into(),
-            hub_id: "home.movies.recent".into(),
-            key: String::new(),
-            items: vec![item(&sections[0], "alpha"), item(&sections[1], "beta")],
-            total: 0, offset: 0, end: 0, more: false, shown: 0, positions: Vec::new(), row: Default::default(),
-        }],
+        shelves: Vec::new(),
     });
     let scope = BrowseScope::retained(directory);
-    let sources = vec![source];
+    let mut sources = vec![source];
+    settle_deck(&mut sources, false);
     let build = merge_with_scope(&sources, &scope);
     state.srcs = sources;
     remember_roster(state, &scope);

@@ -82,6 +82,12 @@ fn rig_of(builds: Vec<Box<dyn Fn(u16) -> SourceBuild>>) -> Rig {
     Rig { o, slots }
 }
 
+fn deck_first(slot: u16) -> SourceBuild { built(slot, &[(30, "c1"), (20, "c2"), (10, "c3")], Vec::new()) }
+
+fn deck_moved(slot: u16) -> SourceBuild { built(slot, &[(40, "c0"), (30, "c1"), (20, "c2")], Vec::new()) }
+
+fn deck_rig() -> Rig { rig_of(vec![Box::new(deck_first)]) }
+
 impl Rig {
     fn sid(&self, i: usize) -> ServerId { sid(self.slots[i]) }
 
@@ -252,76 +258,72 @@ fn a_reset_clears_staged() {
 #[test]
 fn edit_during_staging_survives_commit() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
-    let sid0 = r.sid(0);
-    let at = ViewAt::leaf(sid0, "a2");
+    let mut r = deck_rig();
+    r.stage(0, deck_moved(r.slots[0]));
+    let at = ViewAt::leaf(r.sid(0), "c2");
     let outcome = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at, edit: ViewEdit::Watched(true) });
     assert!(outcome.changed);
-    assert!(r.o.state.srcs[0].staged.as_ref().unwrap().shelves[0].items[1].watched,
-        "the edit reached the staged copy as well");
+    assert!(r.o.state.srcs[0].staged.as_ref().unwrap().cw[2].m.watched, "the edit reached the staged copy as well");
     let _ = r.publish(false, None, false);
-    assert!(hub_item(&r.o.state, 1, 1).unwrap().watched, "the committed read still carries the edit");
-    assert_eq!(rks(&r.o.state, 2), ["t1", "t3"], "and what the read brought");
+    assert_eq!(rks(&r.o.state, 0), ["c0", "c1", "c2"], "the commit has what the read brought");
+    assert!(hub_item(&r.o.state, 0, 2).unwrap().watched, "and still carries the edit");
 }
 
 #[test]
 fn edit_item_commit_leaves_staged_alone() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
-    let sid0 = r.sid(0);
-    let _ = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at: ViewAt::leaf(sid0, "a2"), edit: ViewEdit::Watched(true) });
-    assert!(hub_item(&r.o.state, 1, 1).unwrap().watched, "the edit published through `last`");
-    assert_eq!(rks(&r.o.state, 2), ["t1", "t2"], "…without the staged read riding along");
+    let mut r = deck_rig();
+    r.stage(0, deck_moved(r.slots[0]));
+    let at = ViewAt::leaf(r.sid(0), "c2");
+    let _ = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at, edit: ViewEdit::Watched(true) });
+    assert!(hub_item(&r.o.state, 0, 1).unwrap().watched, "the edit published through `last`");
+    assert_eq!(rks(&r.o.state, 0), ["c1", "c2", "c3"], "…without the staged read riding along");
     let staged = r.o.state.srcs[0].staged.as_ref().expect("the staged copy is still held");
-    assert_eq!(staged.shelves[1].items.iter().map(|m| m.rk.as_str()).collect::<Vec<_>>(), ["t1", "t3"]);
+    assert_eq!(staged.cw.iter().map(|c| c.m.rk.as_str()).collect::<Vec<_>>(), ["c0", "c1", "c2"]);
 }
 
 #[test]
 fn publish_not_visible_commits_at_once() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, cw_moved(r.slots[0]));
+    let mut r = deck_rig();
+    r.stage(0, built(r.slots[0], &[], Vec::new()));
     let gen = r.o.state.catalog_gen;
-    // the worst case for a visible Home: a structural change with the focus on the changed row
-    r.o.state.srcs[0].staged = Some(shelf_removed(r.slots[0]));
+    assert!(!r.publish(true, Some(0), true).changed, "premise: the row going away waits while Home is showing");
     let outcome = r.publish(false, Some(0), true);
     assert!(outcome.changed, "the outcome says the catalog moved");
     assert_eq!(r.o.state.catalog_gen, gen.wrapping_add(1), "committed once");
-    assert_eq!(hub_count(&r.o.state), 2);
+    assert_eq!(hub_count(&r.o.state), 0);
     assert!(r.o.state.srcs[0].staged.is_none(), "and nothing is left staged");
-    assert_eq!(r.o.state.srcs[0].last.as_ref().unwrap().shelves.len(), 1);
+    assert!(r.o.state.srcs[0].last.as_ref().unwrap().cw.is_empty());
 }
 
 #[test]
 fn publish_visible_holds_focused_row() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
+    let mut r = deck_rig();
+    r.stage(0, deck_moved(r.slots[0]));
     let (gen, published) = (r.o.state.catalog_gen, r.rows());
-    for focus in [Some(2), Some(1), Some(0), None] {
-        let outcome = r.publish(true, focus, false);
-        assert!(!outcome.changed, "focus {focus:?}: a held change publishes nothing");
+    for press in [false, true] {
+        let outcome = r.publish(true, Some(0), press);
+        assert!(!outcome.changed, "press {press}: a held change publishes nothing");
         assert_eq!(r.o.state.catalog_gen, gen);
     }
     assert_eq!(r.rows(), published);
     assert!(r.o.state.srcs[0].staged.is_some(), "it waits");
-    // …until Home is covered
     let _ = r.publish(false, None, false);
-    assert_eq!(rks(&r.o.state, 2), ["t1", "t3"]);
+    assert_eq!(rks(&r.o.state, 0), ["c0", "c1", "c2"], "until Home is covered");
 }
 
 #[test]
 fn publish_visible_commits_unfocused_cw() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, cw_moved(r.slots[0]));
+    let mut r = deck_rig();
+    r.stage(0, deck_moved(r.slots[0]));
     let (gen, published) = (r.o.state.catalog_gen, r.rows());
     assert!(!r.publish(true, Some(0), false).changed, "the focus is in Continue Watching");
-    assert!(!r.publish(true, Some(1), true).changed, "a press is armed");
+    assert!(!r.publish(true, None, true).changed, "a press is armed");
     assert_eq!((r.o.state.catalog_gen, r.rows()), (gen, published));
-    assert!(r.publish(true, Some(1), false).changed, "the focus is on another row, nothing is pressed");
+    assert!(r.publish(true, None, false).changed, "the focus has left the row, nothing is pressed");
     assert_eq!(rks(&r.o.state, 0), ["c0", "c1", "c2"], "Continue Watching took the new card");
     assert!(r.o.state.srcs[0].staged.is_none());
 }
@@ -329,9 +331,9 @@ fn publish_visible_commits_unfocused_cw() {
 #[test]
 fn publish_visible_commits_cw_when_the_focus_is_not_in_a_row() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, cw_moved(r.slots[0]));
-    assert!(r.publish(true, None, false).changed, "the hero or the top bar holds the focus");
+    let mut r = deck_rig();
+    r.stage(0, deck_moved(r.slots[0]));
+    assert!(r.publish(true, None, false).changed, "the nav rail holds the focus");
 }
 
 #[test]
@@ -609,13 +611,16 @@ fn a_failed_quiet_read_backs_off_before_the_next() {
 #[test]
 fn a_metadata_only_change_commits_even_under_a_visible_home() {
     let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    let mut build = first_build(r.slots[0]);
-    build.shelves[1].total = 90; // "Top" now reports a longer listing; its cards are the same
+    let mut r = deck_rig();
+    let (published, mut build) = (r.rows(), deck_first(r.slots[0]));
+    build.lane = deck::Lane::preview("c1", "c3", 3, 90, false);
     r.stage(0, build);
     let gen = r.o.state.catalog_gen;
-    assert!(r.publish(true, Some(2), false).changed, "nothing on screen moves, so nothing waits");
+    assert!(!hubs(&r.o.state)[0].more, "premise: the row ended at its last card");
+    assert!(r.publish(true, Some(0), true).changed, "nothing on screen moves, so nothing waits");
     assert_eq!(r.o.state.catalog_gen, gen.wrapping_add(1));
+    assert_eq!(r.rows(), published, "the same cards");
+    assert!(hubs(&r.o.state)[0].more, "with more behind them now");
     assert!(r.o.state.srcs[0].staged.is_none());
 }
 

@@ -278,11 +278,6 @@ fn every_row_a_source_projects_is_stamped_with_the_server_it_was_asked_of() {
     assert_eq!(pool.len(), 2, "…and so does the hero pool, by construction");
 }
 
-/// The failure this unit exists for. Home used to be one `?` chain over one server, so a single
-/// dead share aborted the whole build: nothing committed, and on a cold boot the user got a
-/// whole-screen "Can't reach your Plex server" about their own working library. A source's
-/// verdict is now its own — the one that answered commits, the one that failed contributes
-/// nothing and backs off alone.
 #[test]
 fn one_failing_source_still_commits_the_other() {
     let _g = plx_base::testlock::serial();
@@ -293,39 +288,13 @@ fn one_failing_source_still_commits_the_other() {
         src(1, "friend", HubState::Loading, None),
     ]);
 
-    land(
-        &o.state, &o.adapter,
-        0,
-        Some(built(
-            0,
-            &[],
-            vec![shelf(
-                0,
-                "Recently Added",
-                "home.movies.recent",
-                &["a1", "a2"],
-            )],
-        )),
-    );
+    land(&o.state, &o.adapter, 0, Some(built(0, &[(9, "a1"), (8, "a2")], Vec::new())));
     land(&o.state, &o.adapter, 1, None);
     pump(&mut o.state, &o.adapter, 0.0);
 
-    assert_eq!(
-        hub_state(&o.state),
-        HubState::Ready,
-        "one server answering is an answered Home"
-    );
-    assert_eq!(
-        hub_count(&o.state),
-        1,
-        "the dead share contributes NOTHING — no heading, no empty shelf"
-    );
-    assert_eq!(hub_len(&o.state, 0), 2);
-    assert_eq!(
-        hub_source(&o.state, 0),
-        "",
-        "and the shelf that did arrive is our own, so it is unannotated"
-    );
+    assert_eq!(hub_state(&o.state), HubState::Ready, "one server answering is an answered Home");
+    assert_eq!(hub_count(&o.state), 1);
+    assert_eq!(rks(&o.state, 0), ["a1", "a2"], "the dead share contributes nothing");
     let s = &o.state.srcs;
     assert_eq!(s[0].state, HubState::Ready);
     assert_eq!(s[1].state, HubState::Failed);
@@ -334,66 +303,46 @@ fn one_failing_source_still_commits_the_other() {
     reset(&mut o.state, &o.adapter);
 }
 
-/// …and the same rule once BOTH sources are populated, which is the state a user is actually
-/// sitting in front of when a friend's server goes to sleep. The failing source keeps the
-/// shelves it last answered with, the working source is not touched at all, and neither the
-/// catalog nor the deck loses a row.
+#[test]
+fn the_same_rating_key_on_two_servers_is_two_continue_watching_cards() {
+    let _g = plx_base::testlock::serial();
+    let mut o = Owner::default();
+    reset(&mut o.state, &o.adapter);
+    let mut srcs = vec![
+        src(0, "", HubState::Ready, Some(built(0, &[(100, "1")], Vec::new()))),
+        src(1, "friend", HubState::Ready, Some(built(1, &[(900, "1")], Vec::new()))),
+    ];
+    settle_deck(&mut srcs, false);
+    seed(&mut o.state, srcs);
+    let cards: Vec<(ServerId, String)> = (0..hub_len(&o.state, 0))
+        .map(|c| hub_item(&o.state, 0, c).map(|m| (m.sid, m.rk.clone())).unwrap()).collect();
+    assert_eq!(cards, [(sid(1), "1".to_string()), (sid(0), "1".to_string())],
+        "one rating key, two servers, two films, the one watched last first");
+    reset(&mut o.state, &o.adapter);
+}
+
 #[test]
 fn a_failing_source_leaves_a_populated_home_completely_intact() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    seed(&mut o.state, vec![
-        src(
-            0,
-            "",
-            HubState::Ready,
-            Some(built(
-                0,
-                &[(9, "own-cw")],
-                vec![shelf(0, "Films", "a.recent", &["a1", "a2"])],
-            )),
-        ),
-        src(
-            1,
-            "friend",
-            HubState::Ready,
-            Some(built(
-                1,
-                &[(5, "their-cw")],
-                vec![shelf(1, "Film Club", "b.recent", &["b1"])],
-            )),
-        ),
-    ]);
-    let before: Vec<(String, String, usize)> = (0..hub_count(&o.state))
-        .map(|i| (hub_title(&o.state, i).to_string(), hub_source(&o.state, i).to_string(), hub_len(&o.state, i)))
-        .collect();
-    assert_eq!(before.len(), 3, "deck + one shelf each");
-    let rows = catalog(&o.state).len();
+    let mut srcs = vec![
+        src(0, "", HubState::Ready, Some(built(0, &[(9, "own-new"), (3, "own-old")], Vec::new()))),
+        src(1, "friend", HubState::Ready, Some(built(1, &[(5, "their-cw")], Vec::new()))),
+    ];
+    settle_deck(&mut srcs, false);
+    seed(&mut o.state, srcs);
+    let before = rks(&o.state, 0);
+    assert_eq!(before, ["own-new", "their-cw", "own-old"], "premise: both servers are in the deck");
 
-    land(&o.state, &o.adapter, 1, None); // the share stops answering
+    land(&o.state, &o.adapter, 1, None);
     pump(&mut o.state, &o.adapter, 0.0);
 
-    let after: Vec<(String, String, usize)> = (0..hub_count(&o.state))
-        .map(|i| (hub_title(&o.state, i).to_string(), hub_source(&o.state, i).to_string(), hub_len(&o.state, i)))
-        .collect();
-    assert_eq!(after, before, "not one shelf, heading or row moved");
-    assert_eq!(catalog(&o.state).len(), rows);
-    assert_eq!(
-        rks(&o.state, 0),
-        ["own-cw", "their-cw"],
-        "and the merged deck kept both servers' items"
-    );
-    assert_eq!(
-        hub_state(&o.state),
-        HubState::Ready,
-        "Home is not failed while a source is answering"
-    );
-    assert_eq!(
-        o.state.srcs[0].retry_s,
-        0.0,
-        "the working source owes no backoff"
-    );
+    assert_eq!(o.state.srcs[1].state, HubState::Failed, "the share stopped answering");
+    assert_eq!(rks(&o.state, 0), before, "and not one card moved");
+    assert_eq!(hub_count(&o.state), 1);
+    assert_eq!(hub_state(&o.state), HubState::Ready, "Home is not failed while a source is answering");
+    assert_eq!(o.state.srcs[0].retry_s, 0.0, "the working source owes no backoff");
     reset(&mut o.state, &o.adapter);
 }
 
@@ -566,72 +515,46 @@ fn every_other_shelf_carries_its_source_and_the_groups_stay_contiguous() {
     reset(&mut o.state, &o.adapter);
 }
 
-/// A source that has never answered contributes nothing — no heading, no empty shelf, no
-/// spinner row (which would also hold the panel presenting for a source that isn't coming).
-/// One that HAS answered and has since failed keeps what it last had: a transient failure must
-/// not reflow the shelves under the focus ring.
 #[test]
 fn a_source_that_never_answered_draws_nothing_at_all() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    seed(&mut o.state, vec![
-        src(
-            0,
-            "",
-            HubState::Ready,
-            Some(built(0, &[], vec![shelf(0, "Films", "a.recent", &["a"])])),
-        ),
+    let mut srcs = vec![
+        src(0, "", HubState::Ready, Some(built(0, &[(9, "a")], Vec::new()))),
         src(1, "friend", HubState::Failed, None),
-        src(
-            2,
-            "friend2",
-            HubState::Failed,
-            Some(built(2, &[], vec![shelf(2, "Docs", "c.recent", &["c"])])),
-        ),
-    ]);
-    let by_row: Vec<(&str, &str)> = (0..hub_count(&o.state))
-        .map(|i| (hub_title(&o.state, i), hub_source(&o.state, i)))
-        .collect();
-    assert_eq!(by_row, [("Films", ""), ("Docs", "friend2")]);
+        src(2, "friend2", HubState::Failed, Some(built(2, &[(7, "c")], Vec::new()))),
+    ];
+    settle_deck(&mut srcs, false);
+    seed(&mut o.state, srcs);
+    assert_eq!(hub_count(&o.state), 1);
+    assert_eq!(rks(&o.state, 0), ["a", "c"], "the failed source that had answered keeps its card");
     reset(&mut o.state, &o.adapter);
 }
 
-/// A source that leaves the roster takes its shelves with it at the next read — the one thing
-/// that DOES remove a live source's rows, because "gone" (un-pinned, or a revoked share) is a
-/// fact about the grant rather than about a fetch that happened to fail.
 #[test]
 fn a_source_that_leaves_the_roster_stops_contributing() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
+    plx_plex::plex::reset_servers_for_test();
     reset(&mut o.state, &o.adapter);
-    seed(&mut o.state, vec![
-        src(
-            0,
-            "",
-            HubState::Ready,
-            Some(built(0, &[], vec![shelf(0, "Films", "a.recent", &["a"])])),
-        ),
-        src(
-            1,
-            "friend",
-            HubState::Ready,
-            Some(built(
-                1,
-                &[],
-                vec![shelf(1, "Film Club", "b.recent", &["b"])],
-            )),
-        ),
-    ]);
-    assert_eq!(hub_count(&o.state), 2);
+    let stays = plx_plex::plex::register_for_test("roster-stays", "127.0.0.1", 9, "synthetic", "fixture");
+    let gone = stays.raw() + 1;
+    let mut srcs = vec![
+        src(stays.raw(), "", HubState::Ready, Some(built(stays.raw(), &[(9, "a")], Vec::new()))),
+        src(gone, "friend", HubState::Ready, Some(built(gone, &[(8, "b")], Vec::new()))),
+    ];
+    settle_deck(&mut srcs, false);
+    seed(&mut o.state, srcs);
+    assert_eq!(rks(&o.state, 0), ["a", "b"]);
 
-    // the registry a host test has is empty, so the roster this recomputes to is empty too
     forget_roster(&mut o.state);
     sync_roster(&mut o.state);
 
-    assert_eq!(hub_count(&o.state), 0, "both un-rostered sources' shelves are gone");
-    assert!(o.state.srcs.is_empty());
+    assert_eq!(rks(&o.state, 0), ["a"], "the server the roster no longer names took its card with it");
+    assert_eq!(o.state.srcs.iter().map(|s| s.sid).collect::<Vec<_>>(), [stays]);
     reset(&mut o.state, &o.adapter);
+    plx_plex::plex::reset_servers_for_test();
 }
 
 #[test]

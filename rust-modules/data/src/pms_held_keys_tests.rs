@@ -22,15 +22,15 @@ fn row_keys(sid: ServerId, rows: std::ops::RangeInclusive<usize>) -> HeldKeys {
     rows.flat_map(|row| (0..CARDS).map(move |c| (sid, format!("7-{row}-{c}")))).collect()
 }
 
-/// Catalog row `k` is a source shelf only when no deck row leads: this fixture has none.
 #[test]
 fn held_keys_match_hold_window() {
     let _guard = plx_base::testlock::serial();
-    let (state, sid) = ring((10, 12));
-    assert_eq!(held_keys(&state), row_keys(sid, 10..=12),
-        "exactly the cards of the rows held, in catalog order, none of the released rows' placeholders");
-    let (head, sid) = ring((0, 1));
-    assert_eq!(held_keys(&head), row_keys(sid, 0..=1));
+    let mut state = PmsState::default();
+    seed_continue_window_for_test(&mut state, &Arc::new(PmsAdapter::default()), 30, true);
+    let shown: HeldKeys = (0..MAX_SHELF_ITEMS).map(|i| (ServerId::from_raw(0), i.to_string())).collect();
+    assert_eq!(held_keys(&state), shown, "exactly the Continue Watching cards shown, in order");
+    state.hold = (1, 3);
+    assert!(held_keys(&state).is_empty(), "the row is outside the hold");
 }
 
 /// A hold wider than the ring's bound is centred on the middle, the way the store keeps it, and

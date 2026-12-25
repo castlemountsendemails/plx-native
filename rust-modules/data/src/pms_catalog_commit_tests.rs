@@ -75,20 +75,17 @@ fn every_catalog_commit_advances_the_published_generation() {
 fn retained_home_publication_survives_commit_and_reset_without_copying_items() {
     let _guard = plx_base::testlock::serial();
     let mut o = Owner::default();
-    seed_for_test(&mut o.state, &o.adapter, 3, HubState::Ready);
+    seed_continue_window_for_test(&mut o.state, &o.adapter, 3, false);
     let first = hubs_snapshot(&o.state);
     let same = hubs_snapshot(&o.state);
     assert!(Arc::ptr_eq(&first.data, &same.data), "snapshot acquisition must not clone media");
     let view = first.view();
     let title = view.hub(0).unwrap().title;
-    let item = view.hero(0).unwrap().item;
+    let item = &view.hub(0).unwrap().items[0];
     assert_eq!(view.hub_count(), 1);
-    assert_eq!(view.hero_count(), 3);
     assert_eq!(view.state, HubState::Ready);
-    assert!(std::ptr::eq(&**view.hub(0).unwrap().items.first().unwrap(), item));
     assert_eq!(view.hub(0).unwrap().identity, Some(HubIdentity::ContinueWatching));
     assert_eq!(view.hub(0).unwrap().source, "");
-    assert_eq!(view.hero(0).unwrap().source, "");
     reset(&mut o.state, &o.adapter);
     let empty = hubs_snapshot(&o.state);
     assert!(!Arc::ptr_eq(&first.data, &empty.data));
@@ -96,10 +93,9 @@ fn retained_home_publication_survives_commit_and_reset_without_copying_items() {
     assert_eq!(empty.view().hub_count(), 0);
     assert_eq!(empty.view().state, HubState::Loading);
     assert_eq!(title, "Continue Watching");
-    assert_eq!(item.rk, "1");
+    assert_eq!(item.rk, "0");
     assert_eq!(view.hub(0).unwrap().items.len(), 3);
     assert!(view.hub(1).is_none());
-    assert!(view.hero(3).is_none());
 }
 
 #[test]

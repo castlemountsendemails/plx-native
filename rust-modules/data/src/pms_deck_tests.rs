@@ -445,3 +445,235 @@ fn every_landing_of_a_deck_read_publishes_so_the_row_needs_no_epoch_of_its_own()
     assert!(moves >= 4, "the walk took {moves} moves");
     plx_plex::plex::reset_servers_for_test();
 }
+
+fn page_cmd(before: bool, seen: u32) -> Option<crate::stores::hubs::HubsCmd> {
+    Some(crate::stores::hubs::HubsCmd::Page { sid: sid(0), id: DECK_ID.into(), key: String::new(), before, seen })
+}
+
+#[test]
+fn a_backward_deck_ask_computed_from_a_window_the_deck_has_since_moved_is_refused() {
+    let _guard = plx_base::testlock::serial();
+    let a = Listing::new(0, (0..80).map(|i| 9000 - i * 20));
+    let listings = [&a];
+    let mut owner = deck_owner(&listings);
+    move_deck(&mut owner, &listings, false, None);
+    let seen = hubs_snapshot(&owner.state).view().generation;
+    move_deck(&mut owner, &listings, false, None);
+    let moved = rks(&owner.state, 0);
+    let now = hubs_snapshot(&owner.state).view().generation;
+    let mut launched = 0;
+    let _ = controlled_work(&mut owner.state, &owner.adapter, page_cmd(true, seen), 0.0, &mut |_| { launched += 1; true });
+    assert_eq!(launched, 0, "the ask names a window the deck no longer holds");
+    assert!(owner.state.deck_ask.is_none());
+    assert_eq!(rks(&owner.state, 0), moved);
+    let _ = controlled_work(&mut owner.state, &owner.adapter, page_cmd(true, now), 0.0, &mut |_| { launched += 1; true });
+    assert_eq!(launched, 1, "from the window that stands it is honoured");
+    plx_plex::plex::reset_servers_for_test();
+}
+
+#[test]
+fn a_deck_whose_every_landing_meets_a_stale_ask_still_reaches_its_last_card() {
+    let _guard = plx_base::testlock::serial();
+    let a = Listing::new(0, (0..300).map(|i| 90_000 - i));
+    let listings = [&a];
+    let mut owner = deck_owner(&listings);
+    let mut shown = rks(&owner.state, 0);
+    for _ in 0..100 {
+        if !hubs(&owner.state)[0].more { break; }
+        let seen = hubs_snapshot(&owner.state).view().generation;
+        move_deck(&mut owner, &listings, false, None);
+        let window = rks(&owner.state, 0);
+        let _ = controlled_work(&mut owner.state, &owner.adapter, page_cmd(false, seen), 0.0,
+            &mut |_| panic!("the ask of the landing's own frame names the window it replaced"));
+        assert_eq!(rks(&owner.state, 0), window, "and moves nothing");
+        for key in window { if !shown.contains(&key) { shown.push(key); } }
+    }
+    assert_eq!(shown, expected(&listings));
+    plx_plex::plex::reset_servers_for_test();
+}
+
+#[test]
+fn a_1200_card_deck_is_walked_to_its_end_and_back_without_growing_the_catalog() {
+    let _guard = plx_base::testlock::serial();
+    let a = Listing::new(0, (0..1200).map(|i| 90_000 - i));
+    let listings = [&a];
+    let mut owner = deck_owner(&listings);
+    let want = expected(&listings);
+    let out = (12..=1176).step_by(12).map(|at| (at, false));
+    let back = (0..1176).step_by(12).rev().map(|at| (at, true));
+    for (at, before) in out.chain(back) {
+        if at == 1164 && before { assert!(!hubs(&owner.state)[0].more, "nothing after the last card"); }
+        move_deck(&mut owner, &listings, before, None);
+        assert_eq!(rks(&owner.state, 0), want[at..at + MAX_SHELF_ITEMS], "before: {before}");
+        assert_eq!(hubs(&owner.state)[0].offset, at);
+        assert_eq!(catalog(&owner.state).len(), MAX_SHELF_ITEMS, "the catalog holds the window and nothing else");
+    }
+    plx_plex::plex::reset_servers_for_test();
+}
+
+#[test]
+fn a_short_or_empty_last_deck_page_stops_further_reads() {
+    let _guard = plx_base::testlock::serial();
+    for left in [MAX_SHELF_ITEMS, 30] {
+        let promised = Listing::new(0, (0..60).map(|i| 9000 - i * 20));
+        let mut owner = deck_owner(&[&promised]);
+        assert!(hubs(&owner.state)[0].more, "premise: the server named more than the window");
+        let now = Listing { items: promised.items[..left].to_vec() };
+        move_deck(&mut owner, &[&now], false, None);
+        let window = rks(&owner.state, 0);
+        assert_eq!(window.last(), Some(&now.items[left - 1].0), "{left} left: the last card is reached");
+        assert!(!hubs(&owner.state)[0].more, "{left} left: nothing after it");
+        let _ = request_deck_page(&mut owner.state, &owner.adapter, false, &BrowseScope::standalone(),
+            &mut |_| panic!("the end of the listing was read again"));
+        assert_eq!(rks(&owner.state, 0), window);
+    }
+    plx_plex::plex::reset_servers_for_test();
+}
+
+fn withdraw_deck_ask(owner: &mut Owner) {
+    let cancel = crate::stores::hubs::HubsCmd::CancelPage { sid: sid(0), id: DECK_ID.into(), key: String::new() };
+    let _ = controlled_work(&mut owner.state, &owner.adapter, Some(cancel), 0.0, &mut |_| panic!("a withdrawal reads nothing"));
+}
+
+#[test]
+fn a_repeated_deck_ask_while_its_read_is_in_flight_starts_no_second_read() {
+    let _guard = plx_base::testlock::serial();
+    let a = Listing::new(0, (0..60).map(|i| 9000 - i * 20));
+    let listings = [&a];
+    let mut owner = deck_owner(&listings);
+    let before = rks(&owner.state, 0);
+    let answers = read_in_flight(&mut owner, &listings);
+    for _ in 0..5 {
+        let _ = request_deck_page(&mut owner.state, &owner.adapter, false, &BrowseScope::standalone(),
+            &mut |_| panic!("a repeat while the read is out starts nothing"));
+    }
+    assert!(owner.state.srcs[0].fetching, "the one read is still the one out");
+    assert_eq!(rks(&owner.state, 0), before);
+    land_all(&mut owner, answers);
+    assert_ne!(rks(&owner.state, 0), before, "and it moved the window");
+    let source = &owner.state.srcs[0];
+    assert!(owner.state.deck_ask.is_none() && !source.fetching && source.page.is_none(), "answered once");
+    plx_plex::plex::reset_servers_for_test();
+}
+
+#[test]
+fn rocking_across_the_deck_edge_never_has_two_reads_in_flight() {
+    let _guard = plx_base::testlock::serial();
+    let a = Listing::new(0, (0..60).map(|i| 9000 - i * 20));
+    let listings = [&a];
+    let mut owner = deck_owner(&listings);
+    let before = rks(&owner.state, 0);
+    let withdrawn = read_in_flight(&mut owner, &listings);
+    for _ in 0..3 {
+        withdraw_deck_ask(&mut owner);
+        let _ = request_deck_page(&mut owner.state, &owner.adapter, false, &BrowseScope::standalone(),
+            &mut |_| panic!("two reads of the deck are out at once"));
+        assert_eq!(rks(&owner.state, 0), before, "nothing was read, so nothing moves");
+    }
+    land_all(&mut owner, withdrawn);
+    let again = read_in_flight(&mut owner, &listings);
+    assert_eq!(again.len(), 1, "with the first read over, the ask starts one");
+    land_all(&mut owner, again);
+    assert_ne!(rks(&owner.state, 0), before);
+    plx_plex::plex::reset_servers_for_test();
+}
+
+#[test]
+fn a_withdrawn_deck_read_is_discarded_and_frees_the_deck_when_it_lands() {
+    let _guard = plx_base::testlock::serial();
+    let a = Listing::new(0, (0..60).map(|i| 9000 - i * 20));
+    let listings = [&a];
+    let mut owner = deck_owner(&listings);
+    let before = rks(&owner.state, 0);
+    let answers = read_in_flight(&mut owner, &listings);
+    withdraw_deck_ask(&mut owner);
+    land_all(&mut owner, answers);
+    assert_eq!(rks(&owner.state, 0), before, "a withdrawn landing changes nothing");
+    assert_eq!(owner.state.srcs[0].retry_n, 0, "and blames nobody");
+    move_deck(&mut owner, &listings, false, None);
+    assert_ne!(rks(&owner.state, 0), before, "the deck can be asked again once the old read is over");
+    plx_plex::plex::reset_servers_for_test();
+}
+
+fn sparse_items(start: usize, size: usize) -> Vec<serde_json::Value> {
+    (start..(start + size).min(240)).map(|i| serde_json::json!({
+        "ratingKey": i.to_string(), "type": "movie", "title": "Movie", "thumb": "/poster",
+        "lastViewedAt": 9000 - i as i64, "librarySectionID": if i % 8 == 0 { 7 } else { 8 }})).collect()
+}
+
+fn sparse_page(start: usize, size: usize) -> Option<Container> {
+    serde_json::from_value(serde_json::json!({"offset": start, "totalSize": 240,
+        "Metadata": sparse_items(start, size)})).ok()
+}
+
+#[test]
+fn paging_a_deck_with_a_hidden_library_keeps_its_first_visible_card() {
+    let _guard = plx_base::testlock::serial();
+    plx_plex::plex::reset_servers_for_test();
+    let server = plx_plex::plex::register_for_test("deck-sparse", "127.0.0.1", 9, "synthetic", "fixture");
+    let cw: Container = serde_json::from_value(serde_json::json!({"Hub": [{"hubIdentifier": "continueWatching",
+        "more": true, "totalSize": 240, "Metadata": sparse_items(0, 12)}]})).unwrap();
+    let mut build = project(&Container::default(), &cw, server);
+    with_lookahead(&mut build, server, sparse_page);
+    let mut srcs = vec![src(server.raw(), "", HubState::Ready, Some(build))];
+    settle_deck(&mut srcs, false);
+    let mut owner = Owner::default();
+    seed(&mut owner.state, srcs);
+    let scope = BrowseScope { sections_gen: 1, pins: vec![(server, 7, true), (server, 8, false)] };
+    sync_roster_with_scope(&mut owner.state, &scope);
+    assert_eq!(rks(&owner.state, 0), ["0", "8", "16"], "premise: three cards show, so the first is already near the end");
+
+    let seen = owner.state.catalog_gen;
+    let mut held = Vec::new();
+    let _ = controlled_work_with_scope(&mut owner.state, &owner.adapter, page_cmd(false, seen), 0.0, &scope,
+        &mut |request| { held.push(request); true });
+    let request = held.pop().expect("the deck reads on");
+    let (mut lane, hidden) = request.lane.clone().unwrap();
+    deck::read_ahead(request.sid, &mut lane, deck::PAGE, &hidden, sparse_page).unwrap();
+    let landing = request.complete(Some(SourceBuild { lane, ..SourceBuild::default() }));
+    let _ = step_landings_with_scope(&mut owner.state, &owner.adapter, None, || vec![landing], &scope,
+        &mut |_| panic!("landing must not launch"));
+
+    let window = rks(&owner.state, 0);
+    assert!(window.len() > 3 && window.len() <= MAX_SHELF_ITEMS, "{window:?}");
+    assert!((0..window.len()).all(|c| hub_item(&owner.state, 0, c).is_some_and(|m| m.sec == 7)));
+    assert!(window.contains(&"0".to_string()), "the page pushed out the card in focus: {window:?}");
+    plx_plex::plex::reset_servers_for_test();
+}
+
+fn refetch_a_moved_deck(new_token: Option<&str>) -> Option<(Owner, Vec<String>, Vec<String>)> {
+    if !plx_net::net::global_init() { return None; }
+    let listing = Listing::new(0, (0..60).map(|i| 9000 - i * 20));
+    let server = Loopback::serve(&listing)?;
+    let mut owner = deck_owner_at(&[&listing], &[server.port]);
+    let head = rks(&owner.state, 0);
+    for _ in 0..2 { move_deck_over_the_wire(&mut owner, false); }
+    let moved = rks(&owner.state, 0);
+    assert_ne!(moved, head, "premise: the deck has moved");
+    for row in &mut owner.state.srcs[0].last.as_mut().unwrap().lane.rows { Arc::make_mut(&mut row.m).title = "Stale".into(); }
+    if let Some(token) = new_token { plx_plex::plex::client_for(owner.state.srcs[0].sid).unwrap().set_token(token); }
+    let _ = run(&mut owner.state, &owner.adapter, crate::stores::hubs::HubsCmd::RefetchHubs);
+    settle_over_the_wire(&mut owner);
+    assert_eq!(owner.state.srcs[0].state, HubState::Ready, "the refetch landed");
+    assert!((0..hub_len(&owner.state, 0)).all(|c| hub_item(&owner.state, 0, c).is_some_and(|m| m.title == "Movie")),
+        "every card is the server's present answer");
+    Some((owner, head, moved))
+}
+
+#[test]
+fn a_refetch_reloads_the_deck_where_it_stood() {
+    let _guard = plx_base::testlock::serial();
+    let Some((owner, _, moved)) = refetch_a_moved_deck(None) else { return };
+    assert_eq!(rks(&owner.state, 0), moved);
+    assert_eq!(hubs(&owner.state)[0].offset, 24);
+    plx_plex::plex::reset_servers_for_test();
+}
+
+#[test]
+fn a_refetch_under_a_new_token_starts_the_deck_at_its_head() {
+    let _guard = plx_base::testlock::serial();
+    let Some((owner, head, _)) = refetch_a_moved_deck(Some("another-synthetic-token")) else { return };
+    assert_eq!(rks(&owner.state, 0), head, "the last profile's place in the deck is not the new one's");
+    assert_eq!(hubs(&owner.state)[0].offset, 0);
+    plx_plex::plex::reset_servers_for_test();
+}

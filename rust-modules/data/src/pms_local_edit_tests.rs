@@ -114,49 +114,22 @@ fn a_deck_removal_leaves_the_deck_only_and_keeps_the_resume_point() {
     reset(&mut o.state, &o.adapter);
 }
 
-/// The reason the edit goes through the projection and the pure `merge` rather than splicing
-/// `CATALOG`: a `HubRow` is a `start`/`len` WINDOW into one flat vec and the hero pool holds
-/// indices into the same, so a row removed by hand means fixing every window behind it. Here the
-/// deck loses a card and the shelf behind it must still draw exactly its own items.
 #[test]
-fn a_removed_deck_card_leaves_the_shelves_behind_it_correctly_addressed() {
+fn a_removed_deck_card_leaves_the_rest_in_place_and_the_last_one_takes_the_row_with_it() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    let build = SourceBuild {
-        lane: Default::default(),
-        cw: vec![
-            CwItem {
-                last_viewed_at: 9,
-                m: started(0, "7"),
-                position: 0,
-            },
-            CwItem {
-                last_viewed_at: 8,
-                m: started(0, "8"),
-                position: 0,
-            },
-        ],
-        shelves: vec![shelf(
-            0,
-            "Recently Added",
-            "home.movies.recent",
-            &["a", "b"],
-        )],
-    };
-    seed(&mut o.state, vec![src(0, "", HubState::Ready, Some(build))]);
-    assert_eq!(rks(&o.state, 0), vec!["7", "8"], "the deck as it stands");
-    assert_eq!(rks(&o.state, 1), vec!["a", "b"]);
+    let mut srcs = vec![src(0, "", HubState::Ready, Some(built(0, &[(9, "7"), (8, "8"), (7, "9")], Vec::new())))];
+    settle_deck(&mut srcs, false);
+    seed(&mut o.state, srcs);
+    assert_eq!(rks(&o.state, 0), ["7", "8", "9"], "the deck as it stands");
+
+    assert!(edit_item(&mut o.state, &ViewAt::leaf(sid(0), "8"), ViewEdit::LeftDeck));
+    assert_eq!(rks(&o.state, 0), ["7", "9"], "only that card is gone, and the others keep their order");
 
     assert!(edit_item(&mut o.state, &ViewAt::leaf(sid(0), "7"), ViewEdit::LeftDeck));
-
-    assert_eq!(rks(&o.state, 0), vec!["8"], "the card is gone from the deck");
-    assert_eq!(
-        rks(&o.state, 1),
-        vec!["a", "b"],
-        "and the shelf behind it still names its own items"
-    );
-    assert_eq!(hub_count(&o.state), 2, "no shelf appeared or vanished");
+    assert!(edit_item(&mut o.state, &ViewAt::leaf(sid(0), "9"), ViewEdit::LeftDeck));
+    assert_eq!(hub_count(&o.state), 0, "an empty deck has no row");
     reset(&mut o.state, &o.adapter);
 }
 
