@@ -12,7 +12,7 @@
 //! was (`Bridge::library_selection` read only the plain grid), is a red row here.
 //!
 //! Rows are declarative: a mount, the keys, and where focus and the page on top should be, in the
-//! words `here` prints (`header:collections`, `grid:2,3`, `shelf:0,1`, `rail:M`, `nav:movies`, `menu:unwatched`).
+//! words `here` prints (`header:collections`, `grid:2,3`, `shelf:0,1`, `rail:M`, `menu:unwatched`).
 
 use super::*;
 use super::test_support::World;
@@ -24,7 +24,7 @@ use plx_screens::library::menu::LibraryMenu;
 use plx_screens::library::{LibraryScreen, RecommendedScreen};
 use plx_screens::watchlist::header::Count;
 use plx_ui::dispatch::STRIP_BASE;
-use plx_ui::widgets::{TAB_KEY_MOVIES, TAB_KEY_WATCHLIST};
+use plx_ui::widgets::TAB_KEY_WATCHLIST;
 
 // ---- the vocabulary ------------------------------------------------------------------------------
 
@@ -36,9 +36,8 @@ fn here(w: &World) -> String {
     let Some(focus) = w.focus() else { return "none".into() };
     if focus.elem >= STRIP_BASE {
         return match focus.elem {
-            TAB_KEY_MOVIES => "nav:movies".into(),
             TAB_KEY_WATCHLIST => "nav:watchlist".into(),
-            elem => format!("nav:{elem:#x}"),
+            elem => plx_ui::widgets::library_of_tab_key(elem).map_or_else(|| format!("nav:{elem:#x}"), |section| format!("nav:library{section}")),
         };
     }
     let any = w.focused_screen().and_then(|screen| screen.as_any());
@@ -268,7 +267,7 @@ fn recommended_opens_a_film_and_back_returns_to_the_card_then_the_control() {
 }
 
 #[test]
-fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
+fn the_crumb_root_pops_to_the_library_and_left_from_it_is_the_librarys_rail_item() {
     run(vec![
         Row {
             name: "r10-crumb-collections",
@@ -277,8 +276,9 @@ fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
             steps: vec![
                 press(Key::Ok, "library:OpenListing { listing: Collections", "collections", "status"),
                 press(Key::Up, "", "collections", "header:crumb"),
-                press(Key::Up, "", "collections", "nav:movies"),
-                press(Key::Down, "", "collections", "header:crumb"),
+                press(Key::Up, "", "collections", "header:crumb"),
+                press(Key::Left, "", "collections", "nav:library0"),
+                press(Key::Right, "", "collections", "header:crumb"),
                 press(Key::Ok, "content:Back", "library", "header:collections"),
             ],
             end: no_checks,
@@ -291,8 +291,9 @@ fn the_crumb_root_pops_to_the_library_and_up_from_it_is_the_movies_pill() {
                 press(Key::Right, "", "library", "header:recommended"),
                 press(Key::Ok, "library:OpenListing { listing: Recommended", "recommended", "shelf:0,0"),
                 press(Key::Up, "", "recommended", "crumb"),
-                press(Key::Up, "", "recommended", "nav:movies"),
-                press(Key::Down, "", "recommended", "crumb"),
+                press(Key::Up, "", "recommended", "crumb"),
+                press(Key::Left, "", "recommended", "nav:library0"),
+                press(Key::Right, "", "recommended", "crumb"),
                 press(Key::Ok, "content:Back", "library", "header:recommended"),
             ],
             end: no_checks,
@@ -379,8 +380,7 @@ fn the_plus_n_list_picks_a_library_into_the_last_slot_and_back_picks_nothing() {
 
 /// **Every header opener stays the lifted, focused control while its menu is up** (design review
 /// S12): the dispatcher names the page's element as the surface's lifted opener, the one decision
-/// the dispatcher's lift pass paints from, for the `+N` list as for Sort & Filter. The `+N` list named
-/// none, so its page capsule sat dimmed under the scrim.
+/// the dispatcher's lift pass paints from.
 fn the_menu_lifts_its_opener(stop: &'static str) -> impl Fn(&mut World) -> Vec<String> {
     move |w: &mut World| {
         w.frames(30);
@@ -395,22 +395,9 @@ fn the_menu_lifts_its_opener(stop: &'static str) -> impl Fn(&mut World) -> Vec<S
 }
 
 #[test]
-fn the_plus_n_list_and_sort_filter_both_lift_their_opener() {
-    // `end` is a plain `fn`: one per stop, the closure's `stop` carried by the function's body.
-    fn plus_n(w: &mut World) -> Vec<String> { the_menu_lifts_its_opener("more")(w) }
+fn sort_filter_lifts_its_opener() {
     fn sort(w: &mut World) -> Vec<String> { the_menu_lifts_its_opener("sort")(w) }
     run(vec![
-        Row {
-            name: "s12-plus-n",
-            setup: many_libraries,
-            start: "header:name0",
-            steps: vec![
-                press(Key::Right, "", "library", "header:name4"),
-                press(Key::Right, "", "library", "header:more"),
-                press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:0:12"),
-            ],
-            end: plus_n,
-        },
         Row {
             name: "s12-sort-filter",
             setup: library,

@@ -760,6 +760,23 @@ impl World {
     /// Is focus on the top bar's strip (the nav)?
     pub(super) fn on_nav(&self) -> bool { self.elem().is_some_and(|elem| elem >= plx_ui::dispatch::STRIP_BASE) }
 
+    pub(super) fn walk_rail_to(&mut self, key: u32) {
+        for _ in 0..8 {
+            if self.on_nav() { break; }
+            self.press(Key::Left);
+        }
+        assert!(self.on_nav(), "premise: Left reached the rail, focus is {:?}", self.elem());
+        let keys: Vec<u32> = self.d.nav.tabs.strip.iter().filter(|member| !member.side).map(|member| member.elem).collect();
+        let place = |elem: Option<u32>| keys.iter().position(|k| Some(*k) == elem);
+        let want = place(Some(key)).unwrap_or_else(|| panic!("premise: {key:#x} is on the rail: {keys:x?}"));
+        for _ in 0..keys.len() {
+            if self.elem() == Some(key) { return; }
+            let below = place(self.elem()).is_some_and(|at| at > want);
+            self.press(if below { Key::Up } else { Key::Down });
+        }
+        assert_eq!(self.elem(), Some(key), "premise: the arrows along the rail reached the item");
+    }
+
     /// Is focus on one of the Library header's stops?
     pub(super) fn on_header(&self) -> bool {
         let stops = self.library().probe_header_stops();

@@ -64,7 +64,7 @@ fn down_tucks_the_chrome_and_each_row_rests_on_the_first_rows_line() {
 }
 
 #[test]
-fn up_from_a_tucked_row_walks_the_rows_first_then_the_header_then_the_nav() {
+fn up_from_a_tucked_row_walks_the_rows_first_then_the_header_and_stops_there() {
     let mut r = World::movies_library("route-scroll-up", true);
     down_to_row(&mut r, 5);
     assert!(near(r.tuck(), 1.0), "premise: tucked on row 5");
@@ -74,12 +74,11 @@ fn up_from_a_tucked_row_walks_the_rows_first_then_the_header_then_the_nav() {
     for _ in 0..8 {
         r.press(Key::Up);
         seen.push((at(&r), r.tuck() > 0.99));
-        if at(&r) == Some(At::Nav) { break; }
     }
     assert_eq!(seen, vec![
         (Some(At::Grid(4)), true), (Some(At::Grid(3)), true), (Some(At::Grid(2)), true), (Some(At::Grid(1)), true),
-        (Some(At::Grid(0)), false), (Some(At::Header), false), (Some(At::Nav), false),
-    ], "Up walks the rows, then reaches the header, then the nav; the chrome is shown again by row 0");
+        (Some(At::Grid(0)), false), (Some(At::Header), false), (Some(At::Header), false), (Some(At::Header), false),
+    ], "Up walks the rows, then reaches the header and stops; the chrome is shown again by row 0");
     assert!(near(r.library().probe_scroll_target(), 0.0));
 }
 
@@ -150,10 +149,6 @@ fn drive(r: &mut World, keys: &[Key], gap: u32, seen: &mut Watched) {
 /// press commits only after it is back. That matters because the dispatcher does not draw the bar
 /// at tuck 1 (`draw_chrome` is skipped), so nothing republishes the bar's glass face that frame and
 /// the menu's chip lift (`scrim_lift_read`) would read the previous one.
-///
-/// What this does NOT cover: the pointer. A click does not need a key route to the strip; it resolves
-/// against the hit map, and `a_click_on_the_chip_lands_only_where_the_bar_is_drawn` below is the test
-/// of that (the bar's stops are registered where the bar is drawn, and none once it is not).
 fn the_account_menu_never_opens_over_a_tucked_page(name: &str, mount: fn() -> World, deep: fn(&mut World), leaves: &[&[Key]], gaps: &[u32]) {
     for &gap in gaps {
         for leave in leaves {
@@ -195,96 +190,41 @@ fn chip_stop(r: &World) -> Option<(plx_ui::Rect, plx_ui::Rect)> {
     r.d.last_stops().iter().find(|s| s.key.elem == plx_ui::widgets::TAB_KEY_CHIP).map(|s| (s.rect, s.clip))
 }
 
-/// Press Down until the chrome is part way up (`lo < tuck < hi`), checking every frame of the scroll.
-fn until_tuck_between(r: &mut World, lo: f32, hi: f32) {
-    for _ in 0..8 {
-        r.step(script_key(Key::Down, tick(r.frame + 1)));
-        for _ in 0..40 {
-            let tuck = r.tuck();
-            if tuck > lo && tuck < hi { return; }
-            if tuck >= hi { break; }
-            r.step(vec![]);
+fn a_click_opens_the_account_menu_only_on_the_profile_item(name: &str, mount: fn() -> World, deep: fn(&mut World)) {
+    use plx_ui::dispatch::Rig;
+    for scrolled in [false, true] {
+        let mut r = mount();
+        if scrolled {
+            deep(&mut r);
+            assert!(r.scroll_target() > 0.5, "{name}: premise: the page is scrolled");
         }
-    }
-    panic!("the chrome was never between {lo} and {hi} tucked");
-}
-
-/// **A pointer click lands on the chip where the bar is DRAWN, and nowhere when it is not.** The chip and
-/// the pills are stops of the shared hit map, registered by the dispatcher at the bar's drawn place: lifted
-/// by `chrome_lift` while the page tucks it, and not at all once it is gone. A click at the chip's RESTING
-/// rect used to open the account menu over a bar that was lifted away (the stops stayed at rest), so the
-/// click is graded in all three states of the same page, on a real tree:
-///
-/// * untucked: the chip is at its frame and a click on it opens the menu (the premise);
-/// * part way up: the chip's stop is the lifted rect, a click there opens the menu, and a click at the
-///   part of the resting rect the bar has left does not;
-/// * fully tucked: the bar registers no stop and a click at the chip's resting place opens nothing.
-///
-/// Each state mounts its own world, one after the other (a world holds the serial lock, which is not
-/// re-entrant, so the last one is gone before the next is mounted).
-fn a_click_on_the_chip_lands_only_where_the_bar_is_drawn(name: &str, mount: fn() -> World, deep: fn(&mut World)) {
-    use plx_ui::widgets::CHIP_FRAME;
-    let menu_after = |r: &mut World, x: f32, y: f32| { r.click(x, y); super::account_menu_up(&r.d) };
-    let rest = CHIP_FRAME;
-
-    {
-        let mut r = mount();
         r.present_bar();
-        let (rect, _) = chip_stop(&r).unwrap_or_else(|| panic!("{name}: an untucked bar registers the chip"));
-        assert_eq!((rect.x, rect.y, rect.w, rect.h), (rest.x, rest.y, rest.w, rest.h), "{name}: untucked, the stop is the frame");
-        assert!(menu_after(&mut r, rest.cx(), rest.cy()), "{name}: premise: a click on the untucked chip opens the account menu");
-    }
-
-    // Part way up: the click at the bottom edge of the RESTING rect is below the lifted chip.
-    {
-        let mut r = mount();
-        until_tuck_between(&mut r, 0.15, 0.6);
-        let lift = plx_ui::screen::chrome_lift(r.tuck());
-        r.present_bar();
-        let below = (rest.cx(), rest.y + rest.h - 1.0);
-        assert!(below.1 > rest.y - lift + rest.h, "{name}: premise: the resting rect's bottom edge is below the lifted chip");
-        let (rect, clip) = chip_stop(&r).unwrap_or_else(|| panic!("{name}: a half-tucked bar still registers the chip"));
-        assert!(!menu_after(&mut r, below.0, below.1), "{name}: a click where the chip RESTS, with the bar lifted off it, opens no menu");
-        assert_eq!((rect.x, rect.y, rect.w, rect.h), (rest.x, rest.y - lift, rest.w, rest.h), "{name}: the stop is where the lifted chip is drawn");
+        let (rect, clip) = chip_stop(&r).unwrap_or_else(|| panic!("{name} (scrolled {scrolled}): the rail registers the profile item"));
+        let drawn = r.bridge.bar_member_rect(plx_ui::widgets::TAB_KEY_CHIP, Default::default());
+        assert_eq!(Some(rect), drawn, "{name} (scrolled {scrolled}): the stop is where the item is drawn");
         let seen = rect.intersect(clip);
-        assert!(seen.w > 0.0 && seen.h > 0.0, "{name}: premise: part of the lifted chip is on canvas");
-    }
-
-    // …and the click where the lifted chip IS drawn opens it.
-    {
-        let mut r = mount();
-        until_tuck_between(&mut r, 0.15, 0.6);
+        assert_eq!((seen.w, seen.h), (rect.w, rect.h), "{name} (scrolled {scrolled}): the whole item is on screen");
+        r.click(rect.x + rect.w + 4.0, rect.cy());
+        assert!(!super::account_menu_up(&r.d), "{name} (scrolled {scrolled}): a click beside the item opens no menu");
         r.present_bar();
-        let (rect, clip) = chip_stop(&r).expect("a half-tucked bar still registers the chip");
-        let seen = rect.intersect(clip);
-        assert!(menu_after(&mut r, seen.cx(), seen.cy()), "{name}: a click on the lifted chip, where it is drawn, opens the menu");
-    }
-
-    // Fully tucked: no bar, no stop, and a click at the chip's resting place reaches no chip.
-    {
-        let mut r = mount();
-        deep(&mut r);
-        assert!(r.tuck() > 0.99, "{name}: premise: tucked");
-        r.present_bar();
-        let registered = r.d.last_stops().iter().filter(|s| s.key.elem >= plx_ui::dispatch::STRIP_BASE).count();
-        assert!(!menu_after(&mut r, rest.cx(), rest.cy()), "{name}: a click at the chip's resting place, with no bar drawn, opens no menu");
-        assert_eq!(registered, 0, "{name}: a fully tucked bar registers no stop for its chip or its pills");
+        r.click(rect.cx(), rect.cy());
+        assert!(super::account_menu_up(&r.d), "{name} (scrolled {scrolled}): a click on the item opens the account menu");
     }
 }
 
 #[test]
-fn a_click_on_the_chip_lands_only_where_the_library_bar_is_drawn() {
-    a_click_on_the_chip_lands_only_where_the_bar_is_drawn("library", || World::movies_library("route-chip-click-library", true), |r| down_to_row(r, 8));
+fn a_click_on_the_profile_item_opens_the_account_menu_wherever_the_library_is_scrolled() {
+    a_click_opens_the_account_menu_only_on_the_profile_item("library", || World::movies_library("route-chip-click-library", true), |r| down_to_row(r, 8));
 }
 
 #[test]
-fn a_click_on_the_chip_lands_only_where_the_collections_bar_is_drawn() {
-    a_click_on_the_chip_lands_only_where_the_bar_is_drawn("collections", || World::collections("route-chip-click-collections", true), |r| down_to_row(r, 8));
+fn a_click_on_the_profile_item_opens_the_account_menu_wherever_the_collections_is_scrolled() {
+    a_click_opens_the_account_menu_only_on_the_profile_item("collections", || World::collections("route-chip-click-collections", true), |r| down_to_row(r, 8));
 }
 
 #[test]
-fn a_click_on_the_chip_lands_only_where_the_watchlist_bar_is_drawn() {
-    a_click_on_the_chip_lands_only_where_the_bar_is_drawn("watchlist", || World::watchlist("route-chip-click-watchlist"), |r| for _ in 0..8 { r.press(Key::Down); });
+fn a_click_on_the_profile_item_opens_the_account_menu_wherever_the_watchlist_is_scrolled() {
+    a_click_opens_the_account_menu_only_on_the_profile_item("watchlist", || World::watchlist("route-chip-click-watchlist"), |r| for _ in 0..8 { r.press(Key::Down); });
 }
 
 /// What the frame loop's own glass discovery (`run.rs`: `begin`, a `discover` walk of the whole

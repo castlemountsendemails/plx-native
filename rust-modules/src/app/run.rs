@@ -3721,16 +3721,15 @@ mod lifecycle_regression_tests {
             step(app, keys, t);
         };
         let focus = |app: &App| app.pages.focus().map(|k| k.elem);
-        // Walk the strip to `want`: UP onto it, then RIGHT from its left end.
         let walk_to = |app: &mut App, want: u32, t: &mut u32| {
             for _ in 0..4 {
                 if focus(app).is_some_and(|e| e >= plx_ui::dispatch::STRIP_BASE) { break; }
-                press(app, Key::Up, t);
+                press(app, Key::Left, t);
             }
-            for _ in 0..app.pages.nav.tabs.strip.len() { press(app, Key::Left, t); }
+            for _ in 0..app.pages.nav.tabs.strip.len() { press(app, Key::Up, t); }
             while focus(app) != Some(want) {
                 let before = focus(app);
-                press(app, Key::Right, t);
+                press(app, Key::Down, t);
                 assert_ne!(focus(app), before, "{want:#x} is on the strip");
             }
         };
@@ -3776,12 +3775,12 @@ mod lifecycle_regression_tests {
             step(&mut app, vec![], &mut t);
             for _ in 0..4 {
                 if focus(&app).is_some_and(|e| e >= plx_ui::dispatch::STRIP_BASE) { break; }
-                press(&mut app, Key::Up, &mut t);
+                press(&mut app, Key::Left, &mut t);
             }
-            for _ in 0..app.pages.nav.tabs.strip.len() { press(&mut app, Key::Left, &mut t); }
+            for _ in 0..app.pages.nav.tabs.strip.len() { press(&mut app, Key::Up, &mut t); }
             while focus(&app) != Some(tab) {
                 let before = focus(&app);
-                press(&mut app, Key::Right, &mut t);
+                press(&mut app, Key::Down, &mut t);
                 assert_ne!(focus(&app), before, "{tab:#x} is on the strip");
             }
             press(&mut app, Key::Ok, &mut t);
@@ -5466,7 +5465,7 @@ mod lifecycle_regression_tests {
         let mut app = app();
         let mut t = 0u32;
         super::super::bridge::show_page(&mut app.pages, AppArg::Home);
-        app.bridge.seed_hub_grid_for_test(3, 4);
+        app.bridge.seed_hubs_for_test(4, plx_data::pms::HubState::Ready);
         if declined {
             // The first card is a collection: the menu has nothing to offer it.
             app.bridge.retag_hub_item_as_collection_for_test("1");
@@ -5562,7 +5561,7 @@ mod lifecycle_regression_tests {
         let mut app = app();
         let mut t = 0u32;
         super::super::bridge::show_page(&mut app.pages, AppArg::Home);
-        app.bridge.seed_hub_grid_for_test(3, 4);
+        app.bridge.seed_hubs_for_test(4, plx_data::pms::HubState::Ready);
         settle(&mut app, &mut t);
         let entry = app.pages.nav.top_page().unwrap().id;
         let instance = app.pages.nav.instance_of(entry).unwrap();

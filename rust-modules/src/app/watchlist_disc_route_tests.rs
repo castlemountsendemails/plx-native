@@ -110,14 +110,8 @@ fn a_movie_details_disc_adds_then_removes_the_title_by_keys() {
     assert_eq!(w.writes().len(), 2, "and writes nothing");
 }
 
-/// **The Watchlist page's header row, by keys.** The row has ONE stop (the Sort & Filter pill: the
-/// title is plain text with no plate and no stop, design review S10), so "walking it" is: Up from the first tile reaches the pill,
-/// Left and Right keep focus on the pill (they neither leave sideways to the strip nor fall into the
-/// grid), and Down returns to the tile Up left from (`PageRegions::CONTENT_HEAD_SEAT`, design review
-/// S2: the pill is right-aligned over the sixth column, ~1400 px from the tile the eye left, and
-/// the round trip does not go there).
 #[test]
-fn the_watchlist_header_row_holds_left_and_right_and_down_enters_the_grid() {
+fn the_watchlist_header_row_holds_right_opens_the_rail_on_left_and_down_enters_the_grid() {
     let mut w = World::watchlist("r14-header");
     let first = page(&w).elem_at(0);
     assert!(first.is_some(), "premise: the list landed");
@@ -126,11 +120,14 @@ fn the_watchlist_header_row_holds_left_and_right_and_down_enters_the_grid() {
 
     w.press(Key::Up);
     assert_eq!(w.elem(), Some(PILL_ELEM), "Up from the first tile reaches the header's pill");
-    for key in [Key::Left, Key::Right, Key::Right, Key::Left] {
-        w.press(key);
-        assert_eq!(w.elem(), Some(PILL_ELEM), "{key:?} along the header never leaves it sideways");
+    for _ in 0..2 {
+        w.press(Key::Right);
+        assert_eq!(w.elem(), Some(PILL_ELEM), "Right along the header never leaves it sideways");
     }
-    assert!(!w.on_nav(), "and never reaches the strip");
+    w.press(Key::Left);
+    assert_eq!(w.elem(), Some(plx_ui::widgets::TAB_KEY_WATCHLIST), "Left reaches the rail on the Watchlist item");
+    w.press(Key::Right);
+    assert_eq!(w.elem(), Some(PILL_ELEM), "Right returns to the pill it left");
 
     // The pill is right-aligned over the sixth column; Down still returns to the tile Up left from.
     assert_ne!(page(&w).elem_at(5), first, "premise: the tile under the pill is not the one Up left from");

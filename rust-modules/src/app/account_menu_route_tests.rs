@@ -1,5 +1,5 @@
 //! **The account menu by keys** (routes.md R2, design review ACCT), on the one route rig ([`World`]):
-//! the profile chip in the top bar, reached the way a person reaches it, opened with OK and closed with
+//! the profile chip, reached the way a person reaches it, opened with OK and closed with
 //! BACK. The Library's "+N" and Sort & Filter (`library_route_tests`) and the Watchlist's Sort & Filter
 //! (`watchlist_disc_route_tests`) have their own rows. The Collections page has no Sort control to
 //! open today (PMS declares only `titleSort` for `type=18`, `collections_page::sort_visible`), so its
@@ -9,24 +9,14 @@ use super::*;
 use super::test_support::World;
 use plx_ui::widgets::TAB_KEY_CHIP;
 
-/// **The profile chip opens the account menu by keys, and BACK puts focus back on the chip.** Up from
-/// the grid reaches the header, Up again the bar's pill, Left along the bar the chip; OK presents
-/// the menu over the page (the page stays on top and the heartbeat still says "library"; the menu is
-/// the surface on top, wearing the "account" word), and BACK closes it without moving the page, focus
-/// back on the chip that opened it. Its panel's growth out of the chip and the lit chip are paint
-/// (`account_menu::the_panel_grows_out_of_the_chip_and_settles_on_its_frame`, the capture sheet).
 #[test]
 fn the_profile_chip_opens_the_account_menu_by_keys_and_back_returns_focus_to_it() {
     let mut w = World::movies_library("route-account-menu", false);
     let page = w.d.nav.top_page().map(|e| e.id);
-    w.climb_into_header();
-    w.press(Key::Up);
-    assert!(w.on_nav(), "premise: Up from the header reaches the bar");
-    for _ in 0..8 {
-        if w.elem() == Some(TAB_KEY_CHIP) { break; }
-        w.press(Key::Left);
-    }
-    assert_eq!(w.elem(), Some(TAB_KEY_CHIP), "Left along the bar reaches the profile chip");
+    w.press(Key::Left);
+    assert!(w.on_nav(), "premise: Left from the first card reaches the rail");
+    for _ in 0..8 { w.press(Key::Up); }
+    assert_eq!(w.elem(), Some(TAB_KEY_CHIP), "Up along the rail reaches the profile and stops there");
     assert!(!crate::app::bridge::account_menu_up(&w.d), "premise: focus alone opens nothing");
 
     w.press(Key::Ok);
@@ -48,22 +38,21 @@ fn the_profile_chip_opens_the_account_menu_by_keys_and_back_returns_focus_to_it(
     assert_eq!(w.d.lifted_opener(), None, "and the lift stands down with the menu");
 }
 
-/// **The account menu's morph starts on the chip as the BAR draws it** (judgment 8): the rig's
-/// `bar_member_rect` is `chip_cap` at the strip's live unfurl, through the host page's tuck, so a chip
-/// the Watchlist or the Library has tucked is where the lit copy and the morph's seed are. Red against
-/// the constant `widgets::CHIP_PILL` (the avatar's circle at no unfurl, never moved by the tuck).
 #[test]
-fn the_chips_drawn_rect_follows_the_bars_unfurl_and_tuck() {
+fn the_profile_items_drawn_rect_follows_the_rails_expansion_and_ignores_a_tuck() {
     use plx_ui::dispatch::Rig;
     use plx_ui::screen::NavPresentation;
-    let w = World::watchlist("route-account-chip-rect");
-    let rest = w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default()).expect("the chip is a bar member");
-    assert_eq!(rest.x, plx_ui::widgets::CHIP_FRAME.x - plx_ui::widgets::TAB_TRACK_PAD, "the capsule outsets the avatar");
-    assert_eq!(rest.y, plx_ui::widgets::CHIP_FRAME.y - plx_ui::widgets::TAB_TRACK_PAD);
-    let tucked = NavPresentation::default().tucked(0.5);
-    let moved = w.bridge.bar_member_rect(TAB_KEY_CHIP, tucked).expect("tucked, still the chip");
-    assert_eq!(moved, plx_ui::Rect { y: rest.y - plx_ui::screen::chrome_lift(0.5), ..rest }, "the tuck moves the rect the bar draws");
-    assert_eq!(w.bridge.bar_member_rect(plx_ui::widgets::TAB_KEY_HOME, NavPresentation::default()), None, "only the chip is a lifted bar member");
+    let mut w = World::watchlist("route-account-chip-rect");
+    let rest = w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default()).expect("the profile is on the rail");
+    assert_eq!(w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default().tucked(0.5)), Some(rest),
+        "the rail stays put while the page scrolls");
+    w.walk_rail_to(TAB_KEY_CHIP);
+    let mut glass = plx_ui::frame::glass::GlassPlan::new();
+    for i in 0..120 { w.bridge.update_home_chrome(&mut w.d, &mut glass, 1.0 / 60.0, (w.frame + i) * 16); }
+    let expanded = w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default()).expect("still on the rail");
+    assert_eq!(expanded, plx_ui::Rect { w: rest.w + plx_ui::nav_rail::PUSH, ..rest }, "the expanded rail widens the item in place");
+    let member = w.d.nav.tabs.strip.iter().find(|member| member.elem == TAB_KEY_CHIP).expect("the profile is a focus member");
+    assert_eq!(member.drawn, expanded, "focus and the menu's opener read one rect");
 }
 
 /// The overlay's two readings this frame: the modal dim's alpha (`ModalStack::scrims`, the appear
@@ -84,13 +73,7 @@ fn dim_and_morph(w: &World) -> (f32, f32) {
 #[test]
 fn the_dim_and_the_glass_morph_open_and_close_on_one_clock() {
     let mut w = World::movies_library("route-account-one-clock", false);
-    w.climb_into_header();
-    w.press(Key::Up);
-    for _ in 0..8 {
-        if w.elem() == Some(TAB_KEY_CHIP) { break; }
-        w.press(Key::Left);
-    }
-    assert_eq!(w.elem(), Some(TAB_KEY_CHIP), "premise: the chip holds focus");
+    w.walk_rail_to(TAB_KEY_CHIP);
     w.settle(30);
 
     // OPEN: frame by frame from the press
@@ -124,8 +107,7 @@ fn the_dim_and_the_glass_morph_open_and_close_on_one_clock() {
 
 /// **The morph begins and ends on the chip AS THE BAR DRAWS IT, on every frame the menu is up**
 /// (N-b, judgment 8): opened over the Watchlist, the popover's opener is the rect the lit chip is
-/// drawn at (`bar_member_rect` through the host page's tuck; the tuck itself is graded by
-/// `the_chips_drawn_rect_follows_the_bars_unfurl_and_tuck`), frame by frame through the open and the
+/// drawn at (`bar_member_rect`), frame by frame through the open and the
 /// close, and the morph at its first and last frame is that rect with a circle's corner (the chip at
 /// rest is a round surround, radius = half its height).
 #[test]

@@ -125,11 +125,9 @@ fn up_then_down_is_a_round_trip_on_every_page() {
             w.press(Key::Up);
         }
         if region(&w) != "header" { fails.push(format!("{}: premise: Up never reached the header", row.name)); continue; }
-        // Walk along the header: to its far end and back one stop, so the stop is not the entry's.
         let entry = w.elem();
         for _ in 0..8 { w.press(Key::Right); }
-        w.press(Key::Left);
-        if w.elem() == entry && region(&w) == "header" { w.press(Key::Left); }
+        if w.elem() != entry { w.press(Key::Left); }
         if region(&w) != "header" { fails.push(format!("{}: premise: the walk left the header", row.name)); continue; }
         w.press(Key::Down);
         if w.elem() != last {
@@ -234,25 +232,20 @@ fn back_from_a_page_that_seats_nothing_leaves_it() {
     assert!(fails.is_empty(), "{} pages do not leave on BACK:\n{}", fails.len(), fails.join("\n"));
 }
 
-/// **Up seats the bar, and the cells that land afterwards leave it there**: Up is the reader's own
-/// move to the bar, so the landing does not pull focus to the first poster. The seat is the engine's
-/// no-focus fallback, the first group the page can offer, which on every page that wears the bar is
-/// the bar, on the page's own pill (OK on it is the tab it is already on); the header is one Down.
 #[test]
-fn up_seats_the_bar_and_the_landing_cells_do_not_take_it_back() {
+fn up_seats_the_rail_and_the_landing_cells_do_not_take_it_back() {
     let mut fails = Vec::new();
     for row in &LOADING {
         let mut w = (row.mount)();
         let performed = w.press(Key::Up);
-        if region(&w) != "nav" { fails.push(format!("{}: Up seated the {} ({:?}), not the bar", row.name, region(&w), w.elem())); continue; }
+        if region(&w) != "nav" { fails.push(format!("{}: Up seated the {} ({:?}), not the rail", row.name, region(&w), w.elem())); continue; }
         if !performed.is_empty() { fails.push(format!("{}: Up raised {performed:?}", row.name)); }
         let seat = w.elem();
         (row.land)(&mut w);
         w.frames(90);
         if w.elem() != seat { fails.push(format!("{}: after Up the landing cells moved focus from {seat:?} to {:?} ({})", row.name, w.elem(), region(&w))); }
-        // And the header is one Down from there, as on any page.
-        w.press(Key::Down);
-        if region(&w) != "header" { fails.push(format!("{}: Down from the bar reached the {}, not the header", row.name, region(&w))); }
+        w.press(Key::Right);
+        if region(&w) != "content" { fails.push(format!("{}: Right from the rail reached the {}, not the content", row.name, region(&w))); }
     }
     assert!(fails.is_empty(), "{} pages take the seat back:\n{}", fails.len(), fails.join("\n"));
 }

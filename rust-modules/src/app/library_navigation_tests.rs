@@ -41,7 +41,8 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
             .iter()
             .map(|member| member.elem)
             .collect::<Vec<_>>(),
-        vec![base + 4, base, base + 1, base + 2, plx_ui::widgets::TAB_KEY_WATCHLIST, base + 3]
+        vec![base + 4, base, base + 3, plx_ui::widgets::TAB_KEY_WATCHLIST, plx_ui::widgets::tab_key_library(0),
+            plx_ui::widgets::tab_key_library(1), plx_ui::widgets::TAB_KEY_MORE]
     );
     let seat = |d: &mut Dispatcher<AppHost>, elem| {
         d.emit(
@@ -62,7 +63,7 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
             &mut rig,
             AppArg::Library,
             tick(i),
-            script_key(Key::Left, tick(i)),
+            script_key(Key::Up, tick(i)),
         );
         assert_eq!(
             d.focus(),
@@ -70,7 +71,7 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
                 entry,
                 elem: base + 4
             }),
-            "the profile chip is the left end, not a wrapping stop"
+            "the profile is the top end, not a wrapping stop"
         );
     }
     assert!(
@@ -82,7 +83,7 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
         &mut rig,
         AppArg::Library,
         tick(86),
-        script_key(Key::Right, tick(86)),
+        script_key(Key::Down, tick(86)),
     );
     assert_eq!(d.focus(), Some(FocusKey { entry, elem: base }));
     frame(
@@ -90,12 +91,12 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
         &mut rig,
         AppArg::Library,
         tick(87),
-        script_key(Key::Down, tick(87)),
+        script_key(Key::Right, tick(87)),
     );
     let from_home = d.focus();
     assert!(
         from_home.is_some_and(|key| key.elem < base),
-        "DOWN genuinely left the strip"
+        "RIGHT genuinely left the rail"
     );
     seat(&mut d, base + 4);
     frame(&mut d, &mut rig, AppArg::Library, tick(88), vec![]);
@@ -104,12 +105,12 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
         &mut rig,
         AppArg::Library,
         tick(89),
-        script_key(Key::Down, tick(89)),
+        script_key(Key::Right, tick(89)),
     );
     assert_eq!(
         d.focus(),
         from_home,
-        "profile and pills enter the same remembered document group"
+        "every rail item returns to the element focus left"
     );
     assert!(content_probe(&d, &rig).contains("pill=-1"));
 
@@ -126,7 +127,7 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
             .strip
             .iter()
             .position(|member| member.elem == search.elem),
-        Some(5),
+        Some(2),
         "Search's displayed slot is not its stable control identity"
     );
     rig.take_library_reqs();
@@ -180,7 +181,7 @@ fn library_strip_profile_navigation_and_armed_pill_use_the_actual_engine_identit
     assert_eq!(
         tabs,
         vec![(plx_screens::registry::HomeTab::Search, Some(search))],
-        "the emitted route and captured return focus name the armed pill, not display slot 4"
+        "the emitted route and captured return focus name the armed pill, not its display slot"
     );
 
     let id = rig.listing.view().id().unwrap();

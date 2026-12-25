@@ -256,7 +256,7 @@ fn library_sweep_visits_the_whole_document_and_reverses_at_its_ends() {
         if region == "grid" {
             grid_rows.insert(row);
         }
-        if region == "library" && grid_rows.contains(&19) {
+        if region == "toolbar" && grid_rows.contains(&19) {
             returned = true;
             break;
         }
@@ -265,7 +265,7 @@ fn library_sweep_visits_the_whole_document_and_reverses_at_its_ends() {
     }
     assert_eq!(
         visited,
-        ["library", "grid"].into_iter().collect(),
+        ["toolbar", "grid"].into_iter().collect(),
         "{path:?}"
     );
     assert!(shelves.is_empty(), "the production page mounts without shelves");

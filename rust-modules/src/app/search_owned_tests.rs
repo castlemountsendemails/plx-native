@@ -570,9 +570,9 @@ fn owned_search_opens_system_ownership_and_empty_down_keeps_editing() {
     assert!(!d.input.keyboard);
     assert!(owned_search_probe(&d).contains("editing=false"));
     assert_eq!(d.nav.tabs.stack.depth(), 1);
-    frame(&mut d, &mut rig, AppArg::Search, tick(4), script_key(Key::Up, tick(4)));
-    assert_eq!(d.focus().unwrap().elem, plx_ui::dispatch::STRIP_BASE + 3,
-        "UP from the field chooses Search's own shared-strip pill");
+    frame(&mut d, &mut rig, AppArg::Search, tick(4), script_key(Key::Left, tick(4)));
+    assert_eq!(d.focus().unwrap().elem, plx_ui::widgets::TAB_KEY_SEARCH,
+        "LEFT from the field chooses Search's own rail item");
 }
 
 #[test]
@@ -633,8 +633,12 @@ fn owned_search_result_keys_are_server_scoped_and_survive_same_query_reordering(
     foreign.entry = EntryId(entry.0 + 100);
     assert!(rig.search_selection(&d, entry, Some(foreign)).is_none());
     frame(&mut d, &mut rig, AppArg::Search, tick(35), script_key(Key::Back, tick(35)));
+    frame(&mut d, &mut rig, AppArg::Search, tick(36), vec![]);
+    assert_eq!(d.focus().map(|key| key.elem), Some(plx_ui::widgets::TAB_KEY_SEARCH), "BACK from a result climbs to the rail");
+    assert!(rig.take_search_reqs().is_empty(), "and asks for nothing yet");
+    frame(&mut d, &mut rig, AppArg::Search, tick(37), script_key(Key::Back, tick(37)));
     assert!(rig.take_search_reqs().iter().any(|(_, req, _)| matches!(req,
-        plx_screens::registry::SearchReq::Back)), "BACK differs from selecting the Home pill");
+        plx_screens::registry::SearchReq::Back)), "BACK on the rail leaves Search, and differs from selecting the Home item");
     plx_plex::plex::reset_servers_for_test();
 }
 
@@ -716,12 +720,6 @@ fn owned_search_return_memory_reconstructs_positions_with_a_query_guard() {
     }
 }
 
-/// Legacy `ui/search/mod.rs`'s `the_strip_is_a_zone_with_its_own_cursor` and
-/// `the_profile_chip_is_the_bars_leftmost_stop`, on the shared container: Search no longer keeps
-/// a strip cursor of its own — `TabContainer` publishes the members and the focus engine walks
-/// them — so what is left to grade is the seam. ▲ from the field lands under OUR pill (the one the
-/// screen is drawn as selected on), ◀ walks to the profile chip at the left end and cannot
-/// underflow it, ▶ comes back onto the first pill, and ▼ off the bar is the field again.
 #[test]
 fn owned_search_walks_the_shared_strip_to_the_chip_and_back_to_the_field() {
     let _serial = plx_base::testlock::serial();
@@ -734,22 +732,22 @@ fn owned_search_walks_the_shared_strip_to_the_chip_and_back_to_the_field() {
     let field = d.focus().unwrap();
     let base = plx_ui::dispatch::STRIP_BASE;
 
-    frame(&mut d, &mut rig, AppArg::Search, tick(1), script_key(Key::Up, tick(1)));
+    frame(&mut d, &mut rig, AppArg::Search, tick(1), script_key(Key::Left, tick(1)));
     assert_eq!(d.focus().map(|key| key.elem), Some(base + 3),
-        "▲ lands under the pill the screen is drawn as selected on");
+        "◀ lands on the item the screen is drawn as active on");
 
     for i in 2..10 {
-        frame(&mut d, &mut rig, AppArg::Search, tick(i), script_key(Key::Left, tick(i)));
+        frame(&mut d, &mut rig, AppArg::Search, tick(i), script_key(Key::Up, tick(i)));
     }
     assert_eq!(d.focus().map(|key| key.elem), Some(base + 4),
-        "◀ walks the pills to the profile chip and stops there rather than wrapping");
+        "▲ walks the rail to the profile and stops there rather than wrapping");
 
-    frame(&mut d, &mut rig, AppArg::Search, tick(10), script_key(Key::Right, tick(10)));
+    frame(&mut d, &mut rig, AppArg::Search, tick(10), script_key(Key::Down, tick(10)));
     assert_eq!(d.focus().map(|key| key.elem), Some(base),
-        "▶ walks back onto the FIRST pill, the one it left");
+        "▼ walks back onto Home, the item it left");
 
-    frame(&mut d, &mut rig, AppArg::Search, tick(11), script_key(Key::Down, tick(11)));
-    assert_eq!(d.focus(), Some(field), "▼ off the bar lands on the field, whatever pill it was on");
+    frame(&mut d, &mut rig, AppArg::Search, tick(11), script_key(Key::Right, tick(11)));
+    assert_eq!(d.focus(), Some(field), "▶ off the rail lands on the field, whatever item it was on");
 }
 
 /// What the `/tmp/plxnative-search[=<query>]` boot trigger now does, once the retired legacy
@@ -1043,18 +1041,12 @@ fn owned_search_content_probe_reports_zone_row_col_pill_and_card_as_focus_moves(
     assert!(back_on_field.contains("zone=Field"), "Up from the shelf must return to the field: {back_on_field}");
     assert!(back_on_field.contains(" row=-1 col=-1 "), "the field carries no shelf position: {back_on_field}");
 
-    // Up again, from the field itself, reaches the shared strip's Search pill — the same
-    // transition `tests/keytable.json`'s Search "up" row records. With no library tabs seeded
-    // here the strip holds only Home (index 0), Watchlist (index 1) and Search (index 2), so the
-    // pill lands at 2 rather than the real 5-slot device's 4 — the field is a POSITION, not a fixed constant,
-    // and this asserts it moved off -1 onto the strip's own answer rather than hardcoding a
-    // count this test's fixture does not seed.
-    frame(&mut d, &mut rig, AppArg::Search, tick(20), script_key(Key::Up, tick(20)));
+    frame(&mut d, &mut rig, AppArg::Search, tick(20), script_key(Key::Left, tick(20)));
     for i in 21..30 { frame(&mut d, &mut rig, AppArg::Search, tick(i), vec![]); }
     let on_strip = content_probe(&d, &rig);
-    assert!(on_strip.contains("zone=Strip"), "Up from the field must reach the shared strip: {on_strip}");
+    assert!(on_strip.contains("zone=Strip"), "Left from the field must reach the rail: {on_strip}");
     assert!(on_strip.contains(" row=-1 col=-1 recent=-1 pill=2 card=0 "),
-        "the Search pill (Home, Watchlist, Search — no library tabs seeded here) sits at index 2, off this screen's own groups: {on_strip}");
+        "the Search item (Profile, Home, Search) sits at index 2, off this screen's own groups: {on_strip}");
 }
 
 /// OK on a Collections-shelf tile asks for the COLLECTION page with the hit's identity, and the
