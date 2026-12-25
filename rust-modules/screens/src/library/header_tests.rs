@@ -27,15 +27,14 @@ fn grid_page(libraries: usize) -> (Fixture, LibraryScreen, FocusEngine<u32>) {
 fn at(engine: &FocusEngine<u32>) -> u32 { engine.current(OWNER).unwrap().elem }
 
 #[test]
-fn the_header_row_stands_at_148_and_the_grid_starts_at_244() {
+fn the_header_row_stands_at_158_and_the_grid_starts_at_244() {
     let _guard = plx_base::testlock::serial();
     let (fixture, page, engine) = grid_page(2);
     let cx = fixture.cx(&engine);
     let control = <LibraryScreen as Focusable<TestHost>>::place(&page, &SORTFILTER, &cx, At::Drawn).unwrap().rect;
-    assert_eq!(control.y + control.h * 0.5, layout::HEADER_Y + plx_ui::page_header::HEIGHT * 0.5);
-    assert_eq!(layout::HEADER_Y, 148.0);
+    assert_eq!((control.y, control.h), (158.0, plx_ui::page_header::HEIGHT));
     assert_eq!(layout::LIBRARY_GRID_TOP, 244.0);
-    assert_eq!(page.layout.row_y(0, 0.0), layout::LIBRARY_GRID_TOP, "the first poster row's top sits 96 under the header row's top");
+    assert_eq!(page.layout.row_y(0, 0.0), layout::LIBRARY_GRID_TOP, "the first poster row's top sits 86 under the header row's top");
     let tile = <LibraryScreen as Focusable<TestHost>>::place(&page, &page.pair.detail.elem_at(0).unwrap(), &cx, At::Drawn).unwrap().rect;
     assert!(tile.y <= layout::LIBRARY_GRID_TOP && tile.y + tile.h > layout::LIBRARY_GRID_TOP, "the first tile stands on that row");
 }
@@ -118,39 +117,37 @@ fn the_header_names_no_library_however_many_there_are() {
 }
 
 #[test]
-fn focus_on_a_library_name_never_switches_the_library() {
+fn focus_on_a_library_in_the_rail_never_switches_the_library() {
     let _guard = plx_base::testlock::serial();
     let (fixture, mut page, mut engine) = grid_page(3);
-    let other = page.libraries.iter().find(|(_, index)| Some(*index) != page.view_section(&fixture.cx(&engine))).unwrap().0;
+    let item = plx_ui::widgets::tab_key_library(1);
     let from = engine.current(OWNER);
-    engine.set(OWNER, page.key(other), Some(LIBRARY_GROUP), By::Dir);
-    let to = page.key(other);
-    let apps = fixture.step(&mut page, &mut engine, ScreenEvent::FocusMoved { from, to, by: By::Dir });
-    assert!(page.pending.section().is_none(), "landing on a name requests nothing");
-    assert!(!page.switched);
-    assert!(apps.iter().all(|fx| !matches!(fx, AppFx::Library(LibraryReq::Menu { .. }))));
-    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(other));
-    assert!(page.pending.section().is_some(), "OK switches");
-    assert!(page.switched);
+    let to = FocusKey { entry: ENTRY, elem: item };
+    engine.set(OWNER, to, Some(STRIP), By::Dir);
+    let asks = |apps: Vec<AppFx>| apps.into_iter().filter_map(|fx| match fx {
+        AppFx::Library(LibraryReq::Tab(tab)) => Some(tab),
+        _ => None,
+    }).collect::<Vec<_>>();
+    assert!(asks(fixture.step(&mut page, &mut engine, ScreenEvent::FocusMoved { from, to, by: By::Dir })).is_empty(),
+        "landing on a library requests nothing");
+    let asked = asks(fixture.step(&mut page, &mut engine, ScreenEvent::Activate(item)));
+    assert!(matches!(asked[..], [HomeTab::Library(1)]), "OK asks for that library, once");
 }
 
 #[test]
-fn up_lands_on_the_selected_library_then_on_the_last_control_used() {
+fn up_lands_on_the_nearest_control_then_on_the_last_control_used() {
     let _guard = plx_base::testlock::serial();
     knows_collections(&[(1, Ok(3))]);
     let (fixture, mut page, mut engine) = grid_page(2);
-    let selected = page.libraries.iter().find(|(_, index)| Some(*index) == page.view_section(&fixture.cx(&engine))).unwrap().0;
     fixture.direction(&mut page, &mut engine, Dir::Up);
-    assert_eq!(at(&engine), selected, "the first Up lands on the library on view");
-    fixture.direction(&mut page, &mut engine, Dir::Right);
-    fixture.direction(&mut page, &mut engine, Dir::Right);
-    assert_eq!(at(&engine), COLLECTIONS, "Right walks names then the controls");
+    assert_eq!(at(&engine), COLLECTIONS, "the first Up from the first poster lands on the control nearest it");
     fixture.direction(&mut page, &mut engine, Dir::Right);
     assert_eq!(at(&engine), RECOMMENDED);
     fixture.direction(&mut page, &mut engine, Dir::Down);
     assert!(region_of_elem(at(&engine)).is_none() || !page.is_header_elem(at(&engine)), "Down leaves the header for the grid");
     fixture.direction(&mut page, &mut engine, Dir::Up);
     assert_eq!(at(&engine), RECOMMENDED, "after that, Up returns to the last control used");
+    knows_collections(&[]);
 }
 
 #[test]
@@ -350,13 +347,13 @@ fn the_overflow_stays_visible_wherever_focus_is_in_the_row() {
 }
 
 #[test]
-fn a_one_library_row_stands_at_y_158_and_a_multi_library_row_at_148() {
+fn the_header_row_stands_at_y_158_however_many_libraries_there_are() {
     let _guard = plx_base::testlock::serial();
-    for (libraries, top) in [(1, 158.0), (2, 148.0)] {
+    for libraries in [1, 2, 12] {
         let (fixture, page, engine) = grid_page(libraries);
         let cx = fixture.cx(&engine);
         let control = <LibraryScreen as Focusable<TestHost>>::place(&page, &SORTFILTER, &cx, At::Drawn).unwrap().rect;
-        assert_eq!(control.y, top, "{libraries} libraries");
+        assert_eq!(control.y, 158.0, "{libraries} libraries");
     }
 }
 
@@ -395,44 +392,38 @@ fn a_control_its_menu_has_lifted_draws_no_focus_pill() {
     page.scroll.jump(0.0);
 }
 
-/// **Every header opener stays lit while its menu is open** (design review S12: one rule). Sort &
-/// Filter and `+N` are both lifted out of the page's pass (no capsule, no label: the page draws
-/// none of the control) and the opener lift (`Screen::redraw_focused`) paints each as the focused
-/// control, the accent pill at the focused extent and every run of the face in the focused ink,
-/// above the scrim. The `+N` list used to keep the page's dimmed capsule under the scrim.
 #[test]
-fn every_header_opener_is_lit_by_the_lift_while_its_menu_is_open() {
+fn the_header_opener_is_lit_by_the_lift_while_its_menu_is_open() {
     use plx_ui::screen::Screen;
     let _guard = plx_base::testlock::serial();
     let (fixture, mut page, mut engine) = grid_page(12);
-    for elem in [SORTFILTER, MORE] {
-        let key = page.key(elem);
-        engine.set(OWNER, key, Some(page.pair.groups_config().detail), By::Restore);
-        for frame in 1..=60 { fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms: frame * 16, dt_us: 16_667 })); }
-        let plate = page.header.row().unwrap().plate(elem).expect("the opener is a stop of the row");
-        let pill = plx_ui::widgets::focus_pill(plate);
-        let words = |rect: plx_ui::Rect| rect.cx() > plate.x && rect.cx() < plate.x + plate.w && rect.cy() > plate.y && rect.cy() < plate.y + plate.h;
+    let elem = SORTFILTER;
+    let key = page.key(elem);
+    engine.set(OWNER, key, Some(page.pair.groups_config().detail), By::Restore);
+    for frame in 1..=60 { fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms: frame * 16, dt_us: 16_667 })); }
+    let plate = page.header.row().unwrap().plate(elem).expect("the opener is a stop of the row");
+    let pill = plx_ui::widgets::focus_pill(plate);
+    let words = |rect: plx_ui::Rect| rect.cx() > plate.x && rect.cx() < plate.x + plate.w && rect.cy() > plate.y && rect.cy() < plate.y + plate.h;
 
-        // the page's pass, with the opener lifted out of it, draws none of the control
-        let cx = fixture.cx(&engine);
-        let mut frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
-        frame.lifted = Some(key);
-        let left = plx_ui::draw_census::capture_runs(|| page.draw_header(&frame));
-        assert!(!left.iter().any(|run| words(run.at)), "elem {elem}: the page left words on the opener: {left:?}");
+    // the page's pass, with the opener lifted out of it, draws none of the control
+    let cx = fixture.cx(&engine);
+    let mut frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
+    frame.lifted = Some(key);
+    let left = plx_ui::draw_census::capture_runs(|| page.draw_header(&frame));
+    assert!(!left.iter().any(|run| words(run.at)), "elem {elem}: the page left words on the opener: {left:?}");
 
-        // the lift paints it: one accent pill, the face in the focused ink
-        let mut frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
-        let mut pills = Vec::new();
-        let runs = plx_ui::draw_census::capture_runs(|| {
-            pills = plx_ui::draw_census::capture(|| Screen::<TestHost>::redraw_focused(&page, &mut frame, Some(key)));
-        });
-        let rects: Vec<_> = pills.iter().filter(|(tag, _)| *tag == 2).map(|(_, r)| *r).collect();
-        assert!(rects.len() == 1 && (rects[0].x - pill.x).abs() < 0.5 && (rects[0].w - pill.w).abs() < 0.5 && (rects[0].h - pill.h).abs() < 0.5,
-            "elem {elem}: one accent pill at {pill:?}, got {rects:?}");
-        assert!(!runs.is_empty() && runs.iter().all(|run| words(run.at)
-            && run.ink.iter().zip(plx_ui::ACCENT_INK).all(|(a, b)| (a - b).abs() < 0.01)),
-            "elem {elem}: the face is on the pill, in the focused ink: {runs:?}");
-    }
+    // the lift paints it: one accent pill, the face in the focused ink
+    let mut frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::recording());
+    let mut pills = Vec::new();
+    let runs = plx_ui::draw_census::capture_runs(|| {
+        pills = plx_ui::draw_census::capture(|| Screen::<TestHost>::redraw_focused(&page, &mut frame, Some(key)));
+    });
+    let rects: Vec<_> = pills.iter().filter(|(tag, _)| *tag == 2).map(|(_, r)| *r).collect();
+    assert!(rects.len() == 1 && (rects[0].x - pill.x).abs() < 0.5 && (rects[0].w - pill.w).abs() < 0.5 && (rects[0].h - pill.h).abs() < 0.5,
+        "elem {elem}: one accent pill at {pill:?}, got {rects:?}");
+    assert!(!runs.is_empty() && runs.iter().all(|run| words(run.at)
+        && run.ink.iter().zip(plx_ui::ACCENT_INK).all(|(a, b)| (a - b).abs() < 0.01)),
+        "elem {elem}: the face is on the pill, in the focused ink: {runs:?}");
 }
 
 /// The kinds one descriptive draw of `page`, scrolled one grid pitch (the chrome fully tucked),
@@ -468,25 +459,17 @@ fn draw_kinds_now(fixture: &Fixture, page: &mut LibraryScreen, engine: &FocusEng
 }
 
 #[test]
-fn a_scrolled_page_wears_the_capsule_only_when_its_header_names_libraries() {
+fn a_scrolled_page_keeps_the_plain_top_fade_and_wears_no_capsule() {
     let _guard = plx_base::testlock::serial();
-    let (fixture, mut one, engine) = grid_page(1);
-    let kinds = tucked_draw_kinds(&fixture, &mut one, &engine);
-    assert!(kinds.iter().any(|(k, r)| k == "rect" && r[0] == 0.0 && r[1] == 0.0 && r[3] == plx_ui::scroll_capsule::FADE_STEP), "the top fade stays");
-    assert!(kinds.iter().all(|(k, _)| k != "glass"), "one library: no names in the header, no capsule");
-    assert_eq!(kinds.iter().filter(|(k, r)| k == "rect" && r[0] == 0.0 && r[3] == plx_ui::scroll_capsule::FADE_STEP && r[1] < 200.0)
-        .map(|(_, r)| r[1] + r[3]).fold(0.0f32, f32::max), plx_ui::scroll_capsule::FADE_H, "and the fade stays the plain 72 deep");
-    let (fixture, mut two, engine) = grid_page(2);
-    let kinds = tucked_draw_kinds(&fixture, &mut two, &engine);
-    assert!(kinds.iter().any(|(k, r)| k == "glass" && r[1] == plx_ui::scroll_capsule::Y), "two libraries: the capsule, as live glass");
-    // the ground fade reaches through the capsule's band while the capsule shows, 12 px past the
-    // capsule's own measured bottom, and only 72 deep on the one-library page that wears none
-    let depth = |kinds: &[(String, [f32; 4])]| {
-        kinds.iter().filter(|(k, r)| k == "rect" && r[0] == 0.0 && r[2] == SCR_W && r[3] <= plx_ui::scroll_capsule::FADE_STEP && r[1] < 200.0)
-            .map(|(_, r)| r[1] + r[3]).fold(0.0f32, f32::max)
-    };
-    assert_eq!(depth(&kinds), plx_ui::scroll_capsule::Y + plx_ui::scroll_capsule::H + plx_ui::scroll_capsule::FADE_BELOW_CAPSULE);
-    assert!(kinds.iter().all(|(k, _)| k != "glass_frozen"));
+    for libraries in [1, 2] {
+        let (fixture, mut page, engine) = grid_page(libraries);
+        let kinds = tucked_draw_kinds(&fixture, &mut page, &engine);
+        assert!(kinds.iter().any(|(k, r)| k == "rect" && r[0] == 0.0 && r[1] == 0.0 && r[3] == plx_ui::scroll_capsule::FADE_STEP),
+            "{libraries} libraries: the top fade stays");
+        assert!(kinds.iter().all(|(k, _)| k != "glass" && k != "glass_frozen"), "{libraries} libraries: no capsule");
+        assert_eq!(kinds.iter().filter(|(k, r)| k == "rect" && r[0] == 0.0 && r[3] == plx_ui::scroll_capsule::FADE_STEP && r[1] < 200.0)
+            .map(|(_, r)| r[1] + r[3]).fold(0.0f32, f32::max), plx_ui::scroll_capsule::FADE_H, "{libraries} libraries: and the fade stays the plain 72 deep");
+    }
 }
 
 /// **A two-library page declares no live glass while its chrome is still on screen, either way.**
@@ -550,15 +533,13 @@ fn pill_centre_after_a_frame(fixture: &Fixture, page: &mut LibraryScreen, engine
     pills.first().copied()
 }
 
-/// **The header's focus pill travels** (owner: "pills have no transitions, look raw"). Right from
-/// one library name to the next slides the pill across the gap on the top bar's spring, one step
-/// per frame and never backwards, and it comes to rest on the new name; before, it was redrawn on
-/// the new plate in a single frame.
+/// **The header's focus pill travels** (owner: "pills have no transitions, look raw").
 #[test]
-fn the_header_focus_pill_travels_to_the_next_name_instead_of_jumping() {
+fn the_header_focus_pill_travels_to_the_next_control_instead_of_jumping() {
     let _guard = plx_base::testlock::serial();
+    knows_collections(&[]);
     let (fixture, mut page, mut engine) = grid_page(3);
-    let (first, second) = (page.libraries[0].0, page.libraries[1].0);
+    let (first, second) = (RECOMMENDED, SORTFILTER);
     let key = page.key(first);
     engine.set(OWNER, key, Some(LIBRARY_GROUP), By::Dir);
     fixture.step(&mut page, &mut engine, ScreenEvent::FocusMoved { from: None, to: key, by: By::Dir });
@@ -567,8 +548,8 @@ fn the_header_focus_pill_travels_to_the_next_name_instead_of_jumping() {
     for _ in 0..120 { ms += 16; rest = pill_centre_after_a_frame(&fixture, &mut page, &mut engine, ms); }
     let plates = page.header.row().unwrap();
     let (from, to) = (plates.plate(first).unwrap().cx(), plates.plate(second).unwrap().cx());
-    assert!(to > from + 40.0, "two names with room between them");
-    assert!((rest.expect("a focused name wears the pill") - from).abs() < 1.0, "settled on the first name");
+    assert!(to > from + 40.0, "two controls with room between them");
+    assert!((rest.expect("a focused control wears the pill") - from).abs() < 1.0, "settled on the first control");
 
     fixture.direction(&mut page, &mut engine, Dir::Right);
     assert_eq!(at(&engine), second);
@@ -576,8 +557,8 @@ fn the_header_focus_pill_travels_to_the_next_name_instead_of_jumping() {
     for _ in 0..90 { ms += 16; path.push(pill_centre_after_a_frame(&fixture, &mut page, &mut engine, ms).expect("the pill stays drawn")); }
     assert!(path.windows(2).all(|w| w[1] >= w[0] - 0.01), "the pill never goes backwards: {path:?}");
     assert!(path.iter().any(|x| *x > from + 4.0 && *x < to - 4.0),
-        "some frame draws the pill between the two names (it jumped): {path:?}");
-    assert!((path.last().unwrap() - to).abs() < 1.0, "it comes to rest on the new name: {path:?}");
+        "some frame draws the pill between the two controls (it jumped): {path:?}");
+    assert!((path.last().unwrap() - to).abs() < 1.0, "it comes to rest on the new control: {path:?}");
 }
 
 /// **Switching library keeps the row's motion** (owner: "pills have no transitions"; the screen
@@ -733,23 +714,17 @@ fn watch_frame(fixture: &Fixture, page: &mut LibraryScreen, engine: &mut FocusEn
     }
 }
 
-/// Settle `page` for ten frames and read the control, then press the other library's name. The
-/// store moves to it on frame 6; its probe is already known (`warm`) or lands on frame 12. Returns
-/// the settled frame and the 60 after the press.
 fn switch_and_watch(from: u32, to: Result<u32, crate::registry::Forbidden>, warm: bool, numbers: &[&str]) -> (Frame, Vec<Frame>) {
     knows_collections(&[(1, Ok(from))]);
     if warm { land_collections(2, to); }
     let (mut fixture, mut page, mut engine) = grid_page(2);
-    let current = page.view_section(&fixture.cx(&engine));
-    let other = page.libraries.iter().find(|(_, index)| Some(*index) != current).unwrap().0;
     let mut ms = 0;
     let mut rest = None;
     for _ in 0..10 { ms += 16; rest = Some(watch_frame(&fixture, &mut page, &mut engine, ms, numbers)); }
-    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(other));
+    choose_on_the_rail(&mut fixture, &mut page, &mut engine, 1, 36);
     let mut frames = Vec::new();
     for frame in 1..=60 {
         ms += 16;
-        if frame == 6 { fixture.publish(1, 36); }
         if frame == 12 && !warm { land_collections(2, to); }
         frames.push(watch_frame(&fixture, &mut page, &mut engine, ms, numbers));
     }
@@ -804,7 +779,8 @@ fn a_switch_to_a_known_count_cross_fades_the_number_in_place() {
         assert_eq!(frame.labels.len(), 1, "frame {}: one label", n + 1);
         assert!((frame.labels[0].0 - label_x).abs() < 0.01, "frame {}: the label moved ({label_x} -> {})", n + 1, frame.labels[0].0);
         let visible: f32 = frame.numbers.iter().map(|(_, _, alpha)| *alpha).sum();
-        assert!(visible >= 0.99, "frame {}: the count dipped to {visible}: {:?}", n + 1, frame.numbers);
+        let page = frame.recommended_alpha / rest_alpha();
+        assert!(visible >= page - 0.01, "frame {}: the count dipped to {visible} on a page at {page}: {:?}", n + 1, frame.numbers);
         shared += usize::from(frame.numbers.len() == 2);
     }
     assert!(shared >= 4, "the two numbers share frames: that is a cross-fade, not a cut ({shared})");
@@ -831,7 +807,7 @@ fn a_count_of_another_width_dissolves_at_each_x_and_moves_nothing_else() {
             assert!(frame.labels.len() <= 2, "{to} frame {}: more than the two faces: {:?}", n + 1, frame.labels);
             if let [(x0, a0), (x1, a1)] = frame.labels[..] {
                 assert!([x0, x1].iter().all(|x| (x - from_x).abs() < 0.01 || (x - to_x).abs() < 0.01), "{to} frame {}: a face between the two x", n + 1);
-                assert!((a0 + a1 - rest_alpha()).abs() < 1e-3, "{to} frame {}: opacities {a0} + {a1} are not the resting one", n + 1);
+                assert!((a0 + a1 - frame.recommended_alpha).abs() < 1e-3, "{to} frame {}: opacities {a0} + {a1} are not the page's own", n + 1);
                 two += 1;
             }
         }

@@ -342,47 +342,45 @@ fn a_control_that_handles_a_direction_keeps_it_from_the_engine() {
     assert!(s.contains("keys=10"), "the control took it: {s}");
 }
 
-/// §6.2: the strip is the CONTAINER's group, contributed above the page's — UP from the row
-/// lands on the page's own pill (this fixture publishes none, so the nearest) — and the page gates
-/// it: a page snapped to its grid has no strip to reach.
-#[test]
-fn the_strip_is_the_containers_group_and_the_page_gates_it() {
-    let (mut d, mut rig, _) = booted();
-    d.nav.tabs.strip = vec![
-        StripMember::new(STRIP_BASE, Rect::new(100.0, 10.0, 160.0, 48.0)),
-        StripMember::new(STRIP_BASE + 1, Rect::new(280.0, 10.0, 160.0, 48.0)),
-        StripMember::new(STRIP_BASE + 2, Rect::new(460.0, 10.0, 160.0, 48.0)),
-    ];
-    let home = d.nav.top_page().unwrap().id;
-    d.set_focus(Some(FocusKey { entry: home, elem: 2 })); // the tile at x 400..580
-    d.frame(&mut rig, tick(16), vec![key(Key::Up, tick(16))], vec![], &mut NoTap);
-    assert_eq!(elem(&d), Some(STRIP_BASE + 2), "the pill over the tile");
-    d.frame(&mut rig, tick(32), vec![key(Key::Left, tick(32))], vec![], &mut NoTap);
-    assert_eq!(elem(&d), Some(STRIP_BASE + 1), "LEFT walks the strip");
-    d.frame(&mut rig, tick(48), vec![key(Key::Down, tick(48))], vec![], &mut NoTap);
-    assert_eq!(elem(&d), Some(1), "DOWN returns to the row under the pill");
-    let ev = events_of(&d, 0);
-    assert!(ev.matches("\"focus_moved\"").count() >= 3, "the owner heard every move: {ev}");
-
-    // the gate: a snapped page contributes no strip
-    let (mut d, mut rig) = boot(FixtureArg::Snapped);
-    d.nav.tabs.strip = vec![StripMember::new(STRIP_BASE, Rect::new(100.0, 10.0, 160.0, 48.0))];
-    let e = d.nav.top_page().unwrap().id;
-    d.set_focus(Some(FocusKey { entry: e, elem: 0 }));
-    d.frame(&mut rig, tick(16), vec![key(Key::Up, tick(16))], vec![], &mut NoTap);
-    assert_eq!(elem(&d), Some(0), "nothing above a snapped grid");
+fn rail(keys: &[u32]) -> Vec<StripMember<u32>> {
+    keys.iter().enumerate().map(|(i, &key)|
+        StripMember::new(key, Rect::new(-180.0, 60.0 + i as f32 * 90.0, 160.0, 48.0))).collect()
 }
 
 #[test]
-fn the_home_strip_walks_both_endpoints_for_every_type_composition() {
+fn the_rail_is_the_containers_group_and_the_page_gates_it() {
+    let (mut d, mut rig, _) = booted();
+    d.nav.tabs.strip = rail(&[STRIP_BASE, STRIP_BASE + 1, STRIP_BASE + 2]);
+    let home = d.nav.top_page().unwrap().id;
+    d.set_focus(Some(FocusKey { entry: home, elem: 0 }));
+    d.frame(&mut rig, tick(16), vec![key(Key::Up, tick(16))], vec![], &mut NoTap);
+    assert_eq!(elem(&d), Some(0), "Up never enters the rail");
+    d.frame(&mut rig, tick(32), vec![key(Key::Left, tick(32))], vec![], &mut NoTap);
+    assert_eq!(elem(&d), Some(STRIP_BASE + 1), "the item beside the tile");
+    d.frame(&mut rig, tick(48), vec![key(Key::Down, tick(48))], vec![], &mut NoTap);
+    assert_eq!(elem(&d), Some(STRIP_BASE + 2), "DOWN walks the rail");
+    d.frame(&mut rig, tick(64), vec![key(Key::Right, tick(64))], vec![], &mut NoTap);
+    assert_eq!(elem(&d), Some(0), "RIGHT returns to the tile it left");
+    let ev = events_of(&d, 0);
+    assert!(ev.matches("\"focus_moved\"").count() >= 3, "the owner heard every move: {ev}");
+
+    let (mut d, mut rig) = boot(FixtureArg::Snapped);
+    d.nav.tabs.strip = rail(&[STRIP_BASE]);
+    let e = d.nav.top_page().unwrap().id;
+    d.set_focus(Some(FocusKey { entry: e, elem: 0 }));
+    d.frame(&mut rig, tick(16), vec![key(Key::Left, tick(16))], vec![], &mut NoTap);
+    assert_eq!(elem(&d), Some(0), "a page that closes the rail has nothing to its left");
+}
+
+#[test]
+fn the_rail_walks_both_endpoints_for_every_type_composition() {
     for types in [vec![], vec![1], vec![2], vec![1, 2]] {
         let (mut d, mut rig) = boot(FixtureArg::Home);
         let entry = d.nav.top_page().unwrap().id;
         let mut keys = vec![STRIP_BASE + 4, STRIP_BASE]; // chip, Home
         keys.extend(types.into_iter().map(|id| STRIP_BASE + id));
-        keys.push(STRIP_BASE + 3); // Search is always the last destination
-        d.nav.tabs.strip = keys.iter().enumerate().map(|(i, &key)|
-            StripMember::new(key, Rect::new(100.0 + i as f32 * 180.0, 10.0, 160.0, 48.0))).collect();
+        keys.push(STRIP_BASE + 3);
+        d.nav.tabs.strip = rail(&keys);
         d.set_focus(Some(FocusKey { entry, elem: STRIP_BASE }));
         let mut ms = 0;
         let mut walk = |dir, expected| {
@@ -390,23 +388,19 @@ fn the_home_strip_walks_both_endpoints_for_every_type_composition() {
             d.frame(&mut rig, tick(ms), vec![key(dir, tick(ms))], vec![], &mut NoTap);
             assert_eq!(d.focus(), Some(FocusKey { entry, elem: expected }));
         };
-        walk(Key::Left, keys[0]);
-        walk(Key::Left, keys[0]);
-        for &expected in &keys[1..] { walk(Key::Right, expected); }
-        walk(Key::Right, *keys.last().unwrap());
-        for &expected in keys[..keys.len() - 1].iter().rev() { walk(Key::Left, expected); }
-        walk(Key::Left, keys[0]);
+        walk(Key::Up, keys[0]);
+        walk(Key::Up, keys[0]);
+        for &expected in &keys[1..] { walk(Key::Down, expected); }
+        walk(Key::Down, *keys.last().unwrap());
+        for &expected in keys[..keys.len() - 1].iter().rev() { walk(Key::Up, expected); }
+        walk(Key::Up, keys[0]);
     }
 }
 
 #[test]
 fn removing_a_preceding_tab_keeps_the_same_destination_focused() {
     let (mut d, mut rig) = boot(FixtureArg::Home);
-    d.nav.tabs.strip = vec![
-        StripMember::new(STRIP_BASE, Rect::new(100.0, 10.0, 160.0, 48.0)),
-        StripMember::new(STRIP_BASE + 1, Rect::new(280.0, 10.0, 160.0, 48.0)),
-        StripMember::new(STRIP_BASE + 2, Rect::new(460.0, 10.0, 160.0, 48.0)),
-    ];
+    d.nav.tabs.strip = rail(&[STRIP_BASE, STRIP_BASE + 1, STRIP_BASE + 2]);
     let home = d.nav.top_page().unwrap().id;
     let search = FocusKey { entry: home, elem: STRIP_BASE + 2 };
     d.set_focus(Some(search));
@@ -414,9 +408,9 @@ fn removing_a_preceding_tab_keeps_the_same_destination_focused() {
     d.nav.tabs.strip.remove(1);
     d.frame(&mut rig, tick(16), vec![], vec![], &mut NoTap);
     assert_eq!(d.focus(), Some(search), "position changed, destination identity did not");
-    d.frame(&mut rig, tick(32), vec![key(Key::Left, tick(32))], vec![], &mut NoTap);
-    assert_eq!(elem(&d), Some(STRIP_BASE), "LEFT walks surviving visual order, not key arithmetic");
-    d.frame(&mut rig, tick(48), vec![key(Key::Right, tick(48))], vec![], &mut NoTap);
+    d.frame(&mut rig, tick(32), vec![key(Key::Up, tick(32))], vec![], &mut NoTap);
+    assert_eq!(elem(&d), Some(STRIP_BASE), "UP walks surviving visual order, not key arithmetic");
+    d.frame(&mut rig, tick(48), vec![key(Key::Down, tick(48))], vec![], &mut NoTap);
     assert_eq!(d.focus(), Some(search));
 }
 
@@ -534,26 +528,24 @@ fn a_click_lands_where_the_half_tucked_bar_is_drawn_not_where_it_rests() {
     assert!(events_of(&d, 0).contains("\"activate\""), "a click on the drawn pill activates it");
 }
 
-/// A fully tucked bar is not drawn (the chrome pass skips it), so it is not clickable and not hoverable:
-/// the dispatcher publishes no stop for any of its members. Asserted on the map itself, not on a click
-/// at the resting rect, because the lift alone takes a fully tucked bar off canvas and a click there
-/// would miss either way; the withdrawal is the rule, the geometry only agrees with it.
 #[test]
-fn a_fully_tucked_bar_registers_no_pointer_stops_and_returns_with_the_scroll() {
+fn a_faded_out_rail_takes_no_click_and_its_stops_return_with_it() {
     let (mut d, mut rig) = boot(FixtureArg::Home);
     let members = publish_bar(&mut d);
     let chip = members[0];
-    draw_tucked(&mut d, &mut rig, 0.0);
-    assert_eq!(bar_stops(&d).len(), members.len(), "premise: an untucked bar registers the chip and every pill");
+    d.draw(&mut rig, true);
+    assert_eq!(bar_stops(&d).len(), members.len(), "premise: a drawn rail registers the chip and every item");
 
-    draw_tucked(&mut d, &mut rig, 1.0);
-    assert!(bar_stops(&d).is_empty(), "a fully tucked bar registers no stop: {:?}", bar_stops(&d));
+    rig.chrome_alpha = 0.0;
+    d.draw(&mut rig, true);
+    assert!(bar_stops(&d).is_empty(), "a faded-out rail registers no stop: {:?}", bar_stops(&d));
     assert!(d.input.hit.top_at(chip.drawn.cx(), chip.drawn.cy()).is_none());
     d.frame(&mut rig, tick(16), vec![click(chip.drawn.cx(), chip.drawn.cy(), tick(16))], vec![], &mut NoTap);
-    assert!(!events_of(&d, 0).contains("\"activate\""), "a click at the chip's resting place activates nothing");
+    assert!(!events_of(&d, 0).contains("\"activate\""), "a click at the chip's place activates nothing");
 
-    draw_tucked(&mut d, &mut rig, 0.0);
-    assert_eq!(bar_stops(&d).len(), members.len(), "the stops return as the page returns to its top");
+    rig.chrome_alpha = 1.0;
+    d.draw(&mut rig, true);
+    assert_eq!(bar_stops(&d).len(), members.len(), "the stops return as the rail fades back in");
 }
 
 /// **The rule is "drawn", not "lifted".** The nav's own chrome alpha (a page transition that fades the

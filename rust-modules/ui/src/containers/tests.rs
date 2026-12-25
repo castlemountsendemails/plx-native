@@ -128,8 +128,8 @@ fn the_page_pass_is_the_only_place_a_scrim_is_asked_for() {
 /// tree where the chip was lifted by `draw_lifts`: `lifted_opener` answered `None` for it, and the
 /// surface was never told where the chip is drawn.
 ///
-/// The lift lies on the presentation the chrome pass drew the bar with, so a TUCKED bar is lifted at
-/// its tucked position and alpha, and the surface hanging from it is handed that same rect before it
+/// The lift lies on the presentation the chrome pass drew the bar with,
+/// and the surface hanging from it is handed that same rect before it
 /// draws (`Screen::opener_rect`) for its morph to start and end on. A surfaces-only pass owes no lift.
 #[test]
 fn a_bar_opener_is_lifted_once_per_frame_by_the_opener_pass_on_the_live_presentation() {
@@ -154,15 +154,12 @@ fn a_bar_opener_is_lifted_once_per_frame_by_the_opener_pass_on_the_live_presenta
     d.draw(&mut rig, false);
     assert_eq!(rig.bar_lifts.len(), 2, "a surfaces-only pass owes none: the bar and its dim were not drawn");
 
-    // a half-tucked bar: the lift, and the rect the surface is told, are where the bar is drawn
-    let page = d.nav.tabs.stack.top_mut().unwrap().inst.as_mut().unwrap().screen.as_any_mut().unwrap();
-    page.downcast_mut::<crate::fixture::FixtureScreen>().expect("fixture screen").tuck = 0.5;
+    rig.chrome_alpha = 0.5;
     d.draw(&mut rig, true);
-    let lift = crate::screen::chrome_lift(0.5);
+    assert_eq!(rig.bar_lifts.len(), 3, "a half-faded bar is still lifted");
     let (_, presented) = *rig.bar_lifts.last().unwrap();
-    assert_eq!(presented.chrome_lift, lift, "the lift lies on the tucked presentation the chrome pass drew");
-    assert!((presented.chrome_alpha - 0.5).abs() < 1e-6, "…at its faded alpha");
-    assert_eq!(modal_of(&d, id).opener_seen.last().copied(), Some(crate::Rect::new(76.0, 40.0 - lift, 60.0, 60.0)),
+    assert!((presented.chrome_alpha - 0.5).abs() < 1e-6, "the lift lies on the faded presentation the chrome pass drew");
+    assert_eq!(modal_of(&d, id).opener_seen.last().copied(), Some(crate::Rect::new(76.0, 40.0, 60.0, 60.0)),
         "the surface is handed the live drawn rect of the opener");
 }
 
@@ -1957,28 +1954,16 @@ fn frozen_dispatch_skips_the_page_but_keeps_chrome_live() {
     assert_eq!(rig.chrome_draws, chrome + 1, "chrome is outside the captured page");
 }
 
-/// **A fully tucked chrome band declares nothing by RULE, not by geometry.** The Library lifts a
-/// tucked bar off canvas ([`crate::screen::chrome_lift`]) and `surface_with` clips what is off
-/// canvas away, so it declared no glass at tuck 1 only because of where the lift put it; the track
-/// still ran its draw (a `sample_ground` framebuffer copy and a glass declaration) at alpha 0.
-/// Were the lift removed (it once was, as "unused") the invisible bar would go on sourcing every
-/// scrolled frame. The dispatcher therefore draws no chrome at `chrome_alpha` 0, whatever the lift.
-///
-/// This is a FIXTURE frame, not a Library frame: `Bridge::draw_chrome` cannot run on a host (it
-/// measures real text with no font loaded), so `FixtureRig::chrome_glass` stands the bar's track
-/// in at its REST rect and ignores `chrome_lift`: the lift forced to 0.
 #[test]
-fn a_fully_tucked_chrome_band_is_not_drawn_at_all() {
+fn a_faded_out_chrome_band_is_not_drawn_at_all() {
     use crate::frame::backdrop::{self, Z};
     use crate::frame::glass::GlassPlan;
     let _guard = plx_base::testlock::serial();
     plx_machine::idle::frame_begin(1.0 / 60.0);
     let (mut d, mut rig, _) = booted();
     rig.chrome_glass = true;
-    let frame = |d: &mut Dispatcher<FixtureHost>, rig: &mut FixtureRig, tuck: f32| -> (usize, Vec<Z>) {
-        let entry = d.nav.tabs.stack.top_mut().expect("the booted page");
-        let page = entry.inst.as_mut().expect("mounted").screen.as_any_mut().expect("fixture page");
-        page.downcast_mut::<crate::fixture::FixtureScreen>().expect("fixture screen").tuck = tuck;
+    let frame = |d: &mut Dispatcher<FixtureHost>, rig: &mut FixtureRig, alpha: f32| -> (usize, Vec<Z>) {
+        rig.chrome_alpha = alpha;
         let before = rig.chrome_draws;
         let mut glass = GlassPlan::new();
         glass.sources.borrow_mut().begin(vec![]);
@@ -1990,9 +1975,9 @@ fn a_fully_tucked_chrome_band_is_not_drawn_at_all() {
         let bands = glass.sources.borrow().entries.keys().copied().collect();
         (rig.chrome_draws - before, bands)
     };
-    assert_eq!(frame(&mut d, &mut rig, 0.0), (1, vec![Z::CHROME]), "an untucked bar draws and declares its glass");
-    assert_eq!(frame(&mut d, &mut rig, 0.5), (1, vec![Z::CHROME]), "a half-tucked bar is still on screen");
-    assert_eq!(frame(&mut d, &mut rig, 1.0), (0, vec![]), "a fully tucked bar is not drawn: no glass, no entry");
+    assert_eq!(frame(&mut d, &mut rig, 1.0), (1, vec![Z::CHROME]), "the chrome draws and declares its glass");
+    assert_eq!(frame(&mut d, &mut rig, 0.5), (1, vec![Z::CHROME]), "half-faded chrome is still on screen");
+    assert_eq!(frame(&mut d, &mut rig, 0.0), (0, vec![]), "faded-out chrome is not drawn: no glass, no entry");
 }
 
 /// **A chrome frame the dispatcher skips leaves the bar's material Flat.** The material (flat capsule or
