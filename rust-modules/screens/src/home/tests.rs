@@ -2379,13 +2379,6 @@ fn a_row_whose_page_was_given_up_asks_again_on_the_next_focus_move_or_edge_press
     assert_eq!(requests, 3, "an edge press asks once more");
 }
 
-fn holds(out: &[Stamped<TestHost>]) -> Vec<(usize, usize)> {
-    out.iter().filter_map(|fx| match &fx.fx {
-        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Hold { lo, hi }))) => Some((*lo, *hi)),
-        _ => None,
-    }).collect()
-}
-
 #[test]
 fn a_held_right_over_a_sliding_window_never_moves_the_row_under_the_focus() {
     let _guard = plx_base::testlock::serial();
