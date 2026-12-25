@@ -168,8 +168,8 @@ impl HubsStore {
         crate::pms::seed_two_library_home_for_test(&mut self.state, sid, directory);
     }
 
-    /// Test hook: the Home a real library has, `items` Continue Watching episodes as the deck row
-    /// above one Recently Added shelf (`r1`..`r3`): see `crate::pms::seed_deck_home_for_test`.
+    /// Test hook: the Home a real library has, `items` Continue Watching episodes as the deck row:
+    /// see `crate::pms::seed_deck_home_for_test`.
     #[cfg(any(test, feature = "test-support"))]
     pub fn seed_deck_home_for_test(&mut self, items: usize) {
         let adapter = self.adapter_for_test();

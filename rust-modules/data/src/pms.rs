@@ -3950,7 +3950,7 @@ pub fn edit_test_item(state: &mut PmsState, rk: &str, edit: &dyn Fn(&mut PmsMovi
 
 /// Test hook: the Home a real library has: `items` Continue Watching EPISODES, each of its own show
 /// (`show<rk>`), as the source's preview with the deck PLACED (so Continue Watching is the deck row,
-/// row 0), above one Recently Added shelf (row 1). Settled and published.
+/// row 0). Settled and published.
 #[cfg(any(test, feature = "test-support"))]
 pub fn seed_deck_home_for_test(state: &mut PmsState, adapter: &Arc<PmsAdapter>, items: usize) {
     plx_base::testlock::assert_held("the pms hub catalog (seed_deck_home_for_test)");
@@ -3959,16 +3959,12 @@ pub fn seed_deck_home_for_test(state: &mut PmsState, adapter: &Arc<PmsAdapter>, 
         art: format!("/art/{rk}"), thumb: format!("/t/{rk}"), title: rk.clone(), kind: 3,
         show_rk: format!("show{rk}"), rk, ..PmsMovie::default()
     });
-    let mut recent = build_test(3).shelves.remove(0);
-    recent.hub_id = "home.movies.recent".into();
-    recent.title = "Recently Added".into();
-    for (i, item) in recent.items.iter_mut().enumerate() { Arc::make_mut(item).rk = format!("r{}", i + 1); }
     let mut source = Src::new(ServerId::UNSET, String::new());
     source.state = HubState::Ready;
     source.ledger = state.ledger.clone();
     source.last = Some(SourceBuild {
         cw: (1..=items).map(|i| CwItem { last_viewed_at: (1000 - i) as i64, m: card(i.to_string()), position: 0 }).collect(),
-        shelves: vec![recent],
+        shelves: Vec::new(),
         lane: Default::default(),
     });
     let mut srcs = vec![source];
