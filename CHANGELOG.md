@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.50] - 2026-12-25
+
+### Fixed
+- On a library's Recommended page, pressing Right from the nav rail should now go into the rows. Before, it did nothing if you had pressed Up while the page was still loading. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
 ## [0.2.49] - 2026-12-25
 
 ### Fixed
