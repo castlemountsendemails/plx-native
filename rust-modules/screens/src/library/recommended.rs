@@ -1082,6 +1082,7 @@ impl<H: LibraryLike> Focusable<H> for RecommendedScreen {
         for (index, row) in self.shelves.iter().enumerate() {
             let mut shelf = row_group(row.group, row.elems.len(), Rect::new(MARGIN_X,
                 shelf_y(&self.target_run, index, self.scroll_target) + CARD_DY, SCR_W - 2.0 * MARGIN_X, row_style(row).h), ElemKind::Card);
+            shelf.reachable = plx_ui::screen::AxisMask::BOTH;
             if let Some((group, elem)) = row.heading {
                 if let Some(rect) = self.heading_rect(index, cx, At::SpringTarget) {
                     out.push(plx_ui::linked_heading::group_spec(group, rect));
