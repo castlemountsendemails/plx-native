@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.49] - 2026-12-25
+
+### Fixed
+- On Home, the highlight should no longer go onto an invisible Play button, where OK started the first Continue Watching title straight away. It now goes to the first card, or to Home on the nav rail when there are no cards. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
 ## [0.2.48] - 2026-12-25
 
 ### Fixed
