@@ -1,5 +1,5 @@
 {
- "_comment": "Inputs of ci/gen-third-party-notices.py (THIRD-PARTY-NOTICES.md section 2.4). Versions are NOT here: they come from rust-modules/Cargo.lock and the std snapshot below. firetv_crates: rows for the crates only the Fire TV APK links (jni and what it pulls in); ci/gen-firetv-notices.py renders them into THIRD-PARTY-NOTICES-FIRETV.md and they stay in not_shipped for the webOS notices.",
+ "_comment": "Inputs of ci/gen-third-party-notices.py (THIRD-PARTY-NOTICES.md section 2.4). Versions are NOT here: they come from rust-modules/Cargo.lock and the std snapshot below. firetv_crates: rows for the crates only the Fire TV and Samsung APKs link (jni and what it pulls in; simdutf8 on arm64 only); ci/gen-firetv-notices.py renders them into THIRD-PARTY-NOTICES-FIRETV.md and they stay in not_shipped for the webOS notices.",
  "toolchain": {
   "pin": "1.99.1",
   "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
@@ -147,6 +147,11 @@
    "name": "log",
    "licence": "MIT OR Apache-2.0",
    "copyright": "2014 The Rust Project Developers"
+  },
+  {
+   "name": "simdutf8",
+   "licence": "MIT OR Apache-2.0",
+   "copyright": "Hans Kratz (the licence file names no holder)"
   },
   {
    "name": "thiserror",
