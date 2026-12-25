@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.46] - 2026-12-25
+
+### Updated
+- On Samsung phones and tablets the app signs in to Plex as "PlxNative (your device's name)", with Samsung and the model number, instead of as an Amazon Fire TV. Fire TV and LG are unchanged. Not yet tried on a device.
+
 ## [0.2.45] - 2026-12-25
 
 ### Added
