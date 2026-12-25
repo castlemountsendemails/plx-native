@@ -23,28 +23,23 @@ fn pending_home_grid_focus_wins_when_the_first_catalog_arrives() {
         assert!(rig.home_command(HomeCmd::FocusGrid { row: 0, col: 2 }));
         frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
         assert_eq!(rig.with_home(&d, |_, cx, _| cx.views.hubs.state), Some(plx_data::pms::HubState::Loading));
-        assert_eq!(rig.with_home(&d, |home, cx, _| home.hero_item::<AppHost>(cx).is_none()), Some(true));
 
         // The real bridge releases the retained command before this frame's Tick. Its nested
         // Enter has not reached the focus engine when Tick observes the first available CTA.
-        rig.stores.hubs.seed_grid_for_test(3, 4);
+        rig.stores.hubs.seed_for_test(4, plx_data::pms::HubState::Ready);
         frame(&mut d, &mut rig, AppArg::Home, tick(2), vec![]);
         assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)),
             Some(Some((0, 2))), "the first CTA must not override explicit grid intent; on_strip={on_strip}");
         assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
-        let hero = rig.with_home(&d, |home, cx, _| home.hero_item::<AppHost>(cx).unwrap().rk.clone());
 
-        // Ten seconds exceeds the hero's eight-second carousel period. Remaining in the grid
-        // must not silently restore Hero or start its periodic slideshow.
         for i in 3..628 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
         assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)), Some(Some((0, 2))));
         assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
-        assert_eq!(rig.with_home(&d, |home, cx, _| home.hero_item::<AppHost>(cx).unwrap().rk.clone()), hero);
     }
 }
 
 #[test]
-fn first_home_catalog_preserves_default_and_explicit_hero_seating() {
+fn the_first_home_catalog_seats_the_first_card_by_default_and_by_command() {
     let _guard = plx_base::testlock::serial();
     for commands in [
         vec![],
@@ -57,13 +52,13 @@ fn first_home_catalog_preserves_default_and_explicit_hero_seating() {
         rig.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Loading);
         frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
         assert_eq!(rig.with_home(&d, |_, cx, _| cx.views.hubs.state), Some(plx_data::pms::HubState::Loading));
-        let entry = d.nav.top_page().unwrap().id;
         d.set_focus_in(None, None);
         for command in &commands { assert!(rig.home_command(*command)); }
-        rig.stores.hubs.seed_grid_for_test(3, 4);
+        rig.stores.hubs.seed_for_test(4, plx_data::pms::HubState::Ready);
         frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
-        assert_eq!(d.focus(), Some(FocusKey { entry, elem: 0 }), "commands={commands:?}");
-        assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(0.0));
+        assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)),
+            Some(Some((0, 0))), "commands={commands:?}");
+        assert_eq!(rig.with_home(&d, |home, _, _| home.snap_target()), Some(1.0));
     }
 }
 
@@ -114,22 +109,21 @@ fn home_requests_keep_the_emitting_instance_and_captured_return_memory() {
 fn removed_home_items_recover_near_their_old_slot_after_live_or_evicted_return() {
     let _guard = plx_base::testlock::serial();
     for evict in [false, true] {
-        for (row, col, removed_hub, reordered, expected_row, expected_col, expected_rk) in [
-            (1, 2, false, false, 1, 2, "4"),
-            (1, 3, false, false, 1, 2, "3"),
-            (2, 2, true, false, 1, 2, "3"),
-            (1, 2, false, true, 1, 2, "1"),
+        for (col, reordered, expected_col, expected_rk) in [
+            (2, false, 2, "4"),
+            (3, false, 2, "3"),
+            (2, true, 2, "1"),
         ] {
             let mut d = Dispatcher::<AppHost>::new();
             let mut rig = Bridge::for_test(|| 0);
-            rig.stores.hubs.seed_grid_for_test(3, 4);
+            rig.stores.hubs.seed_for_test(4, plx_data::pms::HubState::Ready);
             frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
             if reordered { rig.stores.hubs.reverse_test_shelves(); }
             frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
             let entry = d.nav.top_page().unwrap().id;
             let instance = d.nav.instance_of(entry).unwrap();
             d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
-                Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row, col })))));
+                Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 0, col })))));
             for i in 2..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
             let removed_rk = rig.with_home(&d, |home, cx, focus|
                 home.focused_item::<AppHost>(focus, cx).unwrap().rk.clone()).unwrap();
@@ -141,15 +135,14 @@ fn removed_home_items_recover_near_their_old_slot_after_live_or_evicted_return()
                 d.prune(&report.unmounted);
             }
             assert_eq!(d.nav.entry(entry).unwrap().inst.is_none(), evict);
-            if removed_hub { rig.stores.hubs.seed_grid_for_test(2, 4); }
-            else { rig.stores.hubs.remove_test_item(&removed_rk); }
+            rig.stores.hubs.remove_test_item(&removed_rk);
             rig.capture_views(&mut d);
             d.request(MachineId::Nav, NavOp::PopTo(entry));
             let report = d.frame_with(&mut rig, tick(80), vec![], vec![], &mut NoTap, false);
             d.prune(&report.unmounted);
             rig.with_home(&d, |home, cx, focus| {
-                assert_eq!(home.grid_position::<AppHost>(focus, cx), Some((expected_row, expected_col)),
-                    "evict={evict}, old=({row},{col}), removed_hub={removed_hub}");
+                assert_eq!(home.grid_position::<AppHost>(focus, cx), Some((0, expected_col)),
+                    "evict={evict}, old column {col}, reordered={reordered}");
                 assert_eq!(home.focused_item::<AppHost>(focus, cx).unwrap().rk, expected_rk);
             }).unwrap();
         }
@@ -159,24 +152,28 @@ fn removed_home_items_recover_near_their_old_slot_after_live_or_evicted_return()
 #[test]
 fn mounted_home_navigation_stays_inside_a_full_or_oversized_catalog() {
     let _guard = plx_base::testlock::serial();
-    for offered in [16, 21] {
+    const FULL: usize = plx_data::pms::MAX_SHELF_ITEMS;
+    for offered in [FULL, FULL + 6] {
         let mut d = Dispatcher::<AppHost>::new();
         let mut rig = Bridge::for_test(|| 0);
-        rig.stores.hubs.seed_grid_for_test(offered, 3);
+        rig.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Loading);
         frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
+        rig.stores.hubs.seed_for_test(offered, plx_data::pms::HubState::Ready);
         frame(&mut d, &mut rig, AppArg::Home, tick(1), vec![]);
+        let at = |rig: &Bridge, d: &Dispatcher<AppHost>|
+            rig.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)).flatten();
+        assert_eq!(at(&rig, &d), Some((0, 0)), "offered={offered}: premise: Home seats its first card");
         let mut i = 2;
-        for row in 0..offered {
-            frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(Key::Down, tick(i)));
+        for col in 1..FULL {
+            frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(Key::Right, tick(i)));
             i += 1;
-            assert_eq!(rig.with_home(&d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)),
-                Some(Some((row, 0))), "offered={offered}, row={row}");
+            assert_eq!(at(&rig, &d), Some((0, col)), "offered={offered}, col={col}");
         }
         let last = d.focus();
-        for _ in 0..3 {
-            frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(Key::Down, tick(i)));
+        for key in [Key::Right, Key::Right, Key::Right, Key::Down, Key::Down, Key::Down] {
+            frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(key, tick(i)));
             i += 1;
-            assert_eq!(d.focus(), last, "DOWN cannot escape the final shelf");
+            assert_eq!(d.focus(), last, "offered={offered}: {key:?} cannot escape the last card");
         }
         let instance = d.nav.instance_of(last.unwrap().entry).unwrap();
         for (row, col) in [(usize::MAX, 0), (0, usize::MAX)] {
@@ -267,29 +264,19 @@ fn home_return_restores_the_offscreen_item_and_viewport_after_retention_or_evict
     for (evict, reorder) in [(true, false), (false, false), (true, true), (false, true)] {
         let mut d = Dispatcher::<AppHost>::new();
         let mut rig = Bridge::for_test(|| 0);
-        rig.stores.hubs.seed_grid_for_test(6, 24);
+        rig.stores.hubs.seed_for_test(24, plx_data::pms::HubState::Ready);
         frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
         d.nav.tabs.stack.transition = Box::new(plx_ui::containers::transition::Immediate);
         let home = d.nav.top_page().unwrap().id;
         let instance = d.nav.instance_of(home).unwrap();
         d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
-            Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 4, col: 18 })))));
-        // Home holds cards for the rows around the user and gives the rest up; this fixture has no
-        // server, so the rows that come back into the ring are answered here, each frame, as a
-        // server answers them. Nothing answers after the user leaves: what the return shows on its
-        // first frame is what Home still held.
-        for i in 1..80 {
-            rig.stores.hubs.land_kept_rows_for_test();
-            frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]);
-        }
+            Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 0, col: 18 })))));
+        for i in 1..80 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
         for i in 80..84 { frame(&mut d, &mut rig, AppArg::Home, tick(i), script_key(Key::Left, tick(i))); }
-        for i in 84..160 {
-            rig.stores.hubs.land_kept_rows_for_test();
-            frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]);
-        }
+        for i in 84..160 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
         let focus = d.focus().unwrap();
         let before = rig.with_home(&d, |s, cx, f| {
-            assert_eq!(s.grid_position::<AppHost>(f, cx), Some((4, 14)));
+            assert_eq!(s.grid_position::<AppHost>(f, cx), Some((0, 14)));
             assert!(!s.focused_item::<AppHost>(f, cx).unwrap().rk.is_empty(), "the card left must be a landed card");
             s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap()
         }).unwrap();
@@ -301,7 +288,7 @@ fn home_return_restores_the_offscreen_item_and_viewport_after_retention_or_evict
         }
         assert_eq!(d.nav.entry(home).unwrap().inst.is_none(), evict);
         if reorder {
-            rig.stores.hubs.reverse_test_hubs();
+            rig.stores.hubs.reverse_test_shelves();
             rig.capture_views(&mut d);
         }
         d.request(MachineId::Nav, NavOp::PopTo(home));
@@ -323,13 +310,14 @@ fn home_return_restores_the_offscreen_item_and_viewport_after_retention_or_evict
         }
         assert_eq!(d.focus(), Some(focus));
         let after = rig.with_home(&d, |s, cx, f| {
+            assert_eq!(s.grid_position::<AppHost>(f, cx), Some((0, if reorder { 9 } else { 14 })));
             assert_eq!(s.snap_target(), 1.0, "restored grid must not remain behind the hero");
             s.focused_rect::<AppHost>(f, cx, At::Drawn).unwrap()
         }).unwrap();
-        assert!((before.x - after.x).abs() < 1.0, "horizontal viewport changed: {} -> {}", before.x, after.x);
         if !reorder {
-            assert!((before.y - after.y).abs() < 1.0, "vertical viewport changed: {} -> {}", before.y, after.y);
+            assert!((before.x - after.x).abs() < 1.0, "horizontal viewport changed: {} -> {}", before.x, after.x);
         }
+        assert!((before.y - after.y).abs() < 1.0, "vertical viewport changed: {} -> {}", before.y, after.y);
     }
 }
 
@@ -398,7 +386,8 @@ fn library_publishes_the_actual_container_strip() {
     bridge.capture_chrome(&mut dispatcher);
     let base = plx_ui::dispatch::STRIP_BASE;
     assert_eq!(dispatcher.nav.tabs.strip.iter().map(|member| member.elem).collect::<Vec<_>>(),
-        vec![base + 4, base, base + 1, base + 2, plx_ui::widgets::TAB_KEY_WATCHLIST, base + 3]);
+        vec![base + 4, base, base + 3, plx_ui::widgets::TAB_KEY_WATCHLIST, plx_ui::widgets::tab_key_library(0),
+            plx_ui::widgets::tab_key_library(1), plx_ui::widgets::TAB_KEY_MORE]);
     assert_eq!(dispatcher.nav.tabs.strip_fallback, Some(base));
 }
 
@@ -464,9 +453,10 @@ fn removing_the_pressed_home_item_cancels_instead_of_activating_its_replacement(
     let mut rig = Bridge::for_test(|| 0);
     rig.stores.hubs.seed_for_test(3, plx_data::pms::HubState::Ready);
     frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
-    frame(&mut d, &mut rig, AppArg::Home, tick(1), script_key(Key::Down, tick(1)));
-    for i in 2..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    for i in 1..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
     let pressed = d.focus().unwrap();
+    assert_eq!(rig.with_home(&d, |home, cx, focus| home.focused_item::<AppHost>(focus, cx).map(|item| item.rk.clone())).flatten().as_deref(),
+        Some("1"), "premise: Home seats its first card");
     let mut down = script_key(Key::Ok, tick(40));
     down.truncate(1);
     frame(&mut d, &mut rig, AppArg::Home, tick(40), down);
@@ -493,8 +483,7 @@ fn a_midframe_reorder_keeps_painted_keys_matched_and_a_click_activates_the_seen_
     let mut rig = Bridge::for_test(|| 0);
     rig.stores.hubs.seed_for_test(3, plx_data::pms::HubState::Ready);
     frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
-    frame(&mut d, &mut rig, AppArg::Home, tick(1), script_key(Key::Down, tick(1)));
-    for i in 2..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
+    for i in 1..40 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
     let focus = d.focus().unwrap();
     let (stops, rect) = rig.with_home(&d, |home, cx, _| {
         assert_eq!(home.focused_item::<AppHost>(Some(focus), cx).unwrap().rk, "1");

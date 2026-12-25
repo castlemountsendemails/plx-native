@@ -24,8 +24,7 @@ fn walk_right_then_rest(w: &mut World, steps: usize, what: &str) {
 
 #[test]
 fn a_home_shelf_walked_with_a_held_key_leaves_every_released_card_at_exact_rest() {
-    let mut w = World::home_grid("route-rest-home", 3, 12);
-    w.press(Key::Down);
+    let mut w = World::home_deck("route-rest-home", 12);
     w.sole_card_off_rest("premise: the first shelf's first card holds focus and is the only one popped");
     walk_right_then_rest(&mut w, 8, "Home");
 }

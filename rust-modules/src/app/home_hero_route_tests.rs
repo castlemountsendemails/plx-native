@@ -143,8 +143,7 @@ fn grid_at(w: &World) -> Option<(usize, usize)> {
 
 /// The first shelf walked Right to its eighth card: the shelf holds an offset, and its third card
 /// stands where the first one would at rest. Returns that card's drawn centre x.
-fn walked_first_shelf(name: &str) -> (World, f32) {
-    let mut w = home_shelves_of(name, 12);
+fn walked_first_shelf(mut w: World) -> (World, f32) {
     for _ in 0..7 {
         w.press(Key::Right);
     }
@@ -177,7 +176,7 @@ fn third_card_drift(w: &mut World, key: Key, frames: u32, rest: f32, what: &str)
 /// button), which stands where it did.
 #[test]
 fn a_shelf_keeps_its_drawn_offset_when_focus_reaches_the_hero_by_up() {
-    let (mut w, rest) = walked_first_shelf("hh-offset-up");
+    let (mut w, rest) = walked_first_shelf(home_shelves_of("hh-offset-up", 12));
     let mut problems: Vec<String> = Vec::new();
     problems.extend(third_card_drift(&mut w, Key::Up, 40, rest, "Up to the billboard"));
     assert!(on_hero(&w), "premise: Up reached the billboard");
@@ -188,21 +187,15 @@ fn a_shelf_keeps_its_drawn_offset_when_focus_reaches_the_hero_by_up() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// **And by BACK from a deeper shelf**: the first shelf holds the offset it had been left with
-/// through the fold, and again through the dive.
 #[test]
-fn a_shelf_keeps_its_drawn_offset_when_focus_reaches_the_hero_by_back() {
-    let (mut w, rest) = walked_first_shelf("hh-offset-back");
-    w.press(Key::Down);
-    w.frames(150);
-    assert_eq!(grid_at(&w).map(|(row, _)| row), Some(1), "premise: Down reached the second shelf");
-    assert!((card_cx(&w, 0, 2) - rest).abs() <= 0.5, "premise: leaving the first shelf left its offset where it was");
+fn a_shelf_keeps_its_drawn_offset_when_back_takes_focus_to_the_rail() {
+    let (mut w, rest) = walked_first_shelf(World::home_deck("hh-offset-back", 12));
     let mut problems: Vec<String> = Vec::new();
-    problems.extend(third_card_drift(&mut w, Key::Back, 60, rest, "BACK to the billboard"));
-    assert!(on_hero(&w), "premise: BACK reached the billboard");
-    problems.extend(third_card_drift(&mut w, Key::Down, DIVE_FRAMES, rest, "Down from the billboard"));
-    if grid_at(&w) != Some((0, 2)) {
-        problems.push(format!("Down from the billboard landed on {:?}, not the third card, where it stood", grid_at(&w)));
+    problems.extend(third_card_drift(&mut w, Key::Back, 60, rest, "BACK to the rail"));
+    assert_eq!(w.elem(), Some(plx_screens::home::STRIP_HOME_ELEM), "premise: BACK reached the rail's Home item");
+    problems.extend(third_card_drift(&mut w, Key::Right, DIVE_FRAMES, rest, "Right from the rail"));
+    if grid_at(&w) != Some((0, 7)) {
+        problems.push(format!("Right from the rail landed on {:?}, not the eighth card, which focus left", grid_at(&w)));
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

@@ -120,12 +120,11 @@ fn a_deep_recommended_page_returns_from_detail_onto_the_same_card_with_its_shelv
 /// `activate_deck_card` passes this test.
 #[test]
 fn home_back_from_detail_lands_on_the_card_it_left_at_rest() {
-    let mut w = World::home_grid("route-home-return", 5, 8);
-    for _ in 0..3 { w.tap(Key::Down, 2); }
+    let mut w = World::home_deck("route-home-return", 8);
     for _ in 0..4 { w.tap(Key::Right, 2); }
     w.frames(60);
     let (at, rk) = w.home_card();
-    assert_eq!(at, Some((2, 4)), "premise: the walk ended on shelf 2, card 4");
+    assert_eq!(at, Some((0, 4)), "premise: the walk ended on the fifth card");
     w.sole_card_off_rest("premise: before Detail");
 
     // The Detail record is installed before the press, as `detail_with_disc` does it.

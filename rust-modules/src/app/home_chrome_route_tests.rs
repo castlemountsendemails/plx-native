@@ -15,6 +15,7 @@ use plx_ui::widgets::{CHIP_FRAME, TAB_TRACK_PAD, TOP_BAR_BOTTOM, TOP_BAR_Y};
 use plx_ui::Rect;
 
 pub(super) const TITLES: [&str; 6] = ["Shelf Alpha", "Shelf Bravo", "Shelf Charlie", "Shelf Delta", "Shelf Echo", "Shelf Foxtrot"];
+const DECK: &str = "Continue Watching";
 
 /// The three band heights the Under posters setting opens under the focused poster:
 /// `(name, title on, details, band)`.
@@ -76,7 +77,7 @@ pub(super) fn headings(w: &mut World) -> Vec<Heading> {
 fn headings_in(drawn: &Drawn) -> Vec<Heading> {
     let line = plx_ui::theme::size::HEADLINE as f32;
     drawn.runs.iter().filter_map(|run| {
-        let title = *TITLES.iter().find(|title| **title == run.text)?;
+        let title = *TITLES.iter().chain([&DECK]).find(|title| **title == run.text)?;
         Some(Heading { title, rect: Rect { h: run.at.h.max(line), ..run.at }, alpha: run.ink[3] })
     }).collect()
 }
@@ -98,33 +99,27 @@ pub(super) fn to_shelf(w: &mut World, n: usize) {
 fn a_resting_heading_is_always_clear_of_the_chrome_and_rests_where_it_did_whatever_the_band() {
     let band = chrome_band();
     let mut problems: Vec<String> = Vec::new();
-    let mut rested: Vec<(usize, &str, f32)> = Vec::new();
-    for shelf in [1usize, 2] {
-        for (setting, title, details, _) in SETTINGS {
-            let mut w = home_shelves(&format!("hc-rest-{shelf}-{}", setting.split(' ').next().unwrap_or("")));
-            let _cell = Cell::default();
-            set(&mut w, title, details);
-            to_shelf(&mut w, shelf);
-            w.frames(40);
-            let all = headings(&mut w);
-            for h in all.iter().filter(|h| drawn(h)) {
-                if overlaps(h.rect, CHIP_FRAME) {
-                    problems.push(format!("{setting}, focus on shelf {shelf}: the heading {:?} at y {:.1} stands under the account chip", h.title, h.rect.y));
-                } else if overlaps(h.rect, band) {
-                    problems.push(format!("{setting}, focus on shelf {shelf}: the heading {:?} at y {:.1} stands in the chrome's band", h.title, h.rect.y));
-                }
+    let mut rested: Vec<(&str, f32)> = Vec::new();
+    for (setting, title, details, _) in SETTINGS {
+        let mut w = World::home_deck(&format!("hc-rest-{}", setting.split(' ').next().unwrap_or("")), 3);
+        let _cell = Cell::default();
+        set(&mut w, title, details);
+        w.frames(40);
+        let all = headings(&mut w);
+        for h in all.iter().filter(|h| drawn(h)) {
+            if overlaps(h.rect, CHIP_FRAME) {
+                problems.push(format!("{setting}: the heading {:?} at y {:.1} stands under the account chip", h.title, h.rect.y));
+            } else if overlaps(h.rect, band) {
+                problems.push(format!("{setting}: the heading {:?} at y {:.1} stands in the chrome's band", h.title, h.rect.y));
             }
-            match all.iter().find(|h| h.title == TITLES[shelf] && drawn(h)) {
-                Some(focused) => rested.push((shelf, setting, focused.rect.y)),
-                None => problems.push(format!("{setting}, focus on shelf {shelf}: premise: the focused shelf's heading is not drawn")),
-            }
+        }
+        match all.iter().find(|h| h.title == DECK && drawn(h)) {
+            Some(focused) => rested.push((setting, focused.rect.y)),
+            None => problems.push(format!("{setting}: premise: the focused shelf's heading is not drawn")),
         }
     }
-    for shelf in [1usize, 2] {
-        let ys: Vec<f32> = rested.iter().filter(|r| r.0 == shelf).map(|r| r.2).collect();
-        if !ys.windows(2).all(|pair| (pair[0] - pair[1]).abs() < 0.5) {
-            problems.push(format!("focus on shelf {shelf}: the focused heading rests at one y whatever the Under posters band, got {ys:?}"));
-        }
+    if !rested.windows(2).all(|pair| (pair[0].1 - pair[1].1).abs() < 0.5) {
+        problems.push(format!("the focused heading rests at one y whatever the Under posters band, got {rested:?}"));
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -254,7 +249,7 @@ fn draw_and_glides(w: &mut World) -> (Drawn, bool) {
 /// **A held Right along a Home shelf glides the focused caption while the shelf headings stay clear
 /// of the chip.** The two were only ever graded apart: the glide DIRECT (`card_row`'s marquee tests),
 /// the headings on a page that scrolls vertically. Here a person holds Right along a shelf whose
-/// cards all carry a details line too long to hold, with the page resting on the third shelf: at every
+/// cards all carry a details line too long to hold: at every
 /// step of the walk the focused block is the setting's lines, the long line is a marquee that keeps
 /// gliding through the walk (the block's text is the same on every card, so its clock runs on), no
 /// heading is drawn over the chip, and the focused shelf's heading rests at one line whatever band the
@@ -270,16 +265,16 @@ fn a_held_right_along_a_home_shelf_glides_the_caption_without_a_heading_over_the
     const STEPS: usize = 6;
     let mut rested: Vec<(&str, f32)> = Vec::new();
     for (name, title, details) in WALKS {
-        let mut w = home_shelves_of(&format!("hc-walk-{name}"), 12);
+        let mut w = World::home_deck(&format!("hc-walk-{name}"), 12);
         describe_cards(&mut w, 12, &|m, _| { m.title = "Heat".into(); m.genre = Some(LONG_GENRE.into()); });
         let _cell = Cell::default();
         set(&mut w, title, details);
-        to_shelf(&mut w, 2);
         w.frames(40);
         let setting = format!("{name} (title {title}, details {details:?})");
         let want: Vec<&str> = title.then_some("Heat").into_iter().chain((details != Details::None).then_some(LONG_GENRE)).collect();
         // (the focused heading rises while focus is in the first slots: `heading_clearance`'s lift)
-        let rest = heading_y(&mut w, 2).unwrap_or_else(|| panic!("{setting}: premise: the focused shelf's heading is drawn"));
+        let rest = headings(&mut w).iter().find(|h| h.title == DECK && drawn(h)).map(|h| h.rect.y)
+            .unwrap_or_else(|| panic!("{setting}: premise: the focused shelf's heading is drawn"));
         rested.push((name, rest));
         let mut heading = rest;
         // The block is drawn for the first time (that keys the marquee's clock), and its rest beat passes
@@ -303,7 +298,7 @@ fn a_held_right_along_a_home_shelf_glides_the_caption_without_a_heading_over_the
             for h in headings_in(&frame).iter().filter(|h| overlaps(h.rect, CHIP_FRAME)) {
                 assert!(h.alpha <= 0.02, "{setting}, step {step}: the heading {:?} at {:?} is drawn at alpha {} over the chip (none allowed)", h.title, h.rect, h.alpha);
             }
-            let focused = headings_in(&frame).into_iter().find(|h| h.title == TITLES[2] && drawn(h))
+            let focused = headings_in(&frame).into_iter().find(|h| h.title == DECK && drawn(h))
                 .unwrap_or_else(|| panic!("{setting}, step {step}: the focused shelf's heading is drawn"));
             // It only ever comes down from the place it rested at, and by no more than the lift it gives up:
             // never up toward the chip, whatever the band or the glide under it.

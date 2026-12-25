@@ -3261,12 +3261,6 @@ fn locate_agrees_with_a_row_scan() {
 }
 
 /// Publish a `rows` x `items` grid into `s`, as one more provider publication.
-fn republish(s: &mut HomeScreen, state: &mut plx_data::pms::PmsState, adapter: &std::sync::Arc<plx_data::pms::PmsAdapter>, rows: usize, items: usize) {
-    plx_data::pms::seed_grid_for_test(state, adapter, rows, items);
-    let snapshot = plx_data::pms::hubs_snapshot(state);
-    s.sync_catalog(&cx(snapshot.view(), None));
-}
-
 fn republish_deck(s: &mut HomeScreen, state: &mut plx_data::pms::PmsState, adapter: &std::sync::Arc<plx_data::pms::PmsAdapter>, items: usize) {
     plx_data::pms::seed_for_test(state, adapter, items, plx_data::pms::HubState::Ready);
     let snapshot = plx_data::pms::hubs_snapshot(state);
@@ -3345,7 +3339,8 @@ fn restore_merges_saved_keys_without_duplicates() {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut a = HomeScreen::new(EntryId(7), InstanceId(9));
-    republish(&mut a, &mut state, &adapter, 3, 4);
+    republish_deck(&mut a, &mut state, &adapter, 4);
+    assert_eq!(a.rows.iter().map(|r| r.elems.len()).collect::<Vec<_>>(), [4], "premise: Home has cards");
     let memory = match <HomeScreen as Screen<TestHost>>::memory(&a) {
         PageMemory::Home(m) => m,
         _ => unreachable!(),
@@ -3375,17 +3370,19 @@ fn key_index_agrees_with_a_scan_of_the_table() {
     let mut state = plx_data::pms::PmsState::default();
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
-    for (rows, items) in [(3, 4), (5, 4), (2, 6)] {
-        republish(&mut s, &mut state, &adapter, rows, items);
+    for items in [4, 8, 6] {
+        republish_deck(&mut s, &mut state, &adapter, items);
     }
+    replace_every_deck_card(&mut s, &mut state, 0, None);
     let memory = match <HomeScreen as Screen<TestHost>>::memory(&s) {
         PageMemory::Home(m) => m,
         _ => unreachable!(),
     };
     let mut r = HomeScreen::new(EntryId(7), InstanceId(10));
     r.restore(&memory);
-    republish(&mut r, &mut state, &adapter, 4, 4);
-    for screen in [&s, &r] {
+    republish_deck(&mut r, &mut state, &adapter, 5);
+    for (screen, cards) in [(&s, 6), (&r, 5)] {
+        assert_eq!(screen.rows.iter().map(|r| r.elems.len()).collect::<Vec<_>>(), [cards], "premise: Home has cards");
         for key in screen.items.iter() {
             assert_eq!(screen.find_item(&key.identity), screen.items.iter().position(|k| k.identity == key.identity));
         }
@@ -3665,8 +3662,9 @@ fn a_stable_home_under_the_cap_prunes_nothing() {
     let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
     let mut s = HomeScreen::new(EntryId(7), InstanceId(9));
     let mut table: Vec<HomeItemKey> = Vec::new();
-    for (rows, items) in [(3, 4), (5, 4), (2, 6), (5, 4), (1, 1), (4, 5), (4, 5)] {
-        republish(&mut s, &mut state, &adapter, rows, items);
+    for items in [4, 8, 2, 8, 1, 5, 5] {
+        republish_deck(&mut s, &mut state, &adapter, items);
+        assert_eq!(s.rows.iter().map(|r| r.elems.len()).collect::<Vec<_>>(), [items], "premise: Home has cards");
         // Every earlier key is still there, in the same place, with the same elem; only
         // `last_row`/`last_col` follow the cards.
         assert!(s.items.len() >= table.len());

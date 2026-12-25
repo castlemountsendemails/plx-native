@@ -8,7 +8,6 @@
 //! Continue Watching tile keeps its time-left line under every details kind but Nothing.
 
 use super::*;
-use super::home_chrome_route_tests::{home_shelves_of, TITLES};
 use super::test_support::World;
 use plx_plex::plex::session::{UnderPosters, UnderPostersDetails as Details};
 
@@ -259,75 +258,66 @@ const TILES: [Tile; 8] = [
 /// itself, not a search for words), so a line nothing asked for fails the comparison.
 fn caption(w: &mut World) -> Vec<String> { w.drawn().caption_lines() }
 
-/// Home with the Continue Watching deck as row 0 and a Recently Added shelf as row 1, focused on the
-/// shelf's first poster (`r1`), which `edit` has made the kind of tile the test wants: a poster that
-/// carries no state, as the deck's episodes do.
 fn home_tile(name: &str, edit: fn(&mut plx_data::pms::PmsMovie)) -> World {
-    let mut w = World::home_with_disc(name, [7; 12]);
-    w.bridge.stores.hubs.seed_deck_home_for_test(1);
-    w.frames(30);
-    plx_data::pms::edit_test_item(w.bridge.stores.hubs.state_mut(), "r1", &edit);
-    w.frames(30);
-    w.press(Key::Down);
-    w.press(Key::Down);
+    let mut w = World::home_deck(name, 3);
+    describe_cards(&mut w, 3, &|m, _| edit(m));
+    w
+}
+
+fn recommended_tile(name: &str, edit: &dyn Fn(&mut plx_data::pms::PmsMovie)) -> World {
+    let mut w = World::recommended_pending(name);
+    {
+        let mut browse = w.bridge.stores.browse.borrow_mut();
+        browse.seed_named_shelves_for_test(0, &[("hub.recent", "", "Recently Added")], 3);
+        browse.edit_shelf_items_for_test(0, edit);
+    }
     w.frames(60);
     w
 }
 
-/// Home's focused tile, whatever its kind, says what the setting turns on: Title names the tile by
-/// the name a reader knows it by (a season by its SHOW), and the picked details line is the picked
-/// facts, or the tile's identity when it has none of them, never an open band over nothing.
+fn grade_tile(w: &mut World, name: &str, title_line: &str, details_lines: [&str; 4]) {
+    let _cell = Cell::default();
+    for (picker, details) in PICKERS.into_iter().zip(details_lines) {
+        for title in [true, false] {
+            set(w, title, picker);
+            let want: Vec<&str> = title.then_some(title_line).into_iter().chain([details]).collect();
+            assert_eq!(caption(w), want, "{name}: title {title}, details {picker:?}");
+        }
+    }
+    set(w, true, Details::None);
+    assert_eq!(caption(w), [title_line], "{name}: Title On with Nothing shows the name alone");
+    set(w, false, Details::None);
+    assert_eq!(caption(w), Vec::<String>::new(), "{name}: Title Off with Nothing shows nothing");
+}
+
 #[test]
 fn a_poster_shelf_tile_of_any_kind_never_leaves_a_turned_on_line_empty() {
     for tile in &TILES {
-        let mut w = home_tile(&format!("cap-kinds-{}", tile.name.replace(' ', "-")), tile.edit);
-        let _cell = Cell::default();
-        for (picker, details) in PICKERS.into_iter().zip(tile.details) {
-            for title in [true, false] {
-                set(&mut w, title, picker);
-                let want: Vec<&str> = title.then_some(tile.title).into_iter().chain([details]).collect();
-                assert_eq!(caption(&mut w), want, "{}: title {title}, details {picker:?}", tile.name);
-            }
-        }
-        set(&mut w, true, Details::None);
-        assert_eq!(caption(&mut w), [tile.title], "{}: Title On with Nothing shows the name alone", tile.name);
-        set(&mut w, false, Details::None);
-        assert_eq!(caption(&mut w), Vec::<String>::new(), "{}: Title Off with Nothing shows nothing", tile.name);
+        let slug = tile.name.replace(' ', "-");
+        grade_tile(&mut recommended_tile(&format!("cap-kinds-rec-{slug}"), &tile.edit), &format!("Recommended, {}", tile.name), tile.title, tile.details);
+    }
+    let new_episode = plx_platform::i18n::msg::widgets_card_show_new_episode("Severance");
+    let on_deck: [(&str, fn(&mut plx_data::pms::PmsMovie), &str, &str); 2] = [
+        ("a movie with a year only", bare_movie, "Heat", "1995"),
+        ("the next episode of a show", bare_episode, "Pilot", &new_episode),
+    ];
+    for (name, edit, title, details) in on_deck {
+        let slug = name.replace(' ', "-");
+        grade_tile(&mut home_tile(&format!("cap-kinds-home-{slug}"), edit), &format!("Home, {name}"), title, [details; 4]);
     }
 }
 
 // ── An item the server left untitled is still a card ────────────────────────────────────────────
 
-/// Home as one server's own `/hubs` answer builds it: the hubs go through the refresh's projection
-/// (`seed_hubs_response_for_test`), so a row the projection drops is not on the page, which the
-/// hand-built `edit_test_item` tiles above can never show.
-fn home_from_hubs(name: &str, hubs: &str) -> World {
-    let mut w = World::home_with_disc(name, [7; 12]);
-    let body = format!(r#"{{"MediaContainer":{{"Hub":{hubs}}}}}"#);
-    let mc = serde_json::from_str::<plx_plex::plex::Envelope>(&body).expect("a /hubs answer").media_container;
-    w.bridge.stores.hubs.seed_hubs_response_for_test(&mc);
-    w.frames(60);
-    w
-}
-
-/// **"Recently Added Seasons" draws a season the server gave no title** (the mock's
-/// `--caption-edge-cases` season 0). The projection used to drop any row with an empty `title`, so
-/// the season was not on Home at all and came back the moment it was titled; now it is the shelf's
-/// second poster and its caption says "Specials" itself, and the Title switch names its show.
 #[test]
-fn an_untitled_season_is_drawn_in_homes_recently_added_seasons() {
-    let hubs = r#"[
-      {"type":"movie","hubIdentifier":"home.movies.recent","title":"Recently Added","key":"/hubs/home/recentlyAdded",
-       "Metadata":[{"ratingKey":"1","type":"movie","title":"Heat","year":1995,"thumb":"/t/1","art":"/a/1"}]},
-      {"type":"season","hubIdentifier":"mock.seasons","title":"Recently Added Seasons","key":"/hubs/mock/seasons",
-       "Metadata":[{"ratingKey":"20","type":"season","title":"Season 1","index":1,"parentTitle":"The Office","thumb":"/t/20"},
-                   {"ratingKey":"21","type":"season","title":"","index":0,"parentTitle":"The Office","thumb":"/t/21"}]}]"#;
-    let mut w = home_from_hubs("untitled-season-home", hubs);
+fn an_untitled_season_is_drawn_in_recommendeds_recently_added_seasons() {
+    let mut w = recommended_tile("untitled-season-rec", &|m| {
+        let first = m.title.ends_with(" 0");
+        untitled_specials(m);
+        if first { m.title = "Season 1".into(); m.season_index = 1; }
+    });
     let _cell = Cell::default();
-    w.press(Key::Down);
-    w.press(Key::Down);
-    w.frames(60);
-    assert_eq!(caption(&mut w), ["Season 1"], "premise: the focus is on the Seasons shelf's first poster");
+    assert_eq!(caption(&mut w), ["Season 1"], "premise: the focus is on the shelf's first poster");
     w.press(Key::Right);
     w.frames(60);
     assert_eq!(caption(&mut w), ["Specials"], "the untitled season is the shelf's second poster, worded by its identity");
@@ -337,7 +327,7 @@ fn an_untitled_season_is_drawn_in_homes_recently_added_seasons() {
 
 // ── The setting and the walk, together, on Home ─────────────────────────────────────────────────
 
-/// Rewrite the cards with rating keys `1..=cols` (the keys every shelf of [`home_shelves_of`] shares)
+/// Rewrite the cards with rating keys `1..=cols`
 /// with `edit(card, rating key)`, and let the page take the publication in.
 pub(super) fn describe_cards(w: &mut World, cols: usize, edit: &dyn Fn(&mut plx_data::pms::PmsMovie, usize)) {
     for rk in 1..=cols {
@@ -382,59 +372,34 @@ fn a_setting_changed_under_a_kept_home_reaches_the_card_after_back() {
     }
 }
 
-/// **#861's rest and #859's band together on Home.** Each is pinned alone (`ui::card_row`'s rest on a
-/// row; `grade_shelf_bands` on a page that never walked): after a held Right along a long Home shelf,
-/// at a held remote's cadence, every card the walk released is at EXACT rest (`pop == 1.0`: the plain
-/// card program, not the focus program one ulp above it), only the card the walk landed on is popped,
-/// the block under it is the setting's lines and nobody else's, and the band the shelf opens under
-/// it is the setting's band (`band_open_for`: the next shelf's heading stands that far lower than
-/// under a closed band, before the walk and after it), its lines ending above that heading.
 #[test]
 fn a_released_poster_is_captioned_at_rest_after_a_held_walk() {
-    use plx_ui::cards::band_open_for;
+    use plx_ui::screen::Focusable;
     const STEPS: usize = 8;
-    // The pop of every card that is not at exactly 1.0, as `(shelf, card, pop)`.
-    let off_rest = |w: &World| -> Vec<(usize, usize, f32)> {
-        w.card_pops().iter().enumerate()
-            .flat_map(|(shelf, cards)| cards.iter().enumerate().filter(|(_, pop)| **pop != 1.0).map(move |(card, pop)| (shelf, card, *pop)))
-            .collect()
-    };
-    // Where the next shelf's heading stands, the focused shelf's lines ending above it. The page rests the
-    // focused shelf at one line whatever the band and a Right does not scroll it, so the next shelf is
-    // carried down by the band the setting opens and by nothing else. (The focused shelf's OWN heading
-    // is not a reference: `heading_clearance` lifts it ~17 px while focus is in the first two slots.)
-    let next_heading = |w: &mut World, setting: &str| {
-        let drawn = w.drawn();
-        let top = |text: &str| drawn.words.iter().find(|(words, _)| words == text).unwrap_or_else(|| panic!(
-            "{setting}: premise: the heading {text:?} is drawn: {:?}", drawn.words)).1.y;
-        let (from, to) = (top(TITLES[0]), top(TITLES[1]));
-        for run in drawn.runs.iter().filter(|run| run.at.y > from && run.at.y < to) {
+    let caption_in_band = |w: &mut World, band: f32, setting: &str| {
+        let card = w.bridge.with_home(&w.d, |home, cx, focus| Focusable::<AppHost>::place(home,
+            &focus.expect("a card holds focus").elem, cx, At::SpringTarget).expect("the page places it").rest_rect)
+            .expect("Home is on top");
+        for run in w.drawn().runs.iter().filter(|run| run.label) {
             let bottom = run.at.y + run.at.h.max(run.size as f32);
-            assert!(bottom <= to, "{setting}: {:?} ends at {bottom} under the next shelf's heading at {to}", run.text);
+            assert!(run.at.y >= card.y + card.h && bottom <= card.y + card.h + band,
+                "{setting}: {:?} stands from {} to {bottom}, outside the {band} px under the card's foot at {}", run.text, run.at.y, card.y + card.h);
         }
-        to
     };
     for (title, details, band) in [(true, Details::Genre, 112.0), (false, Details::YearLength, 80.0), (true, Details::None, 80.0), (false, Details::None, 0.0)] {
         let setting = format!("title {title}, details {details:?}");
-        let mut w = home_shelves_of(&format!("cap-rest-{title}-{details:?}"), 12);
+        let mut w = World::home_deck(&format!("cap-rest-{title}-{details:?}"), 12);
         describe_cards(&mut w, 12, &|m, rk| { facts(false)(m); m.title = format!("Card {rk}"); });
         let _cell = Cell::default();
-        set(&mut w, false, Details::None);
-        let closed = next_heading(&mut w, &setting);
         set(&mut w, title, details);
-        assert_eq!(off_rest(&w).len(), 1, "{setting}: premise: the first card holds focus and is the only one popped");
-        let before = next_heading(&mut w, &setting) - closed;
-        assert!((before - band_open_for(band)).abs() < 0.5, "{setting}: premise: before the walk the shelf opens {before} px, the {band} px band asks {}", band_open_for(band));
+        assert_eq!(w.sole_card_off_rest(&format!("{setting}: premise: the first card holds focus")), (0, 0));
+        caption_in_band(&mut w, band, &setting);
         for _ in 0..STEPS { w.tap(Key::Right, 2); }
         w.frames(120);
-        let off = off_rest(&w);
-        assert_eq!(off.len(), 1, "{setting}: after {STEPS} cards of a held walk only the focused card is off rest, got {off:?}");
-        let (shelf, card, pop) = off[0];
-        assert!(pop > 1.0 && (shelf, card) == (0, STEPS), "{setting}: the focused card is the popped one the walk landed on: {off:?}");
+        assert_eq!(w.sole_card_off_rest(&format!("{setting}: after {STEPS} cards of a held walk")), (0, STEPS));
         let line = match details { Details::Genre => Some(GENRE), Details::YearLength => Some(YEAR_LENGTH), _ => None };
-        let want: Vec<String> = title.then(|| format!("Card {}", card + 1)).into_iter().chain(line.map(str::to_owned)).collect();
-        assert_eq!(w.drawn().caption_lines(), want, "{setting}: only the landed poster is captioned, by the setting's lines");
-        let opened = next_heading(&mut w, &setting) - closed;
-        assert!((opened - band_open_for(band)).abs() < 0.5, "{setting}: the shelf opens {opened} px, the {band} px band asks {}", band_open_for(band));
+        let want: Vec<String> = title.then(|| format!("Card {}", STEPS + 1)).into_iter().chain(line.map(str::to_owned)).collect();
+        assert_eq!(caption(&mut w), want, "{setting}: only the landed poster is captioned, by the setting's lines");
+        caption_in_band(&mut w, band, &setting);
     }
 }

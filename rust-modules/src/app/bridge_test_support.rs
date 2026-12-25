@@ -212,7 +212,7 @@ fn pump_requests(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, mut item: Option
 /// `HomeReq::Detail` to `activate_home_item`, which finds the card in the published hubs and opens it with
 /// `input::activate_deck_card` and the page's `ReturnState`. This finds the card the same way and calls that
 /// same `activate_deck_card`, so `activate_card`'s and `open_detail`'s handling of the return state is the
-/// loop's. `from_deck` is false: a World's Home has no Continue Watching deck to press. It does NOT run
+/// loop's. It does NOT run
 /// `activate_home_item` itself, which takes the whole `App` this rig does not build, so a loop that dropped
 /// `ret` between `home_requests` and `activate_deck_card` is not caught by a test that uses this.
 fn perform_home_detail(pump: &mut Pump, now: u32, d: &mut Dispatcher<AppHost>, rig: &mut Bridge,
@@ -223,9 +223,10 @@ fn perform_home_detail(pump: &mut Pump, now: u32, d: &mut Dispatcher<AppHost>, r
         (0..view.hub_count()).find_map(|i| view.hub(i)?.items.iter()
             .find(|item| plx_plex::plex::same_item((item.sid, &item.rk), (sid, rk))).map(|item| (**item).clone()))
     }.expect("the card the request names is in the published hubs");
+    let from_deck = crate::app::content::home_menu_from_deck(&ret);
     // SAFETY: the player seam is this pump's own `NoSink` session (`Pump::new`).
     unsafe {
-        crate::app::input::activate_deck_card(&mut pump.ps, &mut pump.pa, &item, false, false,
+        crate::app::input::activate_deck_card(&mut pump.ps, &mut pump.pa, &item, from_deck, false,
             plx_screens::player::input::HUD_LINGER_MS, Some(ret), d, rig, &mut pump.menu_play_await, now);
     }
 }
@@ -480,6 +481,16 @@ impl World {
         let mut w = Self::scripted(name);
         w.bridge.stores.hubs.seed_grid_for_test(rows, cols);
         w.mount_home()
+    }
+
+    pub(super) fn home_deck(name: &str, cols: usize) -> World {
+        let mut w = Self::scripted(name);
+        w.bridge.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Loading);
+        let mut w = w.mount_home();
+        w.bridge.stores.hubs.seed_for_test(cols, plx_data::pms::HubState::Ready);
+        w.frames(60);
+        assert_eq!(w.home_card().0, Some((0, 0)), "premise: Home seats its first card");
+        w
     }
 
     /// Home shown over the seeded hubs and settled.

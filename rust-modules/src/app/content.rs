@@ -2554,7 +2554,7 @@ mod library_publication_tests {
     }
 }
 
-fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
+pub(super) fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
     let (Some(focus), PageMemory::Home(memory)) = (ret.focus, &ret.memory) else { return false };
     memory.items.iter().any(|key| key.elem == focus.elem && matches!(&key.identity,
         HomeItemIdentity::Item { hub: HomeHubIdentity::ContinueWatching, .. }))
