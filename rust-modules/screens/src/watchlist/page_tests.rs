@@ -1002,14 +1002,13 @@ fn the_grid_is_the_librarys_six_columns_at_pitch_285_from_y_244() {
 }
 
 /// **A scrolled page tucks the top chrome**, as the Library does: untucked at rest, fully tucked
-/// once the header has scrolled off. (It leaves no capsule behind: the next test.)
+/// once the header has scrolled off.
 #[test]
 fn the_top_chrome_tucks_once_the_header_has_scrolled_off() {
-    use plx_ui::screen::Screen;
     let mut h = Harness::new(tiles(24));
-    assert_eq!(Screen::<super::cards_harness::WatchHost>::chrome_tuck(&h.screen), 0.0, "at rest nothing is tucked");
+    assert_eq!(h.screen.probe_tuck(), 0.0, "at rest nothing is tucked");
     h.screen.jump_scroll(row_pitch());
-    assert_eq!(Screen::<super::cards_harness::WatchHost>::chrome_tuck(&h.screen), 1.0, "tucked once the first row has gone");
+    assert_eq!(h.screen.probe_tuck(), 1.0, "tucked once the first row has gone");
 }
 
 /// **A focused row below the first rests where the first row does** (owner finding 13): its
@@ -1045,40 +1044,28 @@ fn a_focused_row_below_the_first_rests_with_its_posters_at_244() {
     assert!(h.screen.scroll() < last as f32 * row_pitch(), "the end holds the scroll below the unclamped rest: {}", h.screen.scroll());
 }
 
-/// **The Watchlist has no capsule.** Its header names no library, so a scrolled page has nothing to
-/// restate: the chrome tucks and the 72 px fade of the ground takes the top edge, but no capsule
-/// (live glass at the board's x 96, y 54, 64 tall) and no "Watchlist 24" text stand over the rows.
-/// The Library draws the capsule only where its header names 2+ libraries; this page names none, so
-/// the one predicate (`plx_ui::scroll_chrome::capsule_shown`) says no here too.
+/// A scrolled page's top edge is the 72 px fade of the ground, over the rows.
 #[test]
-fn a_scrolled_watchlist_draws_the_top_fade_and_no_capsule() {
-    use plx_ui::scroll_capsule;
+fn a_scrolled_watchlist_draws_the_top_fade() {
+    use plx_ui::top_fade;
     let _g = plx_base::testlock::serial();
     let mut h = Harness::new(tiles(24));
     h.screen.jump_scroll(row_pitch());
     let paints = h.draw_paints();
     let fade = |p: &std::rc::Rc<plx_gfx::gfx::backdrop::Paint>| {
         let r = p.placed();
-        p.kind() == "rect" && r[0] == 0.0 && r[2] == plx_ui::consts::SCR_W && r[3] == scroll_capsule::FADE_STEP && r[1] < scroll_capsule::FADE_H
+        p.kind() == "rect" && r[0] == 0.0 && r[2] == plx_ui::consts::SCR_W && r[3] == top_fade::FADE_STEP && r[1] < top_fade::FADE_H
     };
-    assert_eq!(paints.iter().filter(|p| fade(p)).count(), (scroll_capsule::FADE_H / scroll_capsule::FADE_STEP) as usize,
-        "the tucked page's top fade stays (its strips down to FADE_H, no deeper: no capsule): {} paints", paints.len());
-    let capsule = paints.iter().filter(|p| p.kind() == "glass" && p.placed()[0] == scroll_capsule::X && p.placed()[1] == scroll_capsule::Y).count();
-    assert_eq!(capsule, 0, "no capsule glass at the board's x 96, y 54");
-    let in_capsule_band = |r: &plx_ui::Rect| r.y >= scroll_capsule::Y - 1.0 && r.y + r.h <= scroll_capsule::Y + scroll_capsule::H + 1.0;
-    let texts = h.draw_texts();
-    assert!(!texts.iter().any(|(t, r)| in_capsule_band(r) && (t == msg::watchlist_page_title() || t == "24")),
-        "and no name or count in the capsule's band: {texts:?}");
+    assert_eq!(paints.iter().filter(|p| fade(p)).count(), (top_fade::FADE_H / top_fade::FADE_STEP) as usize,
+        "the tucked page's top fade, its strips down to FADE_H: {} paints", paints.len());
 }
 
 /// **No scrolled rest shows the header under the chrome.** Walking down to the second row rests the
 /// page a whole row down (the row at the first row's y, 244): the header row leaves with the top
-/// chrome on the handoff's clock (`plx_ui::scroll_chrome`), so by that first rest it has gone and the
-/// strip has tucked. Frame by frame it only ever fades out on the way down (monotone, in several
+/// chrome on the handoff's clock (`plx_ui::scroll_chrome`), so by that first rest it has gone. Frame by frame it only ever fades out on the way down (monotone, in several
 /// frames, not cut), and it is the chrome's own alpha: the two are one value.
 #[test]
 fn a_scrolled_rest_leaves_no_header_under_the_chrome() {
-    use plx_ui::screen::Screen;
     let mut h = Harness::new(tiles(24));
     assert_eq!(h.screen.head_alpha(), 1.0);
     h.focus_index(6);
@@ -1086,57 +1073,34 @@ fn a_scrolled_rest_leaves_no_header_under_the_chrome() {
     for _ in 0..240 {
         h.run(1);
         seen.push(h.screen.head_alpha());
-        assert_eq!(h.screen.head_alpha(), 1.0 - Screen::<super::cards_harness::WatchHost>::chrome_tuck(&h.screen), "the header row is the chrome's own alpha");
+        assert_eq!(h.screen.head_alpha(), 1.0 - h.screen.probe_tuck(), "the header row is the chrome's own alpha");
     }
     let rest = h.screen.scroll();
     assert!((rest - row_pitch()).abs() < 0.5, "premise: the second row rests a whole row down, at {rest}");
-    assert!(Screen::<super::cards_harness::WatchHost>::chrome_tuck(&h.screen) > 0.99, "the strip is tucked at the first rest");
+    assert!(h.screen.probe_tuck() > 0.99, "the chrome is tucked at the first rest");
     assert_eq!(h.screen.head_alpha(), 0.0, "and the header is gone");
     let leaving: Vec<f32> = seen.iter().copied().filter(|a| *a > 0.0 && *a < 1.0).collect();
     assert!(leaving.len() >= 4 && leaving.windows(2).all(|w| w[1] < w[0]), "it fades out over several frames, never cut: {leaving:?}");
 }
 
-/// **The chrome comes back over a header that is still on its way down, never onto it.** From the
-/// second row's rest (chrome tucked, the header row far above the top) an Up to the first row sends
-/// the page home on its scroll spring while the chrome returns on the handoff's clock, decided on the
-/// key frame and not waiting for the scroll. So for a dozen frames the chrome is whole and the header
-/// row, riding the page, is still passing through the band the chip and the strip stand in: the
-/// profile chip painted over the page title ("D ist"; design review F3, the Watchlist's up-move).
-/// On every frame the title is drawn at all (`head_alpha`, the alpha the row's draw wears, above 2%)
-/// its text box must not meet the profile chip as the chrome pass draws it that frame (the resting
-/// [`plx_ui::widgets::CHIP_FRAME`] lifted by the tuck, as `NavPresentation::chrome_rect` does) while
-/// the chip is drawn; and the title arrives over more than a pop and is whole once the page is home.
-/// (The text census gives the title's place; the alpha is read from the page because the host
-/// harness's recording painter keeps no alpha: `draw_runs` without a discovery pass segfaults.)
+/// **The header row returns over several frames and is whole once the page is home.** From the second
+/// row's rest (the header gone) an Up to the first row sends the page home on its scroll spring while
+/// the header comes back on the handoff's clock.
 #[test]
-fn the_returning_chrome_never_draws_over_the_header_row_still_arriving() {
-    use plx_ui::screen::{chrome_lift, Screen};
+fn the_header_row_returns_over_several_frames_and_is_whole_once_the_page_is_home() {
     let _g = plx_base::testlock::serial();
     let mut h = Harness::new(tiles(24));
     h.focus_index(6);
     h.run(240);
-    let tuck = |h: &Harness| Screen::<super::cards_harness::WatchHost>::chrome_tuck(&h.screen);
-    assert!(tuck(&h) > 0.99, "premise: tucked at the second row's rest");
+    assert_eq!(h.screen.head_alpha(), 0.0, "premise: gone at the second row's rest");
     h.focus_index(0);
-    let title = msg::watchlist_page_title();
-    let (mut collided, mut arriving, mut chip_drawn) = (Vec::new(), 0, 0);
-    for n in 0..120 {
+    let mut arriving = 0;
+    for _ in 0..120 {
         h.run(1);
-        let tuck = tuck(&h);
-        let chip = plx_ui::widgets::CHIP_FRAME;
-        let chip = plx_ui::Rect { y: chip.y - chrome_lift(tuck), ..chip };
-        if tuck < 0.98 { chip_drawn += 1; }
         let alpha = h.screen.head_alpha();
         if alpha > 0.02 && alpha < 0.98 { arriving += 1; }
-        let Some((_, glyphs)) = h.draw_texts().into_iter().find(|(t, _)| t == title) else { continue };
-        let meets = glyphs.x < chip.x + chip.w && glyphs.x + glyphs.w > chip.x && glyphs.y < chip.y + chip.h && glyphs.y + glyphs.h > chip.y;
-        if tuck < 0.98 && alpha > 0.02 && meets {
-            collided.push(format!("frame {n}: tuck {tuck:.2}, chip y {:.0}..{:.0}, title alpha {alpha:.2} at y {:.0}..{:.0}", chip.y, chip.y + chip.h, glyphs.y, glyphs.y + glyphs.h));
-        }
     }
-    assert!(chip_drawn >= 8, "premise: the chip returned, over several frames ({chip_drawn})");
-    assert!(collided.is_empty(), "the chip is painted over the title: {collided:#?}");
-    assert!(arriving >= 3, "and the title arrives over more than a pop ({arriving} partial frames)");
+    assert!(arriving >= 3, "the title arrives over more than a pop ({arriving} partial frames)");
     assert!(h.screen.scroll().abs() < 0.5, "premise: the page is home");
     assert_eq!(h.screen.head_alpha(), 1.0, "and the header row is whole once it is there");
 }

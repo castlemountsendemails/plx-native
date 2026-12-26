@@ -537,8 +537,7 @@ fn footer_group_spec(measure: &dyn Measure) -> GroupSpec {
         kind: GroupKind::Row { wrap: false },
         seat: Seat::First,
         // Never a LEFT/RIGHT destination — there is nothing beside it, and a stray horizontal
-        // geometric search must not land here (`ui/geom.rs`'s `TabRow` sets the same mask for the
-        // same reason: a track with one row above it).
+        // geometric search must not land here.
         reachable: AxisMask::VERTICAL,
         edge: [
             EdgeRule::Geometric,

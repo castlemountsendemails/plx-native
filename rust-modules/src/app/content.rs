@@ -904,7 +904,7 @@ pub(crate) fn library_publish_shelves(
 }
 
 /// **The rest of a Library-family page's requests, performed** — the ones [`library_navigation`] left
-/// undone: the "+N" and Sort & Filter menus (`Menu`), a held poster's card menu (`ItemMenu`) and a
+/// undone: the Sort & Filter menu (`Menu`), a held poster's card menu (`ItemMenu`) and a
 /// poster press (`Detail`, `Play`), the last two through `Bridge::library_selection`, which reads the
 /// card from whichever Library-family page asked. The loop (`library_requests`) and the app-tier
 /// tests' pump (`test_support::Pump`) both call this, so a test that presses OK on a poster drives
@@ -929,10 +929,10 @@ pub(crate) unsafe fn library_page_request(
         LibraryReq::PublishShelves { .. } => unreachable!("`library_requests` publishes them"),
         LibraryReq::OpenListing { .. } | LibraryReq::BackToHome { .. } | LibraryReq::Tab(_) | LibraryReq::Account =>
             unreachable!("`library_navigation` performed it"),
-        LibraryReq::Menu { kind, anchor, target, folded, control } => {
+        LibraryReq::Menu { kind, anchor, target, control } => {
             pages.nav.next_style = plx_ui::containers::modal::Style::Compact;
             pages.request(source, NavOp::Present(AppArg::LibraryMenu(LibraryMenuArg {
-                host: instance, target, kind, anchor, folded,
+                host: instance, target, kind, anchor,
                 opener: Some((entry, control)),
             })));
         }

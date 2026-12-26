@@ -3,34 +3,6 @@
 use super::*;
 use crate::tile::Resume;
 
-/// The band's blurred region, in authored px^2, for a track `w` wide with the chip unfurled
-/// beside it — through **`gfx`'s own `blur_region` and `blur_region_union`**, not a copy of them.
-///
-/// The copy is the thing to avoid here and there is a measurement to prove it: this test's
-/// predecessor modelled the region inline and left the screen CLAMP out, which priced the tab
-/// track at `(940+176) x 252` = 281k px^2 where the rising region is `1116 x 200` = 223k — a 26%
-/// over-estimate that sat under a passing assertion for as long as the limit existed, and the
-/// reason the old limit read as if it had only ~7% of headroom when it had far more. Both
-/// surfaces are grown `gfx::BLUR_MARGIN` a side (`blur_region` is the rising, upper-bound region; a band that never rises is grabbed only `BLUR_REACH`) and then clamped to the screen, so the capsule
-/// at x=96 puts the union's left edge at 8 (`BAND_REGION_X0`), the band at y=36 puts its top on 0
-/// and makes it 200 tall
-/// rather than 252. That is `blur_region`'s business, and it is now asked rather than restated.
-///
-/// The rects are the DRAWN ones: `chip_cap` at rest with a name at its budget, and the centred
-/// track `draw_tab_row` builds. Only the chip's left edge reaches the union — the capsule grows
-/// rightward and the clearance keeps its right edge inside the track's — so the pair prices the
-/// same at every point of the unfurl, which is why one number can stand for the band.
-pub(super) fn band_region(w: f32) -> f32 {
-    let (h, y) = (TAB_PILL_H + 2.0 * TAB_TRACK_PAD, TOP_BAR_Y - TAB_TRACK_PAD);
-    let track = plx_gfx::gfx::blur_region((crate::consts::SCR_W - w) * 0.5, y, w, h);
-    let cap = chip_cap(1.0, CHIP_NAME_MAX);
-    let chip = plx_gfx::gfx::blur_region(cap.x, cap.y, cap.w, cap.h);
-    let u = plx_gfx::gfx::blur_region_union(track, chip);
-    u[2] * u[3]
-}
-
-
-
 // ── The poster's state mark: one vocabulary, one mark at a time ───────────────────────────
 //
 // `card` needs a GL context, so the CHOICE is what a host test can reach — and the choice is
@@ -153,25 +125,21 @@ pub(super) fn detail_title_cap_top() -> f32 {
 }
 
 /// A spread of pill widths. Deliberately wider than the device's (a real "TV" pill measures
-/// ≈67px at `size::BODY`, "Kids & Family Movies" ≈350) so a modest pill count crosses
-/// [`TAB_VIEW_MAX`] and the overflow arithmetic is exercised without inventing 30 libraries —
-/// the thresholds below are therefore about the geometry, not about a particular server.
+/// ≈67px at `size::BODY`, "Kids & Family Movies" ≈350): the thresholds below are about the
+/// geometry, not about a particular server.
 pub(super) fn widths_for(n: usize) -> Vec<f32> {
     (0..n).map(|i| 140.0 + (i % 5) as f32 * 60.0).collect()
 }
 
 // `Spring::step` is `gfx::spring`, pure and already driven frame-by-frame by `card_row.rs`'s
-// tests, so capsule MOTION is fully host-testable. What is not: anything through
-// `with_tab_metrics` (it measures with SDL2_ttf), which is why these drive the pure
-// `Capsule`/`TabStrip` against `widths_for` spans instead of the real row.
+// tests, so capsule MOTION is fully host-testable against `widths_for` spans.
 
 /// One frame at the app's own cadence, the value `card_row.rs`'s tests step with.
 pub(super) const DT: f32 = 1.0 / 60.0;
 
-/// Pill `i`'s content-space `(x, w)` in the fixture strip — the same pair
-/// [`StripRender::update`] hands the strip, built from the same two functions.
+/// Pill `i`'s content-space `(x, w)` in the fixture strip, its pills [`STRIP_GAP`] apart.
 pub(super) fn span_of(w: &[f32], i: usize) -> (f32, f32) {
-    (tab_pill_x(w, i), w[i])
+    (w[..i].iter().map(|v| v + STRIP_GAP).sum(), w[i])
 }
 
 /// The capsule/strip tests drive `Capsule::step`, whose landing frame `Spring::jump`s — and

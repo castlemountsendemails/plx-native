@@ -684,7 +684,7 @@ fn actual_sort_menu_traps_engine_navigation_in_its_own_entry() {
     let owner = InputOwner::Entry(entry);
     let arg = crate::registry::LibraryMenuArg { host: InstanceId(19),
         target: page.address(&fixture.cx(None)).unwrap(), kind: crate::registry::LibraryMenuKind::Sort,
-        anchor: [0; 4], folded: Vec::new(), opener: None };
+        anchor: [0; 4], opener: None };
     let mut menu = menu::LibraryMenu::new(entry, arg);
     let mut out = Vec::new();
     let mut present = plx_machine::present::Present::new();
@@ -795,24 +795,8 @@ fn published_library_projection_and_layout_enter_canonical_state() {
     page.target_layout.rows += 1;
     assert_ne!(prior, hash(&page), "target document geometry determines reveal and placement");
     let prior = hash(&page);
-    page.libraries.push((MORE, usize::MAX));
-    assert_ne!(prior, hash(&page), "bounded favorite window determines available controls");
-    let prior = hash(&page);
     page.readout = Readout::Failed;
     assert_ne!(prior, hash(&page), "failure control availability is logical state");
-}
-
-#[test]
-fn a_pending_library_switch_enters_canonical_state() {
-    let hash = |page: &LibraryScreen| {
-        let mut c = Canon::new();
-        page.write(&mut c);
-        c.finish()
-    };
-    let mut page = LibraryScreen::new(ENTRY, InstanceId(19), SecKind::Movie);
-    let initial = hash(&page);
-    page.switched = true;
-    assert_ne!(initial, hash(&page), "the header-focus-keeping switch changes subsequent frames");
 }
 
 #[test]
@@ -824,22 +808,21 @@ fn pending_semantic_commits_change_the_library_state_hash() {
     }
     let mut page = LibraryScreen::new(ENTRY, InstanceId(19), SecKind::Movie);
     let empty = hash(&page);
-    let section = SectionTarget { epoch: 1, index: 0,
-        identity: LibrarySectionIdentity { sid: plx_plex::plex::ServerId::from_raw(0), key: 1 }, kind: SecKind::Movie };
-    page.pending.request_section(section.clone());
-    let with_section = hash(&page);
-    assert_ne!(empty, with_section, "a next-frame section commit must enter canonical state");
-    page.pending.request_section(SectionTarget { epoch: 2, ..section.clone() });
-    assert_ne!(with_section, hash(&page), "epoch refusal changes the next commit");
-    page.pending.request_section(SectionTarget { identity: LibrarySectionIdentity {
-        sid: plx_plex::plex::ServerId::from_raw(1), key: 1 }, ..section });
-    assert_ne!(with_section, hash(&page), "same section key on another server is a different commit");
     let target = GridTarget { epoch: 1, sid: plx_plex::plex::ServerId::from_raw(0), section: 1, query: 1 };
+    let mut of = |target: GridTarget| {
+        page.pending.request_grid(target, GridAction::Unwatched { desired: true });
+        hash(&page)
+    };
+    let queued = of(target.clone());
+    assert_ne!(empty, queued, "a next-frame commit must enter canonical state");
+    assert_ne!(queued, of(GridTarget { epoch: 2, ..target.clone() }), "epoch refusal changes the next commit");
+    assert_ne!(queued, of(GridTarget { sid: plx_plex::plex::ServerId::from_raw(1), ..target.clone() }),
+        "same section key on another server is a different commit");
     let actions = [GridAction::Unwatched { desired: true }, GridAction::Unwatched { desired: false },
         GridAction::Sort { key: "titleSort".into(), desc: false }, GridAction::Sort { key: "titleSort".into(), desc: true },
         GridAction::Sort { key: "addedAt".into(), desc: true }, GridAction::Genre { id: None },
         GridAction::Genre { id: Some("7".into()) }];
-    let mut hashes = vec![empty, with_section];
+    let mut hashes = vec![empty];
     for action in actions {
         page.pending.request_grid(target.clone(), action);
         let next = hash(&page);
@@ -1034,8 +1017,7 @@ fn header_controls_sit_in_the_header_row_left_to_right() {
     for elem in page.toolbar_elems() {
         let rect = page.place(elem, &cx, At::Drawn).unwrap().rect;
         assert!(rect.x >= last, "{elem}: controls read left to right without overlap");
-        let lowered = if page.libraries.is_empty() { layout::SINGLE_LIBRARY_DY } else { 0.0 };
-        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + lowered + plx_ui::page_header::HEIGHT * 0.5 - page.scroll.pos);
+        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + layout::SINGLE_LIBRARY_DY + plx_ui::page_header::HEIGHT * 0.5 - page.scroll.pos);
         last = rect.x + rect.w;
     }
 }
@@ -1306,8 +1288,7 @@ fn a_single_favourite_library_draws_no_selector() {
             kind: SecKind::Movie, row: plx_data::browse::SrcRow { section: 0, title: "Cinema".into(),
                 pinned: true, current: true, ..Default::default() } }]);
     let page = fixture.screen();
-    assert!(page.libraries.is_empty(), "a lone favourite must clear the selector");
-    assert!(page.layout.libraries, "the header row is always reserved, names or not");
+    assert!(page.layout.libraries, "the header row is always reserved");
     let cx = fixture.cx(None);
     let mut groups = Vec::new();
     page.groups(&cx, &mut groups);
@@ -1315,31 +1296,8 @@ fn a_single_favourite_library_draws_no_selector() {
     let mut draw = DrawFrame::new(&cx, plx_ui::Painter::root());
     page.record_stops(&mut draw);
     let stops = draw.into_stops();
-    assert!(!stops.iter().any(|stop| region_of_elem(stop.key.elem) == Some(KeyRegion::Library)),
+    assert!(stops.iter().all(|stop| region_of_elem(stop.key.elem).is_some() || page.toolbar_elems().contains(&stop.key.elem)),
         "no pointer stop is registered for the selector row");
-}
-
-#[test]
-fn favorite_library_row_uses_shared_strip_geometry_and_incoming_type() {
-    let _guard = plx_base::testlock::serial();
-    let mut fixture = Fixture::new();
-    let sid = plx_plex::plex::ServerId::from_raw(0);
-    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, (0..4).map(|i|
-        plx_data::browse::view::SectionView { sid: Some(sid), key: i as i64 + 1,
-            kind: if i < 2 { SecKind::Movie } else { SecKind::Show },
-            row: plx_data::browse::SrcRow { section: i, title: format!("Library {i}"), pinned: true,
-                current: i == 0, ..Default::default() } }).collect());
-    let mut page = fixture.screen();
-    let cx = fixture.cx(None);
-    for (elem, _) in page.libraries.clone() {
-        let rect = page.place(&elem, &cx, At::Drawn).unwrap().rect;
-        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + plx_ui::page_header::HEIGHT * 0.5, "names sit in the header row");
-    }
-    page.pending.request_section(SectionTarget { epoch: 1, index: 3,
-        identity: LibrarySectionIdentity { sid, key: 4 }, kind: SecKind::Show });
-    page.sync(&cx);
-    assert_eq!(page.libraries.iter().map(|(_, section)| *section).collect::<Vec<_>>(), vec![2, 3],
-        "the favorite row must not keep movie libraries beneath the incoming Shows type");
 }
 
 #[test]

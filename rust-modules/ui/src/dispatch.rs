@@ -281,17 +281,16 @@ pub trait Rig<H: Host> {
     /// Shared chrome draws after its page and before surfaces, using a captured vocabulary.
     fn draw_chrome(&mut self, _arg: &H::Arg, _parts: &CxParts<H::Elem>,
         _nav: super::screen::NavPresentation, _glass: Option<&mut super::frame::glass::GlassPlan>) {}
-    /// **Where the shared bar's member `elem` is DRAWN this frame**, under `presented` (the host page's
-    /// tuck, [`chrome_presented`]): its resting rect through the tuck, the rect the lit copy of an
-    /// opener is drawn at and a surface's morph starts and ends on. `None` for a rig with no such
-    /// member (the default).
-    fn bar_member_rect(&self, _elem: H::Elem, _presented: super::screen::NavPresentation) -> Option<super::Rect> { None }
+    /// **Where the nav rail's member `elem` is DRAWN this frame**: the rect the lit copy of an opener is
+    /// drawn at and a surface's morph starts and ends on. `None` for a rig with no such member (the
+    /// default).
+    fn bar_member_rect(&self, _elem: H::Elem) -> Option<super::Rect> { None }
     /// **Redraw the bar member `elem` lit above the dim AND the panel** (the Z::OPENER lift pass, for
     /// a surface whose [`Screen::bar_opener`] is that member — the profile chip), at the position and
     /// alpha the chrome pass drew it with (`presented`), on `ground`, the stack's latched underlay
-    /// field (the frozen ground; no live glass over a page), and `material`, this frame's tab face.
+    /// field (the frozen ground; no live glass over a page).
     fn lift_bar_member(&mut self, _elem: H::Elem, _presented: super::screen::NavPresentation,
-        _material: Option<plx_gfx::gfx::GlassFace>, _ground: &super::underlay::UnderlayField) {}
+        _ground: &super::underlay::UnderlayField) {}
     /// Coexistence adapter for a legacy overlay which freezes an owned host (phase 10 retirement).
     fn page_updates(&self) -> bool { true }
     /// The application lifts its legacy host-cache cull before drawing an owned surface.
@@ -311,15 +310,6 @@ pub trait Rig<H: Host> {
     /// BACK at the root of the root stack (§3.4): the application decides — the platform's Home
     /// on the television (`root_back_tests`); nothing, by default, in a fixture.
     fn back_at_root(&mut self) {}
-}
-
-/// **The nav rail as the page on top presents it this frame, or `None` when it is not drawn.**
-/// The rail ignores a page's [`Screen::chrome_tuck`]: it stays on screen while the page scrolls.
-/// The chrome pass and the rail's pointer stops both ask THIS, so what is clickable is what is drawn.
-fn chrome_presented<H: Host>(navigation: super::screen::NavPresentation, _screen: &dyn Screen<H>)
-    -> Option<super::screen::NavPresentation>
-{
-    navigation.chrome_drawn().then_some(navigation)
 }
 
 pub struct Split<'a, H: Host> {
@@ -1479,23 +1469,21 @@ where
         report
     }
 
-    /// **The shared bar's pointer stops, AS DRAWN.** The strip's members are published at their RESTING
-    /// rects every frame; the bar the page tucks is drawn lifted (or not at all), so each stop is the
-    /// member's rect through [`NavPresentation::chrome_rect`] of the same [`chrome_presented`] the chrome
-    /// pass asked, and a bar that is not drawn has none: it can neither be clicked nor hovered into
-    /// focus. A folded page disables hover seating, but its visible controls retain direct clicks (the
-    /// legacy Home bar allowed clicks from the grid too).
+    /// **The nav rail's pointer stops, AS DRAWN.** A rail that is not drawn
+    /// ([`NavPresentation::chrome_drawn`](super::screen::NavPresentation::chrome_drawn), which the
+    /// chrome pass asks too) has none: it can neither be clicked nor hovered into focus. A folded page
+    /// disables hover seating, but its visible controls retain direct clicks (the legacy Home bar
+    /// allowed clicks from the grid too).
     fn bar_stops(nav: &Navigation<H>, owner: Option<EntryId>, navigation: super::screen::NavPresentation)
         -> Vec<Stop<H::Elem>>
     {
         let Some(entry) = nav.tabs.stack.top().filter(|entry| owner == Some(entry.id)) else { return Vec::new() };
         let Some(inst) = entry.inst.as_ref().filter(|i| i.screen.hit_source() == HitSource::Engine) else { return Vec::new() };
-        let Some(bar) = chrome_presented::<H>(navigation, &*inst.screen) else { return Vec::new() };
+        if !navigation.chrome_drawn() { return Vec::new(); }
         let hover = if inst.screen.strip_reachable() { super::screen::Hover::Focus } else { super::screen::Hover::Ignore };
         nav.tabs.strip.iter().map(|member| Stop {
             key: FocusKey { entry: entry.id, elem: member.elem },
-            rect: bar.chrome_rect(member.drawn), rest_rect: bar.chrome_rect(member.target),
-            clip: bar.chrome_rect(member.clip),
+            rect: member.drawn, rest_rect: member.target, clip: member.clip,
             hover, activate: Activate::Direct,
         }).collect()
     }
@@ -1529,16 +1517,15 @@ where
         // decide nor re-take: they redraw the page the visible pass is about to show.
         let target = self.lift_target();
         let page_lift = target.filter(|t| !t.2).map(|(entry, key, _)| (entry, key));
-        // A bar member (the profile chip) is lifted by the same pass, drawn where the chrome pass
-        // drew it: the host page's tuck is part of that, and the surface hanging from it is told
-        // the rect (`Screen::opener_rect`) before it draws, so its morph rides the live opener.
+        // A rail member (the profile) is lifted by the same pass, drawn where the chrome pass drew it:
+        // the surface hanging from it is told the rect (`Screen::opener_rect`) before it draws, so its
+        // morph rides the live opener.
         let bar_lift = target.filter(|t| t.2).and_then(|(entry, key, _)| {
             let elem = key?.elem;
-            let host = self.nav.tabs.stack.top().filter(|e| e.id == entry)?.inst.as_ref()?;
-            let presented = chrome_presented::<H>(navigation, &*host.screen)?;
-            Some((elem, presented, rig.bar_member_rect(elem, presented)))
+            self.nav.tabs.stack.top().filter(|e| e.id == entry && e.inst.is_some())?;
+            navigation.chrome_drawn().then(|| (elem, rig.bar_member_rect(elem)))
         });
-        if let Some((_, _, Some(rect))) = bar_lift {
+        if let Some((_, Some(rect))) = bar_lift {
             for s in &mut self.nav.modals.surfaces {
                 if let Some(inst) = s.entry.inst.as_mut().filter(|i| i.screen.bar_opener().is_some()) {
                     inst.screen.opener_rect(rect);
@@ -1741,17 +1728,9 @@ where
                         chrome_parts.focus = input.engine.read(chrome_parts.owner);
                         drop(page_cx);
                         let _chrome_layer = backdrop::layer(Z::CHROME, true);
-                        // **A band that is fully faded is not drawn: by rule, not by where the lift
-                        // put it.** The tuck lifts the bar off canvas, which clips its glass away,
-                        // but its draw still queued `sample_ground` framebuffer copies and a glass
-                        // declaration at alpha 0; with the lift gone it would source every scrolled
-                        // frame, invisibly. The same rule withdraws the strip's pointer stops below
-                        // (`chrome_presented`), and a skipped frame publishes no material, so the
-                        // band's goes back to Flat rather than staying on the last drawn frame's face.
-                        if let Some(navigation) = chrome_presented::<H>(navigation, &*inst.screen) {
+                        // A band that is fully faded is not drawn: its draw would still declare its glass.
+                        if navigation.chrome_drawn() {
                             backdrop::draw_span("chrome", || rig.draw_chrome(&e.arg, &chrome_parts, navigation, glass.as_deref_mut()));
-                        } else if let Some(glass) = glass.as_deref_mut() {
-                            glass.tab_band_mut().reset_material();
                         }
                     }
                 }
@@ -1880,8 +1859,8 @@ where
                         screen.redraw_focused(&mut DrawFrame::with_navigation(&lift_cx, Painter::root(), navigation), focus);
                     }
                 }
-                if let Some((elem, presented, _)) = bar_lift.filter(|_| pages) {
-                    rig.lift_bar_member(elem, presented, glass.as_deref().and_then(super::frame::glass::GlassPlan::tab_face), modals.lift_field());
+                if let Some((elem, _)) = bar_lift.filter(|_| pages) {
+                    rig.lift_bar_member(elem, navigation, modals.lift_field());
                 }
             });
         }

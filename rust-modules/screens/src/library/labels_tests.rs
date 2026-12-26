@@ -3,7 +3,6 @@ use plx_data::pms::PmsMovie;
 use plx_media::route::DeckPress;
 use plx_ui::cards::{self as ui_cards, RowStyle};
 use plx_ui::consts::{self, CARD_H, CARD_W, MARGIN_X};
-use plx_ui::fixture::FixtureMeasure;
 use plx_machine::machine::{EntryId, InstanceId};
 use plx_ui::{Painter, Rect};
 use std::os::raw::c_int;
@@ -101,7 +100,6 @@ fn episode_grid_art_and_focus_labels_use_the_landscape_card_contract() {
 
 #[test]
 fn owned_library_overscan_probe_covers_every_legacy_edge() {
-    let measure = FixtureMeasure;
     let rail = layout::rail_geom(64);
     // The board's letter column (x 1822, 44 wide) stands past the 5% safe edge (1824) on purpose;
     // the board overrides that edge for the rail, so it is pinned to the board here, not graded.
@@ -113,22 +111,6 @@ fn owned_library_overscan_probe_covers_every_legacy_edge() {
         InstanceId(1),
         SecKind::Movie,
     );
-    // A singleton library draws no selector at all since issue #100/#165 (`LibraryScreen::sync`
-    // clears `self.libraries` outright below two candidates), so there is no more solo "chip" rect
-    // to probe here — the document head's real geometry, for any drawn row, is the shared pill
-    // strip. Two favourites is the smallest row that ever reaches the screen.
-    let pill_lays = plx_ui::widgets::strip_layout_measured(
-        ["Cinema".to_string(), "Cinema 2".to_string()].into_iter(),
-        MARGIN_X + plx_ui::widgets::STRIP_PAD,
-        plx_ui::theme::size::BODY,
-        plx_ui::widgets::STRIP_GAP_WIDE,
-        &measure,
-    );
-    let pill_rect = plx_ui::widgets::strip_pill_rect(
-        &pill_lays[0],
-        CONTENT_TOP,
-        plx_ui::widgets::StatusOverlay::CTRL_H,
-    );
     let rects = [
         (
             "library grid, first column",
@@ -138,13 +120,9 @@ fn owned_library_overscan_probe_covers_every_legacy_edge() {
             "library grid, last column",
             Rect::new(bare.cell_x(COLS - 1), bare.row_y(0, 0.0), CARD_W, CARD_H),
         ),
-        (
-            "library pill strip (document head)",
-            pill_rect,
-        ),
         ("library failure read-out band", screen.status_frame()),
     ];
-    assert_eq!(rects.len(), 4, "the Library probe must contribute four bounds");
+    assert_eq!(rects.len(), 3, "the Library probe must contribute three bounds");
     for (name, rect) in rects {
         assert!(
             consts::inside_safe(rect),

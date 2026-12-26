@@ -14,8 +14,7 @@ fn item(label: impl Into<String>) -> HeaderItem {
 }
 
 impl LibraryScreen {
-    /// Every focusable element of the header row in focus order: the library names, "+N", then
-    /// the controls (on the Collections page, the crumb's root, then Sort).
+    /// Every focusable element of the header row in focus order: the controls (on the Collections page, the crumb's root, then Sort).
     pub(super) fn header_elems(&self) -> Vec<u32> {
         self.header.row().map_or_else(Vec::new, |row| row.stops.iter().map(|(elem, _)| *elem).collect())
     }
@@ -67,7 +66,7 @@ impl LibraryScreen {
     }
 
     /// "312 of 1,284 films", once a filter is on and the unfiltered total is known. The noun is the
-    /// listing's own (`LibraryType::count_label`, the words the Sources list's counts wear), so the
+    /// listing's own (`LibraryType::count_label`, the words the Favorite libraries list's counts wear), so the
     /// read-out cannot be taken for a count of the Collections beside it.
     fn filtered_readout<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> Option<String> {
         if !self.filter_active(cx) { return None; }
@@ -80,8 +79,7 @@ impl LibraryScreen {
     }
 
     /// The right cluster as it is now, and in its widest case (every value at its longest), which
-    /// fixes the cluster's BUDGET so the room the library names may use does not change when a
-    /// value does.
+    /// fixes the cluster's BUDGET so a read-out stands still when a value changes.
     pub(super) fn header_right<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> (Vec<HeaderItem>, Vec<HeaderItem>) {
         use plx_platform::i18n::msg;
         let locale = plx_platform::i18n::current();
@@ -98,9 +96,7 @@ impl LibraryScreen {
         // widens only its own slot, here and in the widest case). It is no air inside the row: the
         // control is placed by the text it draws, so the gap to "Recommended" is the row's one gap
         // whatever the count is. The budget reserves it for EVERY answer, a library with none
-        // included: a cold cache reads Unknown for a round trip and then Hidden, and the names
-        // must not repack between the two (the room they pack into is measured once and never
-        // moves).
+        // included.
         let slot_of = |count: u32| Some(locale.number(i64::from(count.max(999))));
         let control = |value, slot| HeaderItem { value, value_slot: slot, ..item(msg::library_header_collections()) };
         match self.collections {
@@ -152,7 +148,6 @@ impl LibraryScreen {
         self.listing.hash(&mut h);
         self.listed.code().hash(&mut h);
         matches!(self.kind, SecKind::Movie).hash(&mut h);
-        self.switched.hash(&mut h);
         (self.scan_shown, self.scan.label()).hash(&mut h);
         for section in directory.sections() {
             (section.sid.map(|sid| sid.raw()), section.key, section.row.title.as_str(), section.row.pinned).hash(&mut h);
@@ -171,11 +166,11 @@ impl LibraryScreen {
         h.finish()
     }
 
-    /// Rebuild everything the header row is made of: the Collections control's state, the names
-    /// that fit (`self.libraries`), and the cached geometry.
+    /// Rebuild everything the header row is made of: the Collections control's state and the
+    /// cached geometry.
     ///
     /// **The control is the answer for THIS library, and nothing else.** [`Self::view_section`] is
-    /// the library the row names (a switch's target from the moment it is chosen), so the answer
+    /// the library on view (a switch's target from the moment it is chosen), so the answer
     /// read is that library's and a switch never carries the one it left: while the new library's
     /// count is not known the control is not on the row, and a count that lands later fades in
     /// through the row's [`HeaderSwap`] (the probe is warmed for every library when the directory
@@ -203,7 +198,7 @@ impl LibraryScreen {
         // of the things it is made of changed.
         let key = self.header_key(cx);
         if self.header.is_current(key) { return; }
-        let row = if self.listing == Listing::Collections { self.collections_header(cx) } else { self.names_header(cx) };
+        let row = if self.listing == Listing::Collections { self.collections_header(cx) } else { self.library_header(cx) };
         if let Some(old) = self.header.row() {
             // The same library's row changing fades what comes and goes; a row for ANOTHER library
             // is the new page's own, and shows nothing of the one left (see `HeaderSwap::begin_switch`).
@@ -214,15 +209,13 @@ impl LibraryScreen {
     }
 
     /// The row of the Library page itself: the controls only. Libraries are chosen from the nav
-    /// rail, so the row names none and has no "+N".
-    fn names_header<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> HeaderRow {
+    /// rail, so the row names none.
+    fn library_header<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> HeaderRow {
         let (right, widest) = self.header_right(cx);
         let measure = cx.measure;
-        self.libraries.clear();
-        self.folded.clear();
         let page = PageHeader::new(PageHeaderSpec { right, ..Default::default() }, &widest, measure);
         let mut layout = page.layout(SCR_W, measure);
-        // With no names the controls sit centred between the nav and the grid (the board's row top
+        // The controls sit centred between the nav and the grid (the board's row top
         // is y 158, ten under a named row's 148).
         for it in &mut layout.items {
             it.text.y += layout::SINGLE_LIBRARY_DY;
@@ -231,8 +224,8 @@ impl LibraryScreen {
         self.header_row(page, layout)
     }
 
-    /// The built row: which element each focusable item of `layout` is. The names and "+N" are
-    /// `self.libraries`, the controls are [`Self::toolbar_elems`] (the first focusable right item is
+    /// The built row: which element each focusable item of `layout` is. The controls
+    /// are [`Self::toolbar_elems`] (the first focusable right item is
     /// the first control, a read-out before it is no stop), the crumb's root is [`CRUMB_ROOT`] and
     /// its page name, the title, is none.
     fn header_row(&self, page: PageHeader, layout: page_header::HeaderLayout) -> HeaderRow {
@@ -240,21 +233,18 @@ impl LibraryScreen {
         let first_control = page.spec().right.iter().position(|it| it.focusable).unwrap_or(0);
         let stops = layout.items.iter().enumerate().filter(|(_, rect)| rect.focusable).filter_map(|(index, rect)| {
             let elem = match rect.slot {
-                Slot::Left(i) => self.libraries.get(i).map(|(elem, _)| *elem),
-                Slot::Overflow => Some(MORE),
                 Slot::Right(i) => i.checked_sub(first_control).and_then(|i| controls.get(i).copied()),
                 Slot::CrumbRoot => Some(CRUMB_ROOT),
-                Slot::CrumbPage => None,
+                Slot::Left(_) | Slot::CrumbPage => None,
             };
             elem.map(|elem| (elem, index))
         }).collect();
         HeaderRow::new(page, layout, stops)
     }
 
-    /// The Collections page's row: the crumb (its root is a stop, its page name the title) in
-    /// place of the library names, and Sort when the server declares more than one.
+    /// The Collections page's row: the crumb (its root is a stop, its page name the title) and
+    /// Sort when the server declares more than one.
     fn collections_header<H: LibraryLike>(&mut self, cx: &Cx<'_, H>) -> HeaderRow {
-        self.libraries.clear();
         // Only the collections' own declared sorts count: until the store has switched the section
         // to the collections listing, `sorts()` is still the films' list.
         let declared = if self.listed == plx_data::browse::LibraryType::Collections { H::listing(cx).sorts().len() } else { 0 };
@@ -272,7 +262,7 @@ impl LibraryScreen {
         self.header.row().map(|row| row.focus(self.entry, LIBRARY_GROUP, (self.scroll.pos, self.scroll_target), content_clip()))
     }
 
-    /// Where the header control or name `elem` is, in screen space at the drawn or target scroll.
+    /// Where the header control `elem` is, in screen space at the drawn or target scroll.
     pub(super) fn header_rect(&self, elem: u32, at: At) -> Option<Rect> {
         self.header_focus()?.place(elem, at).map(|placed| placed.rect)
     }

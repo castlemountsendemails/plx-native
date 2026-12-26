@@ -65,8 +65,6 @@
   "browse.library.genre": "Жанр",
   "browse.library.all": "Усе",
   "browse.library.all_genres": "Усе жанры",
-  "browse.library.libraries": "Бібліятэкі",
-  "browse.library.check_shares": "Праверыць новыя агульныя бібліятэкі",
   "browse.library.not_shared": "{name} зараз не падзелены з вамі",
   "browse.library.access_refused": "{name}, магчыма, змяніў ваш доступ.",
   "browse.library.name": "Бібліятэка",

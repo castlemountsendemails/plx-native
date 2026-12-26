@@ -65,8 +65,6 @@
   "browse.library.genre": "Műfaj",
   "browse.library.all": "Összes",
   "browse.library.all_genres": "Minden műfaj",
-  "browse.library.libraries": "Könyvtárak",
-  "browse.library.check_shares": "Új megosztások keresése",
   "browse.library.not_shared": "A {name} jelenleg nincs megosztva veled",
   "browse.library.access_refused": "A {name} megváltoztathatta a hozzáférésedet.",
   "browse.library.name": "Könyvtár",

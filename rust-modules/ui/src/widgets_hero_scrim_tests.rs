@@ -131,9 +131,8 @@ fn the_wedges_two_quads_abut_with_no_step() {
     }
 }
 
-/// The top chrome owns its own legibility with its own dark capsule (`draw_tab_row`'s track).
-/// A wedge creeping up into that band is two treatments fighting over one strip — and the
-/// capsule was tuned assuming nothing else is under it.
+/// The top chrome owns its own legibility with its own ground.
+/// A wedge creeping up into that band is two treatments fighting over one strip.
 #[test]
 fn the_wedge_leaves_the_top_chrome_alone() {
     let (q, _) = hero_scrim_quads(1.0, true);

@@ -567,10 +567,7 @@ fn the_continue_watching_caption_promises_time_left_only_when_the_bar_is_drawn()
 }
 
 fn top_band_bottom() -> f32 {
-    let chip = plx_ui::widgets::CHIP_CAP_MAX;
-    assert_eq!(chip.y + chip.h, plx_ui::widgets::TOP_BAR_BOTTOM,
-        "the chip capsule and the tab track are one band");
-    chip.y + chip.h
+    plx_ui::widgets::TOP_BAR_BOTTOM
 }
 fn heading_top(row: usize, focus_row: usize, scroll: f32) -> f32 {
     let lift = if row == focus_row {
@@ -590,7 +587,7 @@ fn heading_place(row: usize, focus_row: usize, scroll: f32) -> f32 {
 }
 
 #[test]
-fn the_first_shelfs_raised_heading_settles_clear_of_the_profile_chip() {
+fn the_first_shelfs_raised_heading_settles_clear_of_the_top_band() {
     assert!(heading_top(0, 0, rest_scroll(0, 5)) >= top_band_bottom());
 }
 
@@ -2715,101 +2712,6 @@ fn a_settled_wash_records_the_same_bits_frame_after_frame() {
         rig.frames(view, 1);
         assert_eq!(recorded_corners(&rig.s), settled, "the spring's tail leaked into the recorded bits");
     }
-}
-
-// ---- the chrome glass keeps its blur source along a held row ------------------------------------
-//
-// Measured on the TV, a held RIGHT along the first row re-rendered the chrome glass's blur source on
-// 993 of its frames, each ~6 ms of GPU. These tests walk the same held key through the real page and
-// the same two chrome glasses (the profile chip and the tab track, one shared source) and count the
-// frames on which that source would be re-rendered, `Sources` deciding exactly as it does on the TV.
-
-/// The chrome's two glass surfaces at the geometry the TV logged (`region=8,0,1314,218` before the
-/// non-rising margin): the profile chip's capsule and the tab track, bottom edge `TOP_BAR_BOTTOM`.
-fn chrome_glasses() -> [Rect; 2] {
-    let pad = plx_ui::widgets::TAB_TRACK_PAD;
-    let top = plx_ui::widgets::TOP_BAR_Y - pad;
-    let h = plx_ui::widgets::TAB_PILL_H + 2.0 * pad;
-    let chip = plx_ui::widgets::CHIP_FRAME;
-    [
-        Rect::new(chip.x - pad, top, chip.w + 2.0 * pad, h),
-        Rect::new(560.0, top, 674.0, h),
-    ]
-}
-
-/// One drawn frame of the page plus the chrome glasses; `true` when the chrome source must be
-/// re-rendered (the frame's compare found a difference, or it has never been captured).
-fn chrome_source_stale(rig: &mut WashRig, view: HubsView<'_>, sources: &std::rc::Rc<std::cell::RefCell<plx_gfx::gfx::backdrop::Sources>>) -> bool {
-    use plx_gfx::gfx::backdrop::{commit, discover, layer, Z};
-    sources.borrow_mut().begin(vec![]);
-    {
-        let _walk = discover(sources.clone());
-        let context = cx(view, Some(rig.key));
-        let mut f = DrawFrame::new(&context, Painter::root());
-        plx_gfx::gfx::without_frame_clear(|| Screen::<TestHost>::draw(&mut rig.s, &mut f));
-        let _band = layer(Z::CHROME, true);
-        plx_ui::widgets::declare_chrome_glass_for_test(Painter::root(), &chrome_glasses());
-    }
-    sources.borrow_mut().resolve();
-    let stale = !sources.borrow().entries[&Z::CHROME].valid;
-    commit(sources);
-    stale
-}
-
-/// What the first row's heading is drawn as: the pixel row its text is snapped to, and the 8-bit
-/// code of the alpha it fades to by the place it is DRAWN at (`scroll_chrome`'s clearance: the lift
-/// included, so no ink of it stands over the chip).
-fn heading_px(s: &HomeScreen) -> (f32, u32) {
-    let y = heading_y(s.grid.base_y(0), s.grid.lift(0));
-    (plx_gfx::gfx::snap(y), (plx_ui::scroll_chrome::clearance_under_shown_chrome(y) * 255.0).round() as u32)
-}
-
-/// A held RIGHT along the first row: the chrome glass's blur source is re-rendered ONLY on frames
-/// where the row heading's ink changes (it moves a whole pixel, or its fade steps an alpha code: it
-/// fades by where it is drawn, so the settle of its lift is also a ramp of its alpha), and the
-/// heading is the one thing under the chrome's
-/// region that really changes during a hold. The focused card's pop is let go while the key is held,
-/// so the heading (lifted to clear the popped tile, 17 px) settles back to its rest. That is a real
-/// change under the glass's lens (its top is 14 px below the glass), so it is left to invalidate;
-/// it lasts the 16 px of that settle and is over after the first moves of a run.
-///
-/// Everything else the TV logged as changing under a held key is not in this count: the cards'
-/// tops are below the region (`BLUR_REACH` rather than `BLUR_MARGIN`), the wash neither re-keys nor
-/// records below one 8-bit code, and the heading text records the pixel it lands on.
-#[test]
-fn a_held_right_along_the_first_row_re_renders_the_chrome_glass_source_only_for_the_heading_settle() {
-    let _guard = plx_base::testlock::serial();
-    let (_state, snap) = washed_snapshot_of(20);
-    let view = snap.view();
-    let mut rig = WashRig::new(view);
-    let sources = std::rc::Rc::new(std::cell::RefCell::new(plx_gfx::gfx::backdrop::Sources::default()));
-    // settle: the first capture, then the page at rest
-    for _ in 0..3 {
-        chrome_source_stale(&mut rig, view, &sources);
-        rig.frames(view, 1);
-    }
-    assert!(!chrome_source_stale(&mut rig, view, &sources), "a resting page is already stable");
-    rig.key_edge(view, Edge::Repeat);
-    let mut frames = Vec::new(); // (stale, the heading's ink changed this frame)
-    let mut heading = heading_px(&rig.s);
-    let mut moves = 0;
-    for _ in 0..16 {
-        rig.right(view);
-        moves += 1;
-        for _ in 0..6 {
-            rig.frames(view, 1);
-            let now = heading_px(&rig.s);
-            frames.push((chrome_source_stale(&mut rig, view, &sources), now != heading));
-            heading = now;
-        }
-        rig.key_edge(view, Edge::Repeat);
-    }
-    assert!(moves >= 12);
-    let stale = frames.iter().filter(|f| f.0).count();
-    assert!(frames.iter().all(|&(stale, moved)| !stale || moved),
-        "a stale frame the heading did not cause: {frames:?}");
-    assert!(stale <= 17, "{stale} stale frames of {}", frames.len());
-    assert!(frames[frames.len() / 2..].iter().all(|f| !f.0), "the source is still churning half-way through the run");
 }
 
 // ---- animated card landings (the Continue Watching row) ----

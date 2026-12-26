@@ -1,6 +1,6 @@
 //! **The account menu by keys** (routes.md R2, design review ACCT), on the one route rig ([`World`]):
 //! the profile chip, reached the way a person reaches it, opened with OK and closed with
-//! BACK. The Library's "+N" and Sort & Filter (`library_route_tests`) and the Watchlist's Sort & Filter
+//! BACK. The Library's Sort & Filter (`library_route_tests`) and the Watchlist's Sort & Filter
 //! (`watchlist_disc_route_tests`) have their own rows. The Collections page has no Sort control to
 //! open today (PMS declares only `titleSort` for `type=18`, `collections_page::sort_visible`), so its
 //! header row is the crumb alone and there is no opener on it to press.
@@ -39,17 +39,14 @@ fn the_profile_chip_opens_the_account_menu_by_keys_and_back_returns_focus_to_it(
 }
 
 #[test]
-fn the_profile_items_drawn_rect_follows_the_rails_expansion_and_ignores_a_tuck() {
+fn the_profile_items_drawn_rect_follows_the_rails_expansion() {
     use plx_ui::dispatch::Rig;
-    use plx_ui::screen::NavPresentation;
     let mut w = World::watchlist("route-account-chip-rect");
-    let rest = w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default()).expect("the profile is on the rail");
-    assert_eq!(w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default().tucked(0.5)), Some(rest),
-        "the rail stays put while the page scrolls");
+    let rest = w.bridge.bar_member_rect(TAB_KEY_CHIP).expect("the profile is on the rail");
     w.walk_rail_to(TAB_KEY_CHIP);
     let mut glass = plx_ui::frame::glass::GlassPlan::new();
     for i in 0..120 { w.bridge.update_home_chrome(&mut w.d, &mut glass, 1.0 / 60.0, (w.frame + i) * 16); }
-    let expanded = w.bridge.bar_member_rect(TAB_KEY_CHIP, NavPresentation::default()).expect("still on the rail");
+    let expanded = w.bridge.bar_member_rect(TAB_KEY_CHIP).expect("still on the rail");
     assert_eq!(expanded, plx_ui::Rect { w: rest.w + plx_ui::nav_rail::PUSH, ..rest }, "the expanded rail widens the item in place");
     let member = w.d.nav.tabs.strip.iter().find(|member| member.elem == TAB_KEY_CHIP).expect("the profile is a focus member");
     assert_eq!(member.drawn, expanded, "focus and the menu's opener read one rect");
@@ -116,10 +113,7 @@ fn the_morph_begins_and_ends_on_the_chip_as_the_bar_draws_it() {
     let mut w = World::watchlist("route-account-morph-rect");
     w.land_watchlist();
     w.settle(30);
-    let drawn = |w: &World| {
-        let presented = w.bridge.navigation_presentation().tucked(w.d.top_screen().expect("a page").chrome_tuck());
-        w.bridge.bar_member_rect(TAB_KEY_CHIP, presented).expect("the chip is a bar member")
-    };
+    let drawn = |w: &World| w.bridge.bar_member_rect(TAB_KEY_CHIP).expect("the chip is a rail member");
     crate::app::bridge::open_account_menu(&mut w.d);
     let mut seen = [0, 0];
     let watch = |w: &mut World, seen: &mut [u32; 2]| {

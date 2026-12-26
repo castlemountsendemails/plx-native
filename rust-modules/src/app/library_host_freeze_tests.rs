@@ -55,7 +55,6 @@ fn a_compact_library_menu_holds_a_frozen_host_and_gives_it_back_on_dismissal() {
                 host,
                 kind: plx_screens::registry::LibraryMenuKind::Sort,
                 anchor: [0; 4],
-                folded: Vec::new(),
                 opener: None,
                 target: plx_data::stores::browse::SectionAddress {
                     epoch: listing.epoch,
@@ -152,7 +151,6 @@ fn a_host_page_spring_under_an_open_panel_is_host_motion() {
             host,
             kind: plx_screens::registry::LibraryMenuKind::Sort,
             anchor: [0; 4],
-            folded: Vec::new(),
             opener: None,
             target: plx_data::stores::browse::SectionAddress {
                 epoch: listing.epoch,

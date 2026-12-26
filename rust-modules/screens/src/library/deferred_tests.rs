@@ -121,6 +121,18 @@ impl Fixture {
         );
         out
     }
+    /// The rail's choice as the application performs it: the store moves to the library, then the
+    /// page enters it. Returns what the store answered to the commands the page raised.
+    fn choose_on_the_rail(&mut self, page: &mut LibraryScreen, index: usize) -> Vec<bool> {
+        self.stores.browse_run(BrowseCmd::SetCur(index));
+        self.stores.browse.borrow_mut().seed_items_for_test(12);
+        self.capture();
+        let kind = self.directory.view().sections()[index].kind;
+        let out = self.step(page, ScreenEvent::App(AppMsg::Library(LibraryCmd::Enter(kind))));
+        let results = apply(&mut self.stores, self.directory.view(), out);
+        self.capture();
+        results
+    }
     fn flush(&mut self, page: &mut LibraryScreen) -> Vec<bool> {
         let out = self.step(
             page,
@@ -130,8 +142,8 @@ impl Fixture {
         let results = apply(&mut self.stores, directory, out);
         self.capture();
         assert!(
-            page.pending.section().is_none() && page.pending.grid().is_none(),
-            "leaving drains both halves"
+            page.pending.grid().is_none(),
+            "leaving drains the queued edit"
         );
         results
     }
@@ -189,7 +201,7 @@ fn back() -> ScreenEvent<TestHost> {
 }
 
 #[test]
-fn newest_section_replaces_old_grid_work_and_commits_only_the_last_section() {
+fn a_queued_grid_edit_never_reaches_the_library_chosen_on_the_rail() {
     let _guard = plx_base::testlock::serial();
     let mut fixture = Fixture::new();
     let mut page = fixture.screen();
@@ -202,27 +214,16 @@ fn newest_section_replaces_old_grid_work_and_commits_only_the_last_section() {
         }),
     );
     assert_ne!(page.filter_active(&fixture.cx()), original);
-    fixture.step(
-        &mut page,
-        ScreenEvent::App(AppMsg::LibrarySelect(fixture.address(2))),
-    );
-    assert!(
-        page.pending.grid().is_none(),
-        "the outgoing section's grid request must be discarded"
-    );
-    assert_eq!(page.filter_active(&fixture.cx()), original);
-    fixture.step(
-        &mut page,
-        ScreenEvent::App(AppMsg::LibrarySelect(fixture.address(1))),
-    );
     assert_eq!(
-        page.view_section(&fixture.cx()),
-        Some(1),
-        "chrome acknowledges the newest press immediately"
+        fixture.choose_on_the_rail(&mut page, 2),
+        vec![false],
+        "the edit was addressed to the library that was left"
     );
-    assert!(page.grid_fade.is_swapping());
-    assert_eq!(fixture.flush(&mut page), vec![true]);
-    assert_eq!(fixture.directory.view().current(), Some(1));
+    assert!(page.pending.grid().is_none());
+    assert_eq!(page.view_section(&fixture.cx()), Some(2));
+    assert_eq!(page.filter_active(&fixture.cx()), original);
+    assert!(fixture.flush(&mut page).is_empty());
+    assert_eq!(fixture.directory.view().current(), Some(2));
     assert!(
         !fixture.listing.view().unwatched(),
         "discarded grid work cannot alter the arriving query"
@@ -230,29 +231,20 @@ fn newest_section_replaces_old_grid_work_and_commits_only_the_last_section() {
 }
 
 #[test]
-fn reselecting_the_incoming_section_preserves_its_own_grid_transaction() {
+fn a_grid_edit_made_while_the_chosen_library_fades_in_commits_to_it() {
     let _guard = plx_base::testlock::serial();
     let mut fixture = Fixture::new();
     let mut page = fixture.screen();
-    let incoming = fixture.address(2);
-    fixture.step(&mut page, ScreenEvent::App(AppMsg::LibrarySelect(incoming)));
+    assert!(fixture.choose_on_the_rail(&mut page, 2).is_empty());
+    assert!(page.page_fade.is_swapping(), "premise: the chosen library is still fading in");
     fixture.step(
         &mut page,
         ScreenEvent::App(AppMsg::LibraryEdit {
-            target: fixture.address(0),
+            target: fixture.address(2),
             edit: QueryEdit::Unwatched(true),
         }),
     );
-    fixture.step(&mut page, ScreenEvent::App(AppMsg::LibrarySelect(incoming)));
-    assert!(
-        page.pending.section().is_some() && page.pending.grid().is_some(),
-        "replacement only discards work belonging to a different section"
-    );
-    assert_eq!(
-        fixture.flush(&mut page),
-        vec![true],
-        "both halves commit in one addressed command"
-    );
+    assert_eq!(fixture.flush(&mut page), vec![true]);
     assert_eq!(fixture.directory.view().current(), Some(2));
     assert!(fixture.listing.view().unwatched());
 }
@@ -285,32 +277,6 @@ fn a_target_that_moves_after_the_press_is_refused_at_the_store_drain() {
     assert_eq!(fixture.directory.view().current(), Some(2));
     assert_eq!(fixture.listing.view().id().unwrap().query, query);
     assert!(!fixture.listing.view().unwatched());
-}
-
-#[test]
-fn queued_section_refuses_a_renumbered_table_after_a_positive_control() {
-    let _guard = plx_base::testlock::serial();
-    let mut fixture = Fixture::new();
-    let mut page = fixture.screen();
-    fixture.step(
-        &mut page,
-        ScreenEvent::App(AppMsg::LibrarySelect(fixture.address(2))),
-    );
-    assert_eq!(fixture.flush(&mut page), vec![true]);
-    assert_eq!(fixture.directory.view().current(), Some(2));
-    fixture.rebuild();
-    let mut page = fixture.screen();
-    let old = fixture.address(2);
-    fixture.step(&mut page, ScreenEvent::App(AppMsg::LibrarySelect(old)));
-    assert!(page.pending.section().is_some());
-    fixture.rebuild();
-    assert_ne!(fixture.address(2).epoch, old.epoch);
-    assert_eq!(fixture.flush(&mut page), vec![false]);
-    assert_eq!(
-        fixture.directory.view().current(),
-        Some(0),
-        "old indices cannot select a new profile's library"
-    );
 }
 
 #[test]
@@ -374,14 +340,10 @@ fn queued_grid_epoch_is_refused_even_when_the_section_identity_still_matches() {
 }
 
 #[test]
-fn back_before_commit_cancels_both_halves_and_their_outgoing_fades() {
+fn back_before_commit_cancels_the_queued_edit_and_its_outgoing_fade() {
     let _guard = plx_base::testlock::serial();
     let mut fixture = Fixture::new();
     let mut page = fixture.screen();
-    fixture.step(
-        &mut page,
-        ScreenEvent::App(AppMsg::LibrarySelect(fixture.address(2))),
-    );
     fixture.step(
         &mut page,
         ScreenEvent::App(AppMsg::LibraryEdit {
@@ -389,15 +351,15 @@ fn back_before_commit_cancels_both_halves_and_their_outgoing_fades() {
             edit: QueryEdit::Unwatched(true),
         }),
     );
-    assert!(page.pending.section().is_some() && page.pending.grid().is_some());
-    assert!(page.grid_fade.is_swapping(), "a library switch fades the grid only; the header stays");
+    assert!(page.pending.grid().is_some());
+    assert!(page.grid_fade.is_swapping(), "an edit fades the grid only; the header stays");
     assert!(!page.page_fade.is_swapping());
     let out = fixture.step(&mut page, back());
     assert!(
         out.is_empty(),
         "BACK cancels here, rather than requesting Home"
     );
-    assert!(page.pending.section().is_none() && page.pending.grid().is_none());
+    assert!(page.pending.grid().is_none());
     assert!(
         !page.page_fade.cancel() && !page.grid_fade.cancel(),
         "the outgoing phases have already reversed"

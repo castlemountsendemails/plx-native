@@ -53,28 +53,3 @@ fn a_pill_carries_its_owners_handle_and_a_household_library_carries_none() {
         "a managed/Guest profile's own household library is `owned:false` yet still bare — \
          there is no handle for it to carry");
 }
-
-/// **Pinned as a known wart, not endorsed.** `toolbar.rs:29-32` builds the pill purely from the
-/// section title plus the owner handle; it never consults the server NAME (`SrcGroup.name`) to
-/// disambiguate two same-titled libraries on two different owned servers. If both are truly
-/// "Movies" on two of your own servers, the pills read as identical to the viewer today — do not
-/// "fix" this from a test; it is pinned so a future change to it is a deliberate, reviewed one.
-#[test]
-fn two_owned_servers_with_the_same_library_title_draw_two_identical_pills() {
-    let _guard = plx_base::testlock::serial();
-    use plx_data::browse::SourceState;
-    let a = sid(0);
-    let b = sid(1);
-    let mut fixture = Fixture::new();
-    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture_with_sources(1, 0,
-        vec![(a, group("Cinema server", "", SourceState::Reachable, None)),
-            (b, group("Home cinema", "", SourceState::Reachable, None))],
-        vec![section(a, 1, 0, "Movies", true), section(b, 1, 1, "Movies", false)]);
-    let page = fixture.screen();
-    let cx = fixture.cx(None);
-    assert_eq!(page.libraries.len(), 2);
-    let label_a = page.library_label(0, &cx);
-    let label_b = page.library_label(1, &cx);
-    assert_eq!(label_a, "Movies");
-    assert_eq!(label_a, label_b, "two owned servers with the same library title draw indistinguishable pills");
-}

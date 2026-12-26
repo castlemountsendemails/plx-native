@@ -178,27 +178,6 @@ fn a_failed_or_empty_readout_is_an_answer_not_a_wait() {
     assert_eq!(status(StatusKind::Empty).count, 0);
 }
 
-// ---- profile chip ------------------------------------------------------------------------------
-
-fn chip(thumb: &str) -> placeholder::Frame {
-    placeholder::capture_declared(|| {
-        let data = ProfileChipRead { src: 0, thumb, initial: c"G", name: c"Guest", name_w: 60.0 };
-        profile_chip_with(Painter::root(), data, 0.0, None)
-    })
-    .1
-}
-
-#[test]
-fn a_profile_chip_whose_picture_is_on_its_way_counts() {
-    let f = chip("/photo/avatar");
-    assert_eq!((f.count, f.of(Reason::ProfileChip)), (1, 1), "{f:?}");
-}
-
-#[test]
-fn a_profile_with_no_picture_is_absence_and_counts_nothing() {
-    assert_eq!(chip("").count, 0);
-}
-
 // ---- the tokens ----------------------------------------------------------------------------------
 
 /// The accounting adds no pixel: outside the sentinel build the three tokens are the stops they

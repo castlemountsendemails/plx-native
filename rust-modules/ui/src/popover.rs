@@ -98,7 +98,7 @@ pub const K_APPEAR: f32 = 300.0;
 static OPEN_COUNT: AtomicU32 = AtomicU32::new(0);
 
 /// Is ANY modal panel up? The one question a screen's CHROME has to ask, and the reason it is a
-/// counter here rather than a bool threaded through three `draw_tab_row` call sites: the panels
+/// counter here rather than a bool threaded through every screen: the panels
 /// that cover the top bar belong to four different modules and two of them are ROUTES
 /// (the two menus, both `ModalStack` surfaces since phase 10), so no screen can enumerate the ones
 /// drawn over it. Every panel in
@@ -276,8 +276,7 @@ pub enum OpenStyle {
 /// focused pill, outset included): the panel's NEAR edge is the opener's OUTER edge, the edge it
 /// morphs from, so the lit opener and the panel read as one object. The near edge is the one on
 /// the side of the screen the opener sits on: a control in the right half (the Library's and the
-/// Watchlist's Sort & Filter) hangs from its right edge, one in the left half (the "+N" libraries
-/// list) from its left. The result is held inside `keep` (the safe frame) and never moves the
+/// Watchlist's Sort & Filter) hangs from its right edge, one in the left half from its left. The result is held inside `keep` (the safe frame) and never moves the
 /// panel off the opener's edge otherwise: not by a screen's own text edge, not by a per-page offset.
 pub fn hang_x(pill: Rect, w: f32, keep: Rect) -> f32 {
     let x = if pill.cx() > keep.cx() { pill.x + pill.w - w } else { pill.x };
@@ -423,7 +422,7 @@ impl Popover {
         self.from = from;
     }
     /// **Re-read the opener's rect while the popover is up**: a morphing popover whose opener MOVES
-    /// (the profile chip rides the bar's tuck) starts and ends its morph on the opener's live drawn
+    /// (the account chip rides the rail) starts and ends its morph on the opener's live drawn
     /// rect, not on the rect measured when it opened. The same rect the lit copy of the opener is
     /// drawn at, handed in before every draw.
     pub fn track_opener(&mut self, drawn: Rect) {

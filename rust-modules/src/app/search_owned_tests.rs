@@ -925,9 +925,8 @@ fn draw_chromes_guard_calls_the_named_predicate_and_names_no_page_literal() {
 /// **Pins the arm of `app::run::update` that keeps the shared top strip's springs and hit rects
 /// live while ANY page that wears the bar is on screen** — Search among them.
 ///
-/// `SearchScreen::tick` steps only this screen's OWN rows/springs — it never touches the strip's
-/// travelling capsules, its scroll spring or the profile chip's unfurl, which all live in
-/// `Bridge`'s own `strip: StripRender` field and are stepped by `Bridge::update_home_chrome`.
+/// `SearchScreen::tick` steps only this screen's OWN rows/springs — it never touches the rail's
+/// own springs, which live in `Bridge`'s own `rail` field and are stepped by `Bridge::update_home_chrome`.
 /// `update` calls it every frame a bar-wearing page is on screen, on ONE arm whose condition is
 /// `bridge::wears_tab_bar` — the same predicate `capture_chrome` publishes the strip on. If that
 /// arm were ever deleted, or narrowed back to a list of route names, those springs would freeze at

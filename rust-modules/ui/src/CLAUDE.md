@@ -410,8 +410,8 @@ presentation in a design pass.
    rows 0.82 -> 1 at zeta 0.6 k 720, and a 0.92 -> 1 fade+scale fallback when the opener has no
    rect. The glass is laid whole at the morphing rect and the rows come in over it (from 30%,
    opaque by 60%, clipped to the current rect), all on one clock (the slower rect spring).
-   **The header menus morph the glass ONLY (design review S11/S12):** Library Sort & Filter, the
-   Library's `+N` list and the Watchlist's Sort & Filter all open this way, and their opener is
+   **The header menus morph the glass ONLY (design review S11/S12):** Library Sort & Filter
+   and the Watchlist's Sort & Filter open this way, and their opener is
    never part of the morph. A morphing surface names its opener (`Screen::opener`), the page
    leaves it out of its pass (`DrawFrame::lifted`: a pill left on the page sits under the menu's
    glass, and the rim's lens refracts its label into the panel's edge), and the dispatcher's lift
@@ -422,7 +422,7 @@ presentation in a design pass.
    shrinks back into it (`the_page_openers_lift_is_drawn_after_the_surfaces_on_both_plans`). The shared painters are
    `Popover::panel` (the glass at the morphing rect) and `Popover::morph_rows` (the rows, scaled
    about the panel anchor by the row spring). The morph draws no opener face: every header
-   opener, the profile chip included, is the lift pass's, and the morph starts and ends on the opener's LIVE drawn rect (`Screen::opener_rect` -> `Popover::track_opener`, so the chip follows the bar's tuck). The morph is not
+   opener, the profile chip included, is the lift pass's, and the morph starts and ends on the opener's LIVE drawn rect (`Screen::opener_rect` -> `Popover::track_opener`, so the chip follows the rail). The morph is not
    faded by the container's appear: the surface begins and ends as the opener. A held surface is ticked with no time, so a morph starts on the first
    frame anyone sees. The item hold menu keeps lift+appear. A new morph constant is named in
    `popover_morph.rs`.
@@ -452,15 +452,12 @@ presentation in a design pass.
    or focus pop — and an accent underline was rejected on sight. A punch-list line like "make focus
    more visible" is satisfied WITHIN the contract (widen the ink step), never with a new primitive.
 
-6. **An icon tab and a bookmark disc are both a mark, never a label.** The strip's faces are
-   `TabFace::{Label, Icon}` (the Watchlist bookmark and Search are `Icon` faces: square, 60 x 60,
-   the mark at `TAB_ICON_D`), and a destination is found by its KEY (`TAB_KEY_WATCHLIST` is
-   `STRIP_BASE + 5`, drawn before Search), never by "the last face". The strip PULSES a mark once
-   after a title is put on the list: `StripRender::pulse(idx)` (`TAB_PULSE_S` 0.4 s, the GLYPH
-   grown to `TAB_PULSE_SCALE` about 1.35x with a soft white `TAB_PULSE_GLOW_A` glow around it,
-   `tab_pulse_look`) is time-driven, ends at exactly rest, reports through `idle::note_motion`, and
-   runs inside `idle::decorative` so a page image is never held for it. **No plate behind the
-   mark**: a disc there is the strip's selected plate and reads as "this tab is selected". The APPLICATION asks
+6. **A rail item and a bookmark disc are both a mark.** The rail (`nav_rail.rs`) PULSES the Watchlist
+   mark once after a title is put on the list: time-driven (`TAB_PULSE_S` 0.4 s, the GLYPH grown to
+   `TAB_PULSE_SCALE` about 1.35x with a soft white `TAB_PULSE_GLOW_A` glow around it,
+   `tab_pulse_look`), ends at exactly rest, reports through `idle::note_motion`, and runs inside
+   `idle::decorative` so a page image is never held for it. **No plate behind the mark**: a plate
+   there reads as "this item is selected". The APPLICATION asks
    (`ChromeSnapshot::pulse`); no screen does, and a screen that wants one reports an `AppFx`. A
    hero disc that swaps a glyph for its filled twin (the Detail and Home hero bookmark) uses
    `CircleButton::icon_fill(filled, fill, dy)`: the filled glyph is revealed from the box's bottom
@@ -559,14 +556,10 @@ tried first. None of it is reconstructable from the code without repeating the m
   and a direct job plus an inline capture on one frame is the FRAG_NUM_TILES class above 6300 that
   the 4096 / ~5000 / ~6050 bins never named. The engine keeps composite capture as the correct
   fallback (the pixels are right, and the composite tests stay); it is the page's job not to need
-  it. The Library's chrome band and its scroll capsule are the case: the page owns one
-  `scroll_chrome::Handoff`, decided on the key frame from the scroll target and run on the `xfade`
-  clock, in sequence in both directions (the departing glass fades to exactly 0 and only then does
-  the arriving one start), so no frame has both. Home keeps its nav and chip shown and owns no
-  `Handoff`; a heading that rides under them fades by where it stands through the same spatial rule
-  (`scroll_chrome::clearance_under_shown_chrome`). The chip and the
-  tab track (`GLASS_TRACK_MAX`, `BAND_AIR`) and the hold hint and the band (`hold_hint.rs`) keep
-  apart the same way. Any new live glass that can stand within a band's blur reach of another
+  it. The Library and the Watchlist own one `scroll_chrome::Handoff`, decided on the key frame from
+  the scroll target and run on the `xfade` clock, for their header row and top fade; neither is
+  glass. Home owns no `Handoff`; a heading that rides into the top band fades by where it stands
+  (`scroll_chrome::clearance_under_shown_chrome`). Any new live glass that can stand within a band's blur reach of another
   (68 px past the visible members) must be sequenced with it, or it prices ~1.4M a frame.
 
 - **A MENU is glass on the frozen ground (DS6); nothing else is glass.** The scope is
@@ -594,11 +587,11 @@ tried first. None of it is reconstructable from the code without repeating the m
   another surface's dim, or drawn before the field has latched (the first frames of a modal), or
   over the video plane, falls back to the field ground (`draw` returns `false`), windowed to the
   panel's rect and graded under `PANEL_LUMA_MAX`. The opener lift is frozen too: the account
-  menu's profile chip, lifted above the dim and the panel (`widgets::lift_profile_chip`, called by the
+  menu's profile chip, lifted above the dim and the panel (drawn by the
   lift pass through `Rig::lift_bar_member`), is a `glass_frozen`
   capsule on the stack's latched field (`ModalStack::lift_field`, no dim, the host snapshot behind its
   rim) and requests no backdrop entry or `src` pass; before the field latches the lift draws
-  nothing (the bar's own chip is already on screen at that rect). Only the chip on the tab strip, with no menu up, is live glass. The scrim behind a compact menu is
+  nothing (the rail's own account item is already on screen at that rect). The scrim behind a compact menu is
   `theme::underlay::DIM_COMPACT`, 30%. The face colours and shadow are theme roles
   (`MENU_GLASS_TOP/BOT`, `MENU_SHADOW*`); the face fades with the panel's cascaded alpha.
   `GlassRim::Menu` over the LIVE path (`draw_blur_backdrop`) would turn on a per-frame sharp band

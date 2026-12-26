@@ -64,8 +64,7 @@ fn no_required_content_enters_the_safe_area_exclusion_zone() {
         );
     };
 
-    // ---- the shared chrome, and the screens composed on it ------------------------------
-    probe("widgets", &plx_ui::widgets::overscan_rects);
+    // ---- the screens --------------------------------------------------------------------
     probe("detail", &plx_ui::detail_layout::overscan_rects);
     probe("player_hud", &plx_appkit::player_hud::overscan_rects);
 

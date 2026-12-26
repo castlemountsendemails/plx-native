@@ -26,8 +26,7 @@
 //!   it samples the capture fence and reports the capture as no longer pending, so GPU speed is
 //!   never an input.
 //!
-//! * **Ground probes.** `gfx::GroundProbe::step` (the top bar's `sample_ground` and the Hero row's
-//!   `sample_control_ground` both go through it) reads on a cadence counted in PRESENTED loop
+//! * **Ground probes.** `gfx::GroundProbe::step` (the Hero row's `sample_control_ground` goes through it) reads on a cadence counted in PRESENTED loop
 //!   iterations, held repeats included, so the virtual frame a probe re-reads on was the number of
 //!   boot holds modulo 30 and the Resume pill's ground differed by 1/255 between runs. In dump mode
 //!   it is SYNCHRONOUS and PER CALL (`gfx::probe_mode`): copy the tap boxes, `glReadPixels`, return;
@@ -80,7 +79,7 @@
 //!   signalled, so GPU speed is not an input.
 //! * `gfx/src/gfx.rs` `GroundProbe::step` via `probe_mode` (**X**, a small one): the read is
 //!   synchronous per call instead of on a cadence of presented iterations, so a probed tint
-//!   (the top bar's and the Resume pill's ground) settles up to 30 frames earlier than the
+//!   (the Resume pill's ground) settles up to 30 frames earlier than the
 //!   television's cadence would settle it. Kept because the cadence counts presented loop
 //!   iterations, held repeats included, which is a function of how many holds a frame took and
 //!   made two runs differ by 1/255; callers already refuse a read while the probe is unsettled.

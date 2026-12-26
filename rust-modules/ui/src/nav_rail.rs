@@ -202,7 +202,7 @@ impl RailRender {
         self.scroll_target = self.scroll_target.clamp(0.0, max_scroll(items));
         self.scroll.step(self.scroll_target, K_SCROLL, dt);
         self.scroll.land(self.scroll_target, dt);
-        // Decorative motion, as the strip's pulse was: it moves no layout and asks for its own frames.
+        // Decorative motion: it moves no layout and asks for its own frames.
         if let Some((key, age)) = self.pulse.take() {
             plx_machine::idle::decorative(|| {
                 if age + dt < crate::widgets::TAB_PULSE_S {
@@ -394,6 +394,37 @@ mod tests {
 
     fn settle(render: &mut RailRender, items: &[RailItem], focused: Option<u32>) {
         for _ in 0..240 { render.update(items, focused, None, 1.0 / 60.0); }
+    }
+
+    /// A pulse runs for `TAB_PULSE_S` and is then gone. While it runs it is MOTION, never page damage,
+    /// and never layout motion: "Add to Watchlist" starts it on the frame the item menu is dismissed,
+    /// so it runs under a FADING menu, where damage would re-capture the held page on every frame
+    /// (`popover::host::host_refresh`).
+    #[test]
+    fn a_running_pulse_reports_motion_not_page_damage_and_ends_on_its_own() {
+        let _g = plx_base::testlock::serial(); // resets and asserts `plx_machine::idle`'s process-global flags
+        let items = rail(0);
+        let mut render = RailRender::new();
+        settle(&mut render, &items, None);
+        render.pulse(2);
+        plx_machine::idle::reset_for_test();
+        let _ = plx_machine::idle::take_local_damage();
+        let mut frames = 0;
+        loop {
+            plx_machine::idle::frame_begin(1.0 / 60.0);
+            render.update(&items, None, None, 1.0 / 60.0);
+            if render.pulse.is_none() { break; }
+            frames += 1;
+            assert!(plx_machine::idle::present_moving(), "frame {frames}: the pulse keeps the gate awake");
+            assert!(plx_machine::idle::page_moving(), "frame {frames}: as the page's own motion");
+            assert!(!plx_machine::idle::page_layout_moving(), "frame {frames}: decorative, not layout");
+            assert_eq!(plx_machine::idle::take_local_damage(), 0, "frame {frames}: and raises no damage");
+            assert!(frames < 60, "the pulse never ends");
+        }
+        // A 0.4 s beat at 60 Hz: 24 frames, less the frame that crosses the end.
+        assert!(frames >= 22, "the pulse ran its beat ({frames} frames)");
+        assert!(crate::popover::host_refresh(true, false, true));
+        assert!(!crate::popover::host_refresh(false, false, true));
     }
 
     fn inside_band(render: &RailRender, items: &[RailItem], key: u32) -> bool {

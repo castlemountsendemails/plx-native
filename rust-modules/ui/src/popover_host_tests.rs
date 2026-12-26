@@ -196,10 +196,8 @@ fn the_glass_leaves_every_header_opener_as_a_ramp_on_open_and_on_close() {
     let _g = plx_base::testlock::serial();
     let openers = [
         ("Library Sort & Filter", crate::Rect::new(1589.0, 146.0, 204.0, 60.0)),
-        ("Collections +N", crate::Rect::new(1180.0, 146.0, 118.0, 60.0)),
-        ("the libraries menu", crate::Rect::new(94.0, 146.0, 230.0, 60.0)),
-        ("the account chip", crate::widgets::chip_cap(1.0, 60.0)),
-        ("the account chip at rest, a circle", crate::widgets::chip_cap(0.0, 0.0)),
+        ("the rail's profile", crate::Rect::new(16.0, 46.0, 288.0, 64.0)),
+        ("a circle", crate::Rect::new(96.0, 46.0, 76.0, 76.0)),
     ];
     for (name, pill) in openers {
         let panel = crate::Rect::new(pill.x, pill.y + pill.h + 14.0, 316.0, 400.0);

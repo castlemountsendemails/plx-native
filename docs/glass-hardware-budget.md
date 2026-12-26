@@ -611,9 +611,8 @@ Photographed proof rather than only sums: over six real heroes in the simulator 
 set, the bar is transparent on the dark ones and takes .562 on the bright cyan that used to drown
 its labels.
 
-**What ships:** the glass track, with `/tmp/plxnative-flattabs` for the comparison,
-`/tmp/plxnative-tabglassdim` to pin the weight by hand and `/tmp/plxnative-groundlog` to print what
-it read and what it chose. The Account popover uses a cached backdrop and a one-copy full host
+**What shipped:** the glass track, until the navigation rail replaced the bar; the track and its
+dev triggers are gone. The Account popover uses a cached backdrop and a one-copy full host
 `FrameCache`; its menu animation no longer redraws or dynamically resamples Home underneath.
 
 **Profile chip correction (2026-09-01) — SUPERSEDED 2026-09-02.** The chip is glass again (`widgets::chip_capsule`, a round surround at rest), the band is priced as the union of both surfaces, and the regression this paragraph blames on the second surface was `fs_ambient.frag`'s dither hash; the record is `docs/backdrop-blur-profiling.md`'s 2026-09-02 section, and the numbers below describe a since-retired configuration. Making the always-visible 76px account surround a second

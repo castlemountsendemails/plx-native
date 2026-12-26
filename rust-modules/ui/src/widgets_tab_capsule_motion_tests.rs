@@ -1,4 +1,4 @@
-//! The tab strip's travelling selection/focus capsules: canonical motion hashing, arrival, ink and the glass material they draw.
+//! The tab strip's travelling selection/focus capsules: canonical motion hashing, arrival and ink.
 
 use super::*;
 #[allow(unused_imports)]
@@ -70,29 +70,6 @@ fn cap_cover_is_the_pills_own_share_of_what_is_over_it() {
 }
 
 /// A fixture in the shape the two tests below need: seeded, in one material, with the OTHER
-
-/// The contrast floor is a floor, so the two rates are not one rate: the bar darkens at the
-/// page's own pace and clears at roughly half it. Symmetric rates would spend half of every
-/// flicker under `TRACK_INK_CONTRAST`, which is the one thing the adaptive weight exists to hold.
-#[test]
-fn the_track_darkens_faster_than_it_clears() {
-    let _g = serial_for_motion();
-    assert!(
-        density_k(0.40, 0.60) > density_k(0.60, 0.40),
-        "getting darker protects the labels; getting lighter is cosmetic"
-    );
-    let dt = 1.0 / 60.0;
-    let mut attack = crate::Spring::at(0.40);
-    attack.step(0.60, density_k(0.40, 0.60), dt);
-    let mut release = crate::Spring::at(0.60);
-    release.step(0.40, density_k(0.60, 0.40), dt);
-    assert!(
-        (attack.pos - 0.40).abs() > (release.pos - 0.60).abs(),
-        "over the same distance and one frame, attack covered {:.4} and release {:.4}",
-        (attack.pos - 0.40).abs(),
-        (release.pos - 0.60).abs(),
-    );
-}
 
 /// The regression that would otherwise draw a bright capsule sweeping the whole strip on the
 /// first Library frame: an UNPLACED capsule lands on its pill, it does not fly to it. Alpha still
@@ -273,7 +250,7 @@ fn a_travel_never_inks_more_than_one_pills_worth_of_label() {
 /// fit". It is graded on the capsule's POSITION one frame after the selection moves: a travelling
 /// capsule is still near where it started, a landing one is already there.
 #[test]
-fn the_selection_mark_lands_on_a_season_strip_and_travels_on_a_tab_bar() {
+fn the_selection_mark_lands_on_a_season_strip_and_travels_on_a_header_row() {
     const DT: f32 = 1.0 / 60.0;
     let w = [140.0f32, 160.0, 150.0, 170.0];
     let span_of =
@@ -316,10 +293,7 @@ fn the_selection_mark_lands_on_a_season_strip_and_travels_on_a_tab_bar() {
 /// rather than inventing a ramp of its own.
 ///
 /// **The IDLE role is the one deliberate exception, and it is a fact about grounds rather than
-/// about pills.** The strip-driven row is the standing tab track: it sits on glass over
-/// uncontrolled artwork, and its scrim is solved so this ink clears [`TRACK_INK_CONTRAST`] — a
-/// muted `TEXT_TERTIARY` there costs .61 of black over a bright hero, which is a band laid across
-/// the picture rather than a material. The boolean arms are the detail page's season tabs, drawn
+/// about pills.** The strip-driven row rests at `TEXT_READING`. The boolean arms are the detail page's season tabs, drawn
 /// bare on a controlled dark ground where nothing is solved and the muted ink is right. Two
 /// grounds, two answers; the roles they SHARE still have to agree to the bit.
 #[test]
@@ -374,58 +348,6 @@ fn a_settled_mixed_pill_is_the_boolean_look_it_replaced() {
     );
 }
 
-/// **The bottom stop may not run past the ceiling.** The solve sizes the scrim so the labels
-/// clear their floor against the TOP stop, which is the lightest of the pair, and the bottom was
-/// free to be `a + spread` however heavy `a` got. Past [`theme::TAB_TRACK_A_TOP`] there is
-/// nothing left to see through, so a bar drawn there has stopped being glass at its lower edge —
-/// which is the flat capsule this material replaced, reintroduced under every heavy bar. Found by
-/// a judging panel doing the arithmetic, not by looking.
-#[test]
-fn the_pair_never_draws_past_the_weight_where_glass_stops_being_glass() {
-    let _g = serial_for_motion();
-    let mut prev = 0.0f32;
-    for i in 0..=40 {
-        // a neutral ground swept the whole way up, so the solve sweeps its whole range
-        let v = i as f32 / 40.0;
-        // A fresh `TrackDensity` per iteration, on the stack — `track_density` used to be a
-        // process-wide static a test had to save and restore; it is a plain `&mut` argument
-        // now (spec phase 12, PX-WIDGETS), so there is nothing left to leak into the next test.
-        let mut density = TrackDensity::new();
-        let (top, bot) = tab_glass_stops([v, v, v], &mut density);
-        assert!(
-            bot[3] <= theme::TAB_TRACK_A_TOP + 1e-6,
-            "ground {v:.2}: bottom stop {:.3} is past the ceiling {:.3}",
-            bot[3],
-            theme::TAB_TRACK_A_TOP
-        );
-        assert!(bot[3] >= top[3] - 1e-6, "ground {v:.2}: the pair inverted");
-        assert!(
-            top[3] >= prev - 1e-6,
-            "ground {v:.2}: the top stop went backwards"
-        );
-        prev = top[3];
-    }
-}
-
-/// A dark ground keeps the authored pair to the bit — that is the case the tokens were drawn
-/// for, and the taper must not disturb it.
-#[test]
-fn a_dark_ground_draws_the_authored_pair_exactly() {
-    let _g = serial_for_motion();
-    let mut density = TrackDensity::new();
-    let (top, bot) = tab_glass_stops([0.0, 0.0, 0.0], &mut density);
-    assert!(
-        (top[3] - theme::TAB_GLASS_TOP[3]).abs() < 1e-6,
-        "top {:.4}",
-        top[3]
-    );
-    assert!(
-        (bot[3] - theme::TAB_GLASS_BOT[3]).abs() < 1e-6,
-        "bot {:.4}",
-        bot[3]
-    );
-}
-
 /// **The plated composite**, which is arithmetic and therefore has no business being graded by
 /// eye. A season tab's ground is now TWO layers — the pill's own idle plate and the strip's
 /// travelling selection capsule over it — where it used to be one flat token. Same-colour
@@ -472,137 +394,6 @@ fn a_travelling_plate_lands_back_on_the_plate_it_replaced() {
             "at cascade α={a} the two-layer plate is {two} against the old {one} — over a display code apart"
         );
     }
-}
-
-/// **The container has to be visible on a page that is not.** A black scrim can only subtract,
-/// so before the lift existed the bar's face over an L\*0 page measured the page exactly and
-/// the whole object was one pixel of rim. This is the invariant that says it never happens
-/// again — stated as a face lighter than its ground, which is what a person sees, rather than
-/// as the constant that currently produces it.
-#[test]
-fn the_glass_never_goes_darker_than_its_floor() {
-    let floor = theme::TAB_GLASS_LIFT_FLOOR;
-    for i in 0..=100 {
-        let lum = i as f32 / 100.0;
-        let ground = [lum, lum, lum];
-        let a = track_alpha_for(ground);
-        let g = track_lift(ground, a);
-        let face = lum * (1.0 - a) + g * a;
-        assert!(
-            face >= floor.min(lum * (1.0 - a)).min(floor) - 1e-4,
-            "over a page at {lum} the face is {face}, under the floor {floor}"
-        );
-    }
-    // the case the floor exists for: a page that shows nothing at all
-    let a = track_alpha_for([0.0, 0.0, 0.0]);
-    let face = track_lift([0.0, 0.0, 0.0], a) * a;
-    assert!(
-        face >= floor - 1e-4,
-        "over a page at zero the face is {face}, short of the floor {floor}"
-    );
-}
-
-/// …and it costs a bright bar NOTHING. The lift is spent out of the density solve's slack, so
-/// the moment the solve leaves its floor there is none: a heavy bar is the same black scrim it
-/// was, to the bit. Without this the fix for the dark end quietly lightens the light end, which
-/// is where the labels are hardest to hold.
-#[test]
-fn a_bright_ground_gets_no_lift_at_all() {
-    for &lum in &[0.45f32, 0.6, 0.8, 1.0] {
-        let ground = [lum, lum, lum];
-        let a = track_alpha_for(ground);
-        assert!(
-            track_lift(ground, a) == 0.0,
-            "ground {lum} solved to α={a} and still took a lift"
-        );
-    }
-}
-
-/// The clamp is the whole licence for the rule: the solve above sized the scrim against a BLACK
-/// tint, and a lighter face spends the contrast it bought. Whatever the lift does, the idle
-/// label still clears its floor.
-#[test]
-fn the_lift_never_spends_the_labels_contrast() {
-    for i in 0..=40 {
-        let lum = i as f32 / 40.0;
-        let ground = [lum, lum, lum];
-        let a = track_alpha_for(ground);
-        let g = track_lift(ground, a);
-        let face = [
-            ground[0] * (1.0 - a) + g * a,
-            ground[1] * (1.0 - a) + g * a,
-            ground[2] * (1.0 - a) + g * a,
-            1.0,
-        ];
-        let c = contrast(theme::TEXT_READING, face);
-        assert!(
-            c >= TRACK_INK_CONTRAST - 0.01,
-            "ground {lum}: α={a} lift={g} leaves the idle label at {c:.2}:1"
-        );
-    }
-}
-
-/// **The floor above is the TRACK's, over the track's own ground — and the band's other surface
-/// has no equivalent.** A PINNED EXPOSURE, not a bug assertion: [`BarMaterial`]'s note is where
-/// the decision and the three candidate fixes live.
-///
-/// [`profile_chip_with`]'s capsule wears the face [`track_alpha_for`] solved against pixels ~800px
-/// away, and the unfurled capsule's whole content is a name in [`theme::TEXT_PRIMARY`]. Where
-/// the two grounds agree the shared face is exactly right, which is the arrangement's whole
-/// argument; where they do not, the chip carries a promise nobody made about it. Nothing
-/// darkens the top band before this — [`HERO_BASE_SCRIM_Y0`] is 367 and [`HERO_SCRIM_TOP`]
-/// 162 — so both grounds are raw backdrop, and `gfx::sample_ground`'s census puts the MEDIAN
-/// span at 26.8 L* across the track alone.
-///
-/// Written as a test so the number cannot drift silently in EITHER direction: tightening the
-/// exposure, or closing it, fails here and sends the next reader to the note.
-#[test]
-fn the_bands_face_carries_no_promise_about_the_chips_own_ground() {
-    // a neutral at a CIE lightness — the axis every measurement in this material is quoted in
-    let grey_at = |l: f32| {
-        let (mut lo, mut hi) = (0.0f32, 1.0f32);
-        for _ in 0..40 {
-            let m = 0.5 * (lo + hi);
-            if lstar([m, m, m, 1.0]) < l {
-                lo = m
-            } else {
-                hi = m
-            }
-        }
-        0.5 * (lo + hi)
-    };
-    // the drawn face, exactly as the test above builds it
-    let face_over = |g: f32, a: f32| {
-        let v = g * (1.0 - a) + track_lift([g, g, g], a) * a;
-        [v, v, v, 1.0]
-    };
-    let dark = grey_at(20.0);
-    let a = track_alpha_for([dark, dark, dark]);
-    assert_eq!(
-        a,
-        theme::TAB_GLASS_TOP[3],
-        "a dark track rests the solve on its floor"
-    );
-    assert!(
-        contrast(theme::TEXT_READING, face_over(dark, a)) >= TRACK_INK_CONTRAST,
-        "the track's own ink is served — that is the contract this one is measured against"
-    );
-    // …and the same face, under the chip, over a bright corner of the same hero.
-    let bright = grey_at(92.0);
-    let chip = contrast(theme::TEXT_PRIMARY, face_over(bright, a));
-    assert!(
-        (1.7..2.1).contains(&chip),
-        "the chip's name over L*92 art with the track solved dark reads {chip:.2}:1 — if this \
-         moved, in either direction, re-read `BarMaterial`"
-    );
-    let was = {
-        let v = bright * (1.0 - theme::TAB_TRACK_A_TOP);
-        contrast(theme::TEXT_PRIMARY, [v, v, v, 1.0])
-    };
-    assert!(
-        was > 9.0,
-        "the flat capsule this replaced cleared every ground: {was:.2}:1"
-    );
 }
 
 /// **The play indicator is a biconditional, and this grades every cell of it.**
@@ -656,20 +447,20 @@ fn the_play_glyph_appears_exactly_where_the_press_plays() {
 const INK_H: f32 = 60.0;
 
 /// Every strip ground, with the focus pop a header or a season strip draws at.
-fn ink_grounds() -> [TabGround; 3] {
-    [TabGround::Tracked { glass: false }, TabGround::Plated { pop: CTRL_FOCUS_SCALE }, TabGround::Bare { pop: CTRL_FOCUS_SCALE, focus: true }]
+fn ink_grounds() -> [TabGround; 2] {
+    [TabGround::Plated { pop: CTRL_FOCUS_SCALE }, TabGround::Bare { pop: CTRL_FOCUS_SCALE, focus: true }]
 }
 
-/// Each strip ground with the ink its labels wear: the tab bar's and season strip's, and the page
-/// header's (a bare ground).
+/// Each strip ground with the ink its labels wear: the season strip's, and the page header's (a bare
+/// ground).
 fn ink_cases() -> Vec<(TabGround, fn(f32, f32) -> [f32; 4])> {
     let mut cases: Vec<_> = ink_grounds().into_iter().map(|ground| (ground, TabPill::mixed_ink as fn(f32, f32) -> [f32; 4])).collect();
     cases.push((TabGround::Bare { pop: CTRL_FOCUS_SCALE, focus: true }, header_ink));
     cases
 }
 
-/// The tab bar's ink and the page header's: the same regions, two palettes (a header label rests
-/// at white 65% and a tab's at `TEXT_READING`).
+/// The page header's ink: the season strip's regions in another palette (a header label rests at
+/// white 65% and a season's at `TEXT_READING`).
 fn header_ink(focus: f32, selected: f32) -> [f32; 4] {
     theme::cross(theme::cross(theme::CONTROL_TEXT_REST, theme::CONTROL_IDLE_INK, selected), crate::ACCENT_INK, focus)
 }
@@ -681,7 +472,6 @@ fn header_ink(focus: f32, selected: f32) -> [f32; 4] {
 /// rim pixel itself is a blend and is not graded.
 fn backing_at_xy(strip: &TabStrip, ground: TabGround, x: f32, y: f32) -> [f32; 4] {
     let plate = match ground {
-        TabGround::Tracked { .. } => theme::OVERLAY_FOCUS_PILL,
         TabGround::Plated { .. } => theme::TAB_PLATE_SELECTED_OVER,
         TabGround::Bare { .. } => theme::TAB_PLATE_SELECTED,
     };
@@ -806,14 +596,13 @@ fn the_ink_regions_follow_the_capsules_drawn_shapes() {
 
 // ---- one label, one glyph geometry ------------------------------------------------------------
 
-/// The top bar's pills as the device measures them (a bold label plus `TAB_PILL_PAD` either side,
-/// the icon faces square): Home, Movies, TV Shows, the Watchlist mark and Search.
-fn nav_widths() -> [f32; 5] {
-    [120.0 + 36.0, 160.0 + 36.0, 150.0 + 36.0, TAB_ICON_PILL_W, TAB_ICON_PILL_W]
+/// A strip of three words and two square marks: neighbours of very different widths.
+fn mixed_widths() -> [f32; 5] {
+    [120.0 + 36.0, 160.0 + 36.0, 150.0 + 36.0, 60.0, 60.0]
 }
 
-/// How the label of a pill is drawn in one ink region: the builder chain `draw_tab_row` and
-/// `draw_strip` run per region of [`paint_inked`], graded through the pill's own `face()`.
+/// How the label of a pill is drawn in one ink region: the builder chain `draw_strip` runs per
+/// region of [`paint_inked`], graded through the pill's own `face()`.
 fn region_label(ink: &PillInk, region: &InkRegion) -> TabPill {
     TabPill::new(std::ptr::null(), theme::size::BODY, Rect::new(0.0, 0.0, 100.0, INK_H)).inked(ink, region.focus, region.selected)
 }
@@ -825,14 +614,14 @@ fn region_label(ink: &PillInk, region: &InkRegion) -> TabPill {
 /// "TV Shows" in the regular face and the inside half in the bold one, whose strokes and advance
 /// differ: the "s" the capsule's rounded end was crossing was painted by neither (frames 9-ink,
 /// n=128-130: white on the white capsule). The header row never drew bold, which is why it only
-/// ever lost a rim. Graded here over every hop of the real bar, both ways, on the strip's own
+/// ever lost a rim. Graded here over hops of the strip, both ways, on the strip's own
 /// regions: each region draws the label at the same weight.
 #[test]
 fn every_ink_region_of_a_label_is_drawn_at_the_same_weight() {
     let _g = serial_for_motion();
-    let w = nav_widths();
+    let w = mixed_widths();
     let span = |i: usize| (i < w.len()).then(|| span_of(&w, i));
-    let ground = TabGround::Tracked { glass: true };
+    let ground = TabGround::Plated { pop: CTRL_FOCUS_SCALE };
     let mut crossed = 0;
     for (sel, from, to) in [(1, 1, 2), (1, 2, 3), (1, 3, 2), (1, 2, 1), (1, 3, 4), (1, 4, 0)] {
         let mut s = TabStrip::new();
@@ -854,26 +643,26 @@ fn every_ink_region_of_a_label_is_drawn_at_the_same_weight() {
     assert!(crossed > 20, "the hops cross labels ({crossed} region splits seen)");
 }
 
-/// **No glyph pixel of the top bar is ever lost on the capsule**, over every hop of the real bar's
-/// pills (labels and the square icon faces) in both directions: the ink every pixel of every pill
+/// **No glyph pixel of a strip is ever lost on the capsule**, over hops between wide and square
+/// pills in both directions, on every strip ground: the ink every pixel of every pill
 /// wears keeps 3:1 against the composited fill under it, decided per pixel centre from the drawn
 /// rounded shape (`backing_at_xy`; the antialiased rim pixel itself is a blend and is not graded,
 /// which is the "within 1 px of the drawn edge" skip). The pill a capsule's rounded end is crossing
 /// is the case: the label there is two inks cut along the arc and must stay one glyph set
 /// ([`every_ink_region_of_a_label_is_drawn_at_the_same_weight`]).
 #[test]
-fn the_top_bar_keeps_three_to_one_on_every_glyph_pixel_of_every_hop() {
+fn a_strip_keeps_three_to_one_on_every_glyph_pixel_of_every_hop() {
     let _g = serial_for_motion();
-    let w = nav_widths();
+    let w = mixed_widths();
     let span = |i: usize| (i < w.len()).then(|| span_of(&w, i));
-    for ground in [TabGround::Tracked { glass: true }, TabGround::Tracked { glass: false }] {
+    for (ground, ink_of) in ink_cases() {
         for (sel, from, to) in [(1, 1, 2), (1, 2, 3), (1, 3, 4), (1, 4, 3), (1, 3, 2), (1, 2, 0), (1, 0, 3)] {
             let mut s = TabStrip::new();
             for _ in 0..90 { s.update(sel, from, span, SelMark::Travels, DT); }
             for frame in 0..90 {
                 s.update(sel, to, span, SelMark::Travels, DT);
                 for pill in 0..w.len() {
-                    let (ratio, x, dy) = worst_contrast_2d(&s, ground, span_of(&w, pill), TabPill::mixed_ink);
+                    let (ratio, x, dy) = worst_contrast_2d(&s, ground, span_of(&w, pill), ink_of);
                     assert!(ratio >= 3.0, "{from} -> {to} frame {frame} pill {pill}: {ratio:.2}:1 at x {x} row {dy:+} (3:1 wanted)");
                 }
             }
@@ -881,57 +670,37 @@ fn the_top_bar_keeps_three_to_one_on_every_glyph_pixel_of_every_hop() {
     }
 }
 
-/// **What the top bar DRAWS in a label, not what the widget says it will.** The test above reads
-/// `region_label(..).face().2`, the widget's own weight number, which is why it passed while the bar
-/// crossfaded a regular and a bold raster at alpha `1 - w` and `w`: where both faces cover a pixel the
-/// ink reaches `1 - w(1 - w)` of full and where one covers it is `w` or `1 - w` alone, so 111
-/// glyph-body pixels sat under 3:1 in 13 frames of the Home -> Movies -> TV Shows hops (worst 2.02:1,
-/// design review judgment 4: "never an ink lerp"). This one records what [`StripRender::draw`] hands
-/// a painter, frame by frame through the same hops: every label run carries EXACTLY the ink one of
-/// its pill's regions names (no alpha cascaded onto it, so none of it is a lerp of two rasters), and
-/// all the runs of a label in a frame are in ONE weight, which STEPS (once per rise or fall of the
-/// capsule over the pill) rather than easing.
+/// **What a strip DRAWS in a label, not what the widget says it will.** The test above reads
+/// `region_label(..).face().2`, the widget's own weight number, which is why it passed while a strip
+/// crossfaded a regular and a bold raster at alpha `1 - w` and `w`, and glyph-body pixels sat under
+/// 3:1 mid-hop. This one records what [`draw_strip`] hands a painter, frame by frame: every label run
+/// carries EXACTLY the ink one of its pill's regions names (no alpha cascaded onto it), and all the
+/// runs of a label in a frame are in ONE weight, which STEPS (once per rise or fall of the capsule
+/// over the pill) rather than easing.
 #[test]
-fn the_top_bar_draws_every_label_at_full_ink_in_one_weight_per_frame() {
+fn a_strip_draws_every_label_at_full_ink_in_one_weight_per_frame() {
     let _g = serial_for_motion();
-    // A recording painter paints no pixels, but the bar's draw also queues a framebuffer read of the
-    // ground under its track (`gfx::sample_ground`), which needs GL. A frozen page answers from the
-    // last reading and reads nothing (`gfx`'s `a_frozen_page_answers_its_ground_from_the_last_reading`).
-    struct Frozen(bool);
-    impl Drop for Frozen {
-        fn drop(&mut self) {
-            plx_gfx::gfx::set_page_frozen(self.0);
-        }
-    }
-    let _frozen = Frozen(plx_gfx::gfx::set_page_frozen(true));
-    let faces = [
-        TabFace::Label("Home".into()),
-        TabFace::Label("Movies".into()),
-        TabFace::Label("TV Shows".into()),
-        TabFace::Icon(crate::icons::Icon::Bookmark),
-        TabFace::Icon(crate::icons::Icon::Search),
-    ];
-    let labels = TabLabels { generation: 1, faces: &faces };
-    let words = ["Home", "Movies", "TV Shows"];
+    let words = ["Season 1", "Season 2", "Specials"];
+    let lays = strip_layout_measured(words.iter().map(|w| w.to_string()), 96.0, theme::size::BODY, STRIP_GAP, &crate::fixture::FixtureMeasure);
+    let span = |i: usize| strip_span(&lays, i, INK_H);
+    let ground = TabGround::Plated { pop: CTRL_FOCUS_SCALE };
     let mut mid_weight_frames = 0;
     let mut stepped = 0;
-    for (sel, from, to) in [(1, 1, 2), (1, 2, 3), (1, 3, 2), (1, 2, 1), (1, 1, 0), (1, 0, 2)] {
-        let mut strip = StripRender::new();
-        let mut band = TabBand::new();
+    for (sel, from, to) in [(1, 1, 2), (1, 2, 1), (1, 1, 0), (1, 0, 2), (1, 2, 0)] {
+        let mut strip = TabStrip::new();
         for _ in 0..90 {
-            strip.update(labels, sel, TopFocus::Pill(from), DT);
+            strip.update(sel, from, span, SelMark::Lands, DT);
         }
         // Per label: the weight drawn on the previous frame, and how often it changed over the hop.
         let mut last: [Option<bool>; 3] = [None; 3];
         let mut flips = [0usize; 3];
         for frame in 0..80 {
-            strip.update(labels, sel, TopFocus::Pill(to), DT);
-            let runs = crate::draw_census::capture_runs(|| strip.draw(labels, Painter::recording(), &mut band));
-            let (widths, glass_on) = with_tab_metrics_for(labels, |_, _, w| (w.to_vec(), tab_glass_on(tab_geometry(w, 0.0).track.w)));
+            strip.update(sel, to, span, SelMark::Lands, DT);
+            let runs = crate::draw_census::capture_runs(|| draw_strip(Painter::recording(), &strip, &lays, 0.0, INK_H, 0.0, ground));
             for (i, word) in words.iter().enumerate() {
                 let mine: Vec<_> = runs.iter().filter(|r| r.text == *word).collect();
                 assert!(!mine.is_empty(), "{from} -> {to} frame {frame}: \"{word}\" is not drawn");
-                let ink = strip.top_strip.pill_ink(Rect::new(tab_pill_x(&widths, i), TOP_BAR_Y, widths[i], TAB_PILL_H), TabGround::Tracked { glass: glass_on });
+                let ink = strip.pill_ink(strip_pill_rect(&lays[i], 0.0, INK_H), ground);
                 if ink.weight() > 0.02 && ink.weight() < 0.98 {
                     mid_weight_frames += 1;
                 }

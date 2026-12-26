@@ -9,7 +9,7 @@
   },
   "browse.action.check_shares": {
     "value": "Check shares",
-    "description": "Primary button on browse.library.not_shared's read-out: re-checks the account's shares (BrowseCmd::RecheckShares), as opposed to browse.action.retry which re-dials the server. Short form for the button; browse.library.check_shares is the longer wording used in the Sources list menu row."
+    "description": "Primary button on browse.library.not_shared's read-out: re-checks the account's shares (BrowseCmd::RecheckShares), as opposed to browse.action.retry which re-dials the server."
   },
   "browse.action.sign_in": {
     "value": "Sign in",
@@ -268,14 +268,6 @@
   "browse.library.all_genres": {
     "value": "All Genres",
     "description": "browse library all_genres"
-  },
-  "browse.library.libraries": {
-    "value": "Libraries",
-    "description": "browse library libraries"
-  },
-  "browse.library.check_shares": {
-    "value": "Check for new shares",
-    "description": "browse library check_shares"
   },
   "browse.library.not_shared": {
     "value": "{name} isn’t shared with you right now",

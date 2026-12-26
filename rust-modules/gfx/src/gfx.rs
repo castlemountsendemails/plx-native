@@ -3973,8 +3973,7 @@ impl GlassRim {
 /// than as a rectangle of darker picture — is exactly what a lens does and what a drawn line
 /// cannot.
 ///
-/// So this exists for the same reason `ui::widgets::tab_glass_stops`'s density override
-/// does: the values are a judgement about a picture, and a judgement about a picture is made by
+/// So this exists because the values are a judgement about a picture, and a judgement about a picture is made by
 /// putting the ladder side by side. Absent, the returned params are byte-identical to the variant's
 /// own. Read once per process, so a simulator instance is one capture of one rung —
 /// `tools/glass-patterns.py --lens "off:2,0,0 b:12,12,0 c:12,24,0"` launches one per rung and
@@ -4128,7 +4127,7 @@ pub const BLUR_MARGIN: f32 = BLUR_REACH + POPOVER_MAX_RISE;
 /// 16.7 ms slots; a STILL host, which modality guarantees for a panel, is free.
 /// Measured, not chosen: `docs/glass-hardware-budget.md` derives it from the `fps = 60 x 3 / (2 + N)`
 /// region law. It exists so a surface can be held to it by a TEST rather than by a comment — see
-/// `ui::widgets`' glass-track width test — which is also why it is `cfg(test)`: nothing at runtime
+/// `ui::hold_hint`'s region test — which is also why it is `cfg(test)`: nothing at runtime
 /// decides anything from it, and a number the shipping build never reads should not pretend to.
 #[cfg(any(test, feature = "test-support"))]
 pub const GLASS_REGION_BUDGET: f32 = 300_000.0;
@@ -4140,7 +4139,7 @@ pub const GLASS_REGION_BUDGET: f32 = 300_000.0;
 /// margin on that side.
 ///
 /// `pub` for ONE reader outside this module, and for the reason the whole file keeps
-/// repeating: `ui::widgets`' glass-band budget test grades a region against
+/// repeating: `ui::hold_hint`'s budget test grades a region against
 /// [`GLASS_REGION_BUDGET`], and while it modelled that region with its own copy of this arithmetic
 /// the copy was WRONG — it omitted this clamp and so priced the tab track at 281k px^2 where the
 /// real region is 223k, a 26% over-estimate that sat under a passing test for as long as the limit
@@ -4809,87 +4808,13 @@ pub fn blur_source_pass() -> bool {
     unsafe { BLUR_IN_PASS || backdrop::source_walk() }
 }
 
-/// **Sample what is actually on the panel under `r`, at a low rate.**
-///
-/// Five small boxes along the rect's centre line, at most every [`GROUND_SAMPLE_EVERY`] calls,
-/// through the asynchronous [`GroundProbe`]. It exists because a material whose density follows its ground needs to know
-/// the ground, and every cheaper source is the wrong colour: Plex's `UltraBlurColors` are a derived
-/// muted palette for an ambient wash — measured against the Luca hero, they give (0.30, 0.23, 0.18)
-/// where the top of the panel is actually (0.00, 0.68, 0.91) — and the wash's own corners lean only
-/// 26% toward the art. The pixels are the only honest answer.
-///
-/// A hero holds for 8 seconds and a scrim density has no business changing faster than the picture
-/// does, so twice a second is the rate. Each reading is a GPU-side copy queued on one call and read
-/// back between frames once the GPU has passed it ([`ProbeCadence`]), so it never waits on the
-/// frame — it used to be a synchronous `glReadPixels` that drained the GPU mid-page. Returns `None`
-/// until the first reading lands, and the last one inside a source pass, where framebuffer 0 is not
-/// bound and the answer would be the FBO's own contents.
-///
-/// Counted in presented frames rather than milliseconds: discovery/source calls between swaps do
-/// not consume cadence. 30 is about twice a second at 60 presented frames per second.
-const GROUND_SAMPLE_EVERY: u32 = 30;
-/// How many places across the rect are sampled. Odd, so one of them is the middle.
-const GROUND_TAPS: usize = 5;
-/// **Each tap is a BOX at roughly the blur's own scale, and that size is the whole correctness of
-/// taking the worst one.**
-///
-/// The labels do not sit on the framebuffer; they sit on the BLURRED backdrop, which is a local
-/// average. So a tap has to be a local average too, or "the worst tap" means "the worst pixel",
-/// which is a different and wrong question: measured on the `checker:24` test ground, a single-pixel
-/// worst tap read a white square at L* 88 and asked for .568 of black, while what the labels
-/// actually sit on is the checker's mid-grey. A box at the blur's support answers for the region the
-/// blur will produce — the same answer on a smooth ground, and the honest one on a busy one.
-///
-/// 25px, odd so a tap has a middle. One copy per tap either way, 3125 pixels in total.
-const GROUND_TAP_PX: c_int = 25;
-static mut GROUND_RGB: Option<[f32; 3]> = None;
-/// **The SPREAD across the taps, in CIE L\*, beside the mean.**
-///
-/// The mean is one scalar for a 940px bar, and a bar can straddle an edge: the synthetic `edge`
-/// ground puts L\* 10 under one half and L\* 90 under the other, and every material in the tree
-/// answers it with a single density that serves one half and abandons the other. Whether that is a
-/// curiosity or the common case is a question about real artwork, and it cannot be asked at all
-/// without publishing the span — so the sampler now reports how far apart its own taps were.
-static mut GROUND_SPAN: f32 = 0.0;
-pub fn ground_span() -> f32 {
-    unsafe { *std::ptr::addr_of!(GROUND_SPAN) }
-}
-/// The bar's probe: its cadence, its target, and the reading in flight.
-static mut GROUND_PROBE: GroundProbe<GROUND_TAPS> = GroundProbe::new(GROUND_SAMPLE_EVERY, GROUND_TAP_PX);
-
-/// **ONE latch and ONE rate counter, for the whole process — so this has exactly one caller.**
-///
-/// `GROUND_RGB` is a single `Option`, and `GROUND_PROBE` a single cadence that admits a real reading
-/// once every [`GROUND_SAMPLE_EVERY`] presented frames. A second visible caller passing a different
-/// `r` would share that one admission and whichever call is due would clobber the other's answer
-/// with pixels from somewhere else on the screen. There is no per-caller state to key on.
-///
-/// **What adding one would cost is a number worth having right, because a decision was taken
-/// against it.** It is not "a second `glReadPixels` flush per frame" — this is rate-limited by
-/// PRESENT COUNT, so two callers each keeping their own counter would each read once every
-/// [`GROUND_SAMPLE_EVERY`] presents: one extra copy roughly twice a second, and only
-/// while the second surface is on screen (a queued copy now, not a flush). Two `Option`s and two
-/// probes. The reason to prefer one
-/// solve is therefore the MATERIAL's — one band, one density — and not the readback's price; do not
-/// re-derive the argument from a cost that is thirty times smaller than it reads here.
-///
-/// So the rule is that a BAND of surfaces solves once and shares the answer. The top bar is the
-/// case: the tab track samples, and the profile chip — a second surface of the same material,
-/// 800px to its left — takes the track's solved stops rather than reading its own ground
-/// (`ui::widgets`' `BarMaterial`). That is also what keeps the band one alpha; two solves over a
-/// non-uniform hero land on two densities and the seam is visible.
-///
-/// **And the rect is the whole contract, which is the trap here.** The consumer solves a scrim
-/// weight so its INK clears a contrast floor over these pixels; a surface that is not inside `r`
-/// gets a density answered for somewhere else. `BarMaterial`'s doc carries the measurement for the
-/// one surface in this app that is in that position.
 /// **May a ground sampler take a FRESH reading on this draw?** Not while the page is frozen.
 ///
-/// Both samplers ([`sample_ground`], [`sample_control_ground`]) answered from a synchronous
+/// The sampler ([`sample_control_ground`]) answered from a synchronous
 /// `glReadPixels` when this refusal was written, which returns only once the GPU has drawn
-/// everything submitted before it; they queue a [`GroundProbe`] copy now, which is cheap but still
+/// everything submitted before it; it queues a [`GroundProbe`] copy now, which is cheap but still
 /// a mid-frame copy of framebuffer 0 and still pointless here. A frozen page is one served from the
-/// host snapshot under a modal — its draw produces no pixels, so the ground under its bar and its
+/// host snapshot under a modal — its draw produces no pixels, so the ground under its
 /// Hero row is by construction the one the last live reading already took, and a fresh read can
 /// only return that same answer. What it did cost was the stall: every thirtieth frame of a modal
 /// held over Home drew the page for 21 ms of `glReadPixels` wait, the one frame per cycle over
@@ -5126,7 +5051,6 @@ impl<const N: usize> GroundProbe<N> {
 pub fn ground_probes_frame_end() {
     // SAFETY: main render thread, like every other access to the probes.
     unsafe {
-        (*std::ptr::addr_of_mut!(GROUND_PROBE)).read_if_finished();
         (*std::ptr::addr_of_mut!(CONTROL_PROBE)).read_if_finished();
     }
 }
@@ -5149,93 +5073,7 @@ fn drawn_frames() -> u32 {
     FIELD_SWAPS.load(Ordering::Relaxed)
 }
 
-pub fn sample_ground(r: [f32; 4], may_read: bool) -> Option<[f32; 3]> {
-    unsafe {
-        // A caller can refuse a FRESH reading while still wanting the last one — the route
-        // cross-fade's case. `ui::nav` dips the whole page toward `SURFACE_APP` while the chrome
-        // holds still, so for the length of a transition the pixels under this bar are not the
-        // page's colour at all, and a reading queued there latches a ground the screen is not on
-        // for the next thirty drawn frames.
-        if !may_read {
-            return *std::ptr::addr_of!(GROUND_RGB);
-        }
-        if blur_source_pass() || !may_read_ground() {
-            return *std::ptr::addr_of!(GROUND_RGB);
-        }
-        let have = (*std::ptr::addr_of!(GROUND_RGB)).is_some();
-        let (gx, gy, gw, gh) = plx_base::surface::viewport();
-        let (sx, sy) = (gw as f32 / SCR_W, gh as f32 / SCR_H);
-        let cy = gy + gh - 1 - ((r[1] + r[3] * 0.5) * sy) as c_int; // GL origin is bottom-left
-        let origins: [(c_int, c_int); GROUND_TAPS] = std::array::from_fn(|i| {
-            let f = (i as f32 + 0.5) / GROUND_TAPS as f32;
-            let x = gx + ((r[0] + r[2] * f) * sx) as c_int;
-            (
-                (x - GROUND_TAP_PX / 2).clamp(0, gx + gw - GROUND_TAP_PX),
-                (cy - GROUND_TAP_PX / 2).clamp(0, gy + gh - GROUND_TAP_PX),
-            )
-        });
-        let probe = &mut *std::ptr::addr_of_mut!(GROUND_PROBE);
-        let Some(buf) = probe.step(have, &origins, "ground") else {
-            return *std::ptr::addr_of!(GROUND_RGB);
-        };
-        let mut taps = [[0.0f32; 3]; GROUND_TAPS];
-        let mut taps_l = [0.0f32; GROUND_TAPS];
-        let lin = |v: f32| {
-            if v <= 0.03928 {
-                v / 12.92
-            } else {
-                ((v + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        let n = GROUND_TAP_PX as usize;
-        for i in 0..GROUND_TAPS {
-            let mut acc = [0.0f32; 3];
-            for p in probe_tap(&buf, i, GROUND_TAP_PX, GROUND_TAPS) {
-                for c in 0..3 {
-                    acc[c] += p[c] as f32 / 255.0;
-                }
-            }
-            let k = (n * n) as f32;
-            taps[i] = [acc[0] / k, acc[1] / k, acc[2] / k];
-            let y = 0.2126 * lin(taps[i][0]) + 0.7152 * lin(taps[i][1]) + 0.0722 * lin(taps[i][2]);
-            taps_l[i] = if y > 0.008856 {
-                116.0 * y.cbrt() - 16.0
-            } else {
-                903.3 * y
-            };
-        }
-        // **THE WORST TAP, NOT THE MEAN — and this is a contract the mean was quietly breaking.**
-        //
-        // The consumer sizes a BLACK scrim so a light ink clears a contrast floor, so the tap that
-        // needs the most material is the brightest one. A mean describes a bar that straddles an
-        // edge no better than it describes either half: a census of a real library's hero rotation
-        // measured a MEDIAN span of 26.8 L* across these five taps, with half the heroes over 25 and
-        // a third over 40 — and on those, the density the mean asked for left the labels over the
-        // bright end at 2.18:1, 2.75:1, 3.16:1 where the solver believed it had delivered 4:1. Not a
-        // corner case; the common one, and silent, because a mean cannot report that it describes
-        // nothing.
-        //
-        // The cost is a heavier bar on mixed grounds, which is the trade the contrast floor already
-        // made everywhere else. The span is published beside it so the consequence stays visible.
-        let worst = taps_l
-            .iter()
-            .enumerate()
-            .fold(
-                (0usize, f32::MIN),
-                |a, (i, &l)| if l > a.1 { (i, l) } else { a },
-            )
-            .0;
-        GROUND_RGB = Some(taps[worst]);
-        GROUND_SPAN = taps_l.iter().fold(f32::MIN, |a, &b| a.max(b))
-            - taps_l.iter().fold(f32::MAX, |a, &b| a.min(b));
-        *std::ptr::addr_of!(GROUND_RGB)
-    }
-}
-
-/// The Hero controls' own ground sample. This is deliberately NOT [`sample_ground`]: the top bar
-/// asks for the brightest local patch so it can solve a contrast floor, while a control face asks
-/// for the colour of the material it is standing on. Sharing either the result or the rate latch
-/// would make one of those two answers silently wrong.
+/// The Hero controls' ground sample: the colour of the material a control face is standing on.
 ///
 /// Five broad boxes are averaged in LINEAR light across the whole action row. That is the visual
 /// model of a very thick, diffuse glass body: it collects the local scene over a wide support, but
@@ -5247,7 +5085,7 @@ const CONTROL_GROUND_SAMPLE_EVERY: u32 = 30;
 const CONTROL_GROUND_TAPS: usize = 5;
 const CONTROL_GROUND_TAP_PX: c_int = 49;
 static mut CONTROL_GROUND_RGB: Option<[f32; 3]> = None;
-/// The Hero row's probe — its own cadence and its own target, never the bar's.
+/// The Hero row's probe: its cadence, its target, and the reading in flight.
 static mut CONTROL_PROBE: GroundProbe<CONTROL_GROUND_TAPS> =
     GroundProbe::new(CONTROL_GROUND_SAMPLE_EVERY, CONTROL_GROUND_TAP_PX);
 
@@ -6751,8 +6589,8 @@ fn field_run_finished(run: u32) -> bool {
 /// The refusals, and why each one is not a guess:
 ///
 /// * **Inside a blur source pass** ([`BLUR_IN_PASS`]) the bound framebuffer is a quarter-resolution
-///   crop of the page, not the page — the same reason [`sample_ground`] and
-///   [`sample_control_ground`] refuse there.
+///   crop of the page, not the page — the same reason
+///   [`sample_control_ground`] refuses there.
 /// * **On a video-plane frame** framebuffer 0 is the punch-through hole the television composites
 ///   the plane through, so a read returns transparent black; [`video_plane_refuses`] is the shared
 ///   gate, and it is why this returns `None` here rather than a photograph of the hole —
@@ -7977,36 +7815,25 @@ mod tests {
     /// page's unscoped springs, the verdict app.rs threads into `popover::host::begin_frame` — and
     /// NONE of them may move the answer.
     /// **A frozen page never reads its ground.** Under a modal the page is the host snapshot, so
-    /// both samplers answer with their last reading however many draws pass — neither cadence
-    /// counter moves, so no `glReadPixels` (a full GPU drain) is ever reached — and the freeze
+    /// the sampler answers with its last reading however many draws pass — the cadence
+    /// counter does not move, so no `glReadPixels` (a full GPU drain) is ever reached — and the freeze
     /// lifting hands the cadence back where it was.
     #[test]
     fn a_frozen_page_answers_its_ground_from_the_last_reading() {
         let _g = plx_base::testlock::serial();
         let last = Some([0.25f32, 0.5, 0.75]);
-        let (g0, c0) = unsafe {
-            GROUND_RGB = last;
+        let c0 = unsafe {
             CONTROL_GROUND_RGB = last;
-            (
-                (*std::ptr::addr_of!(GROUND_PROBE)).cadence,
-                (*std::ptr::addr_of!(CONTROL_PROBE)).cadence,
-            )
+            (*std::ptr::addr_of!(CONTROL_PROBE)).cadence
         };
         let was = set_page_frozen(true);
-        for _ in 0..(3 * GROUND_SAMPLE_EVERY.max(CONTROL_GROUND_SAMPLE_EVERY)) {
-            assert_eq!(sample_ground([0.0, 0.0, 100.0, 40.0], true), last);
+        for _ in 0..(3 * CONTROL_GROUND_SAMPLE_EVERY) {
             assert_eq!(sample_control_ground([0.0, 0.0, 100.0, 40.0], true), last);
         }
         set_page_frozen(was);
-        let (g1, c1) = unsafe {
-            (
-                (*std::ptr::addr_of!(GROUND_PROBE)).cadence,
-                (*std::ptr::addr_of!(CONTROL_PROBE)).cadence,
-            )
-        };
-        assert_eq!((g1, c1), (g0, c0), "no reading was even counted toward while frozen");
+        let c1 = unsafe { (*std::ptr::addr_of!(CONTROL_PROBE)).cadence };
+        assert_eq!(c1, c0, "no reading was even counted toward while frozen");
         unsafe {
-            GROUND_RGB = None;
             CONTROL_GROUND_RGB = None;
         }
     }

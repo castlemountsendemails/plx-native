@@ -1,7 +1,7 @@
-//! **Home's shelf headings and the shared top chrome** (FRAMES-8 item 5): the account chip and the
-//! nav pills are drawn over the page, and a heading that stands in their band reads as torn by them.
+//! **Home's shelf headings and the top band** (FRAMES-8 item 5): no heading rests in the band the
+//! page keeps clear at its top edge.
 //! On the Under posters settings that open the focused row's caption band LESS (80 px, or none) the
-//! heading of the shelf above the focused one rested at y 61 and 101, under the chip, because Home
+//! heading of the shelf above the focused one rested at y 61 and 101, in that band, because Home
 //! rested a focused row by the caption band it opens (`row_reveal_band`'s `lo`).
 //!
 //! Key-driven on a real `Dispatcher<AppHost>` (`bridge_test_support::World`): what a person reads is
@@ -11,7 +11,7 @@ use super::*;
 use super::test_support::{Drawn, World};
 use super::under_posters_shelf_route_tests::{describe_cards, set, Cell};
 use plx_plex::plex::session::UnderPostersDetails as Details;
-use plx_ui::widgets::{CHIP_FRAME, TAB_TRACK_PAD, TOP_BAR_BOTTOM, TOP_BAR_Y};
+use plx_ui::widgets::{TAB_TRACK_PAD, TOP_BAR_BOTTOM, TOP_BAR_Y};
 use plx_ui::Rect;
 
 pub(super) const TITLES: [&str; 6] = ["Shelf Alpha", "Shelf Bravo", "Shelf Charlie", "Shelf Delta", "Shelf Echo", "Shelf Foxtrot"];
@@ -25,11 +25,13 @@ const SETTINGS: [(&str, bool, Details, f32); 3] = [
     ("0 (nothing)", false, Details::None, 0.0),
 ];
 
-/// The band of the chrome the page is drawn under: the tab track's full width, from its top edge to
-/// the bottom of the pills' band.
+/// The band at the top of the page, the full width of the screen.
 fn chrome_band() -> Rect {
     Rect::new(0.0, TOP_BAR_Y - TAB_TRACK_PAD, plx_ui::consts::SCR_W, TOP_BAR_BOTTOM - (TOP_BAR_Y - TAB_TRACK_PAD))
 }
+
+/// The left end of that band, over the headings' own left edge.
+const TOP_CORNER: Rect = Rect::new(plx_ui::consts::MARGIN_X + TAB_TRACK_PAD, TOP_BAR_Y, 60.0, 60.0);
 
 fn overlaps(a: Rect, b: Rect) -> bool {
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -74,9 +76,7 @@ fn a_resting_heading_is_always_clear_of_the_chrome_and_rests_where_it_did_whatev
         w.frames(40);
         let all = headings(&mut w);
         for h in all.iter().filter(|h| drawn(h)) {
-            if overlaps(h.rect, CHIP_FRAME) {
-                problems.push(format!("{setting}: the heading {:?} at y {:.1} stands under the account chip", h.title, h.rect.y));
-            } else if overlaps(h.rect, band) {
+            if overlaps(h.rect, band) {
                 problems.push(format!("{setting}: the heading {:?} at y {:.1} stands in the chrome's band", h.title, h.rect.y));
             }
         }
@@ -217,13 +217,13 @@ fn a_held_right_along_a_home_shelf_glides_the_caption_without_a_heading_over_the
             }
             let (frame, glides) = draw_and_glides(&mut w);
             assert_eq!(frame.caption_lines(), want, "{setting}, step {step}: the focused block is the setting's lines");
-            for h in headings_in(&frame).iter().filter(|h| overlaps(h.rect, CHIP_FRAME)) {
-                assert!(h.alpha <= 0.02, "{setting}, step {step}: the heading {:?} at {:?} is drawn at alpha {} over the chip (none allowed)", h.title, h.rect, h.alpha);
+            for h in headings_in(&frame).iter().filter(|h| overlaps(h.rect, TOP_CORNER)) {
+                assert!(h.alpha <= 0.02, "{setting}, step {step}: the heading {:?} at {:?} is drawn at alpha {} in the top corner (none allowed)", h.title, h.rect, h.alpha);
             }
             let focused = headings_in(&frame).into_iter().find(|h| h.title == DECK && drawn(h))
                 .unwrap_or_else(|| panic!("{setting}, step {step}: the focused shelf's heading is drawn"));
             // It only ever comes down from the place it rested at, and by no more than the lift it gives up:
-            // never up toward the chip, whatever the band or the glide under it.
+            // never up toward the top band, whatever the band or the glide under it.
             assert!(focused.rect.y >= heading - 0.01 && focused.rect.y <= rest + HEADING_LIFT_MAX,
                 "{setting}, step {step}: the focused heading, resting at {rest}, only comes down by the lift ({heading} -> {})", focused.rect.y);
             heading = focused.rect.y;

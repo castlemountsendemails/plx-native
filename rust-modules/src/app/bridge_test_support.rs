@@ -620,7 +620,7 @@ impl World {
     /// Present the hit map the bar registers for this frame (`Dispatcher::present_bar_stops`): what a pointer
     /// event after it resolves against. A real page cannot be DRAWN on a host (no GL context, no font), so
     /// the page's own stops are not in this map; the bar's are, and they are the ones `Dispatcher::draw`
-    /// registers, from the page's real `chrome_tuck` and the application's real strip members.
+    /// registers, from the application's real strip members.
     pub(super) fn present_bar(&mut self) {
         self.d.present_bar_stops(&self.bridge);
     }
@@ -769,8 +769,12 @@ impl World {
     /// Is focus on a grid card, and which `(row, col)`?
     pub(super) fn grid_cell(&self) -> Option<(usize, usize)> { self.library().grid_position(self.d.focus()) }
 
-    /// How far the page on top has tucked the top chrome away.
-    pub(super) fn tuck(&self) -> f32 { self.d.top_screen().expect("a page is on top").chrome_tuck() }
+    /// How far the page on top has scrolled its header row away (0 for a page that has no such row).
+    pub(super) fn tuck(&self) -> f32 {
+        let any = self.d.top_screen().and_then(|screen| screen.as_any()).expect("a page is on top");
+        if let Some(page) = any.downcast_ref::<plx_screens::library::LibraryScreen>() { return page.probe_tuck(); }
+        any.downcast_ref::<plx_screens::watchlist::page::WatchlistScreen>().map_or(0.0, |page| page.probe_tuck())
+    }
 
     /// How many header rows the page on top has built (any of the four pages that wear one).
     pub(super) fn header_builds(&self) -> u32 {

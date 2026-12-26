@@ -65,8 +65,6 @@
   "browse.library.genre": "Genre",
   "browse.library.all": "Alle",
   "browse.library.all_genres": "Alle Genres",
-  "browse.library.libraries": "Mediatheken",
-  "browse.library.check_shares": "Nach neuen Freigaben suchen",
   "browse.library.not_shared": "{name} wird derzeit nicht mit dir geteilt",
   "browse.library.access_refused": "{name} hat möglicherweise deinen Zugriff geändert.",
   "browse.library.name": "Mediathek",

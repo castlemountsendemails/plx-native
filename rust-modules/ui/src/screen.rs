@@ -107,24 +107,6 @@ impl Scrim {
 pub trait Screen<H: Host>: Machine<H, Ev = ScreenEvent<H>> + Focusable<H> {
     /// The heartbeat word — byte-identical to today's route word (§15.3).
     fn name(&self) -> &'static str;
-    /// **How far the page has tucked the app's top chrome away** (the nav tab bar and the profile
-    /// chip), 0 (fully shown, the default) to 1 (gone). The dispatcher hands the chrome pass
-    /// [`NavPresentation::tucked`]: the nav's chrome alpha multiplied by `1 - tuck`, and the band
-    /// lifted by [`chrome_lift`] (up to its own height, [`widgets::TOP_BAR_BOTTOM`]), so it fades
-    /// WHILE it travels up off the top edge; the application's `draw_chrome` applies both. At tuck 1
-    /// the band is gone and the dispatcher does not draw it at all (a band at `chrome_alpha` 0
-    /// declares no glass and samples no ground, whatever the lift), and the bar's pointer stops are
-    /// withdrawn with it; part way up they sit where the bar is DRAWN ([`NavPresentation::chrome_drawn`],
-    /// [`NavPresentation::chrome_rect`]). A page
-    /// answers from a `scroll_chrome::Handoff` it owns (the Library, Collections and the Watchlist:
-    /// decided from the scroll target, run on the `xfade` clock); the handoff reports its own motion
-    /// to the idle gate, so a running one asks for frames and a resting page keeps the frame loop
-    /// asleep. A page that keeps its chrome shown (Home, the landing page's navigation) answers 0
-    /// and keeps what it rides under the chrome clear of it with
-    /// `scroll_chrome::clearance_under_shown_chrome` instead.
-    fn chrome_tuck(&self) -> f32 {
-        0.0
-    }
     fn state(&self) -> &dyn LogicalState;
     fn crumb(&self, cx: &Cx<'_, H>) -> Option<Cow<'_, str>>;
     /// RENDER resources only.
@@ -216,7 +198,7 @@ pub trait Screen<H: Host>: Machine<H, Ev = ScreenEvent<H>> + Focusable<H> {
     fn redraw_focused(&self, _f: &mut DrawFrame<'_, '_, H>, _focus: Option<FocusKey<H::Elem>>) {}
     /// **The page element this surface lifts back out of the dim** (`(host page, element)`), for a
     /// surface that has one: the item menu's captured opener and every header menu's control (Library
-    /// and Watchlist Sort & Filter, the Library's `+N`), which the host's `redraw_focused` paints lit
+    /// and Watchlist Sort & Filter), which the host's `redraw_focused` paints lit
     /// above the scrim and the panel while the menu is up (design review S12). The
     /// dispatcher folds it with the surface's phase and the engine's focus into
     /// [`Dispatcher::lifted_opener`] and keeps that element OUT of the frozen page pass
@@ -790,46 +772,20 @@ pub struct NavPresentation {
     pub chrome_alpha: f32,
     pub view_tab: Option<u32>,
     pub blur_amount: f32,
-    /// How far the top chrome sits above its rest position, in px (0 at rest; a tucked page lifts
-    /// it by up to [`widgets::TOP_BAR_BOTTOM`] while it fades). The chrome pass translates by it.
-    pub chrome_lift: f32,
 }
 
 impl Default for NavPresentation {
     fn default() -> Self {
-        Self { page_alpha: 1.0, chrome_alpha: 1.0, view_tab: None, blur_amount: 0.0, chrome_lift: 0.0 }
+        Self { page_alpha: 1.0, chrome_alpha: 1.0, view_tab: None, blur_amount: 0.0 }
     }
-}
-
-/// The distance the top chrome rises at `tuck` (0 shown .. 1 gone): none at rest, the whole chrome
-/// band ([`widgets::TOP_BAR_BOTTOM`]) once fully tucked.
-pub fn chrome_lift(tuck: f32) -> f32 {
-    crate::widgets::TOP_BAR_BOTTOM * tuck.clamp(0.0, 1.0)
 }
 
 impl NavPresentation {
-    /// This presentation with the top chrome tucked away by `tuck` ([`Screen::chrome_tuck`]):
-    /// the chrome's alpha falls to 0 and it lifts by [`chrome_lift`] as the tuck reaches 1. The dispatcher hands the chrome pass
-    /// this value for the page that answers a tuck; every other page answers 0 and is unchanged.
-    pub fn tucked(self, tuck: f32) -> Self {
-        Self { chrome_alpha: self.chrome_alpha * (1.0 - tuck.clamp(0.0, 1.0)), chrome_lift: self.chrome_lift + chrome_lift(tuck), ..self }
-    }
-
-    /// **Is the shared top bar drawn under this presentation?** The ONE answer, asked of a presentation
-    /// that already carries the page's tuck ([`Self::tucked`]): the chrome pass is skipped when it is
-    /// `false` (a band at alpha 0 declares no glass and samples no ground, whatever the lift) AND the
-    /// bar's pointer stops are withdrawn when it is `false`, because a control that is not on screen
-    /// must not be pressable or hoverable. Both ask this and nothing else; the dispatcher's
-    /// `chrome_presented` is the pairing of the two.
+    /// **Is the nav rail drawn under this presentation?** The ONE answer: the chrome pass is skipped
+    /// when it is `false` AND the rail's pointer stops are withdrawn, because a control that is not on
+    /// screen must not be pressable or hoverable. Both ask this and nothing else.
     pub fn chrome_drawn(&self) -> bool {
         self.chrome_alpha > 0.0
-    }
-
-    /// Where the bar draws `rest`, a rect of its RESTING geometry: lifted by [`Self::chrome_lift`], as the
-    /// application's `draw_chrome` translates its painter. The bar's pointer stops go through this, so a
-    /// click lands where the bar is drawn and not where it would rest.
-    pub fn chrome_rect(&self, rest: Rect) -> Rect {
-        Rect { y: rest.y - self.chrome_lift, ..rest }
     }
 }
 
@@ -942,7 +898,6 @@ impl<'a, 'views, H: Host> DrawFrame<'a, 'views, H> {
             page_alpha: self.page_alpha,
             chrome_alpha: self.chrome_alpha,
             view_tab: self.view_tab,
-            chrome_lift: 0.0,
             blur_amount: self.blur_amount,
         }
     }
@@ -1246,7 +1201,6 @@ mod draw_frame_tests {
             chrome_alpha: 1.0,
             view_tab: None,
             blur_amount: 0.0,
-            chrome_lift: 0.0,
         };
         let mut f = DrawFrame::with_navigation(&cx, Painter::root(), navigation);
         assert_eq!(f.nav_page_alpha, 0.42);

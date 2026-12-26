@@ -328,9 +328,6 @@ pub enum LibraryReq {
     /// Evaluated after dispatch by the application, where the input owner can report a live arm.
     PublishShelves { target: plx_data::stores::browse::SectionAddress, hidden_page: bool, at_head: bool },
     Menu { kind: LibraryMenuKind, anchor: [u32; 4], target: plx_data::stores::browse::SectionAddress,
-        /// The `Sources` menu's contents: the directory sections the header's fold hid (empty for
-        /// every other menu).
-        folded: Vec<u32>,
         /// The header control the menu hangs from: the page lifts it out of its own pass while
         /// the menu is up (`Screen::opener`).
         control: u32 },
@@ -353,7 +350,7 @@ pub enum LibraryReq {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryMenuKind {
-    Sort, Filter, Genre, Sources, Type,
+    Sort, Filter, Genre, Type,
     /// The header's one Sort & Filter popover: Show / Sort / Filter sections. `Sort`, `Filter` and
     /// `Type` remain as the single-purpose menus the scripted pipeline names.
     SortFilter,
@@ -366,11 +363,8 @@ pub struct LibraryMenuArg {
     pub kind: LibraryMenuKind,
     /// Bit-preserving rest rectangle; valid in canonical arguments without float equality.
     pub anchor: [u32; 4],
-    /// The `Sources` menu lists exactly these directory sections, the libraries the header's fold
-    /// hid behind "+N". Empty for every other menu.
-    pub folded: Vec<u32>,
-    /// The page's entry and the control the menu grew out of. Every header menu names it, "+N"
-    /// included: the page leaves the control out of its pass and the opener lift draws it lit
+    /// The page's entry and the control the menu grew out of. Every header menu names
+    /// it: the page leaves the control out of its pass and the opener lift draws it lit
     /// above the panel's scrim (design review S12).
     pub opener: Option<(plx_machine::machine::EntryId, u32)>,
 }
@@ -380,12 +374,10 @@ impl plx_machine::machine::LogicalState for LibraryMenuArg {
         c.u32(self.host.0).u32(self.target.epoch).u32(u32::from(self.target.sid.raw()))
             .u64(self.target.section as u64).u32(match self.kind {
                 LibraryMenuKind::Sort => 0, LibraryMenuKind::Filter => 1,
-                LibraryMenuKind::Genre => 2, LibraryMenuKind::Sources => 3, LibraryMenuKind::Type => 4,
+                LibraryMenuKind::Genre => 2, LibraryMenuKind::Type => 4,
                 LibraryMenuKind::SortFilter => 5,
             });
         for value in self.anchor { c.u32(value); }
-        c.seq(self.folded.len());
-        for value in &self.folded { c.u32(*value); }
         match self.opener { Some((entry, control)) => { c.bool(true).u32(entry.0).u32(control); } None => { c.bool(false); } }
     }
     fn probe(&self, out: &mut String) { out.push_str("library_menu_arg"); }
@@ -581,7 +573,6 @@ pub struct LibrarySectionIdentity {
 /// instance registry as tombstones so `KeyRegion` never guesses ownership from live membership.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryIdentity {
-    Library(LibrarySectionIdentity),
     Shelf {
         section: LibrarySectionIdentity,
         hub: String,
@@ -1065,7 +1056,6 @@ fn write_library_section(section: &LibrarySectionIdentity, c: &mut plx_machine::
 
 fn write_library_identity(identity: &LibraryIdentity, c: &mut plx_machine::machine::Canon) {
     match identity {
-        LibraryIdentity::Library(section) => { c.u32(0); write_library_section(section, c); }
         LibraryIdentity::Shelf { section, hub, sid, rk } => {
             c.u32(1); write_library_section(section, c); c.str(hub).u32(u32::from(sid.raw())).str(rk);
         }
@@ -1367,7 +1357,6 @@ pub enum AppMsg {
     Home(HomeCmd),
     Library(LibraryCmd),
     LibraryEdit { target: plx_data::stores::browse::SectionAddress, edit: plx_data::stores::browse::QueryEdit },
-    LibrarySelect(plx_data::stores::browse::SectionAddress),
     DetailRestore {
         spot: plx_data::metadata::Spot,
         episode: Option<String>,
@@ -1380,7 +1369,7 @@ pub enum AppMsg {
     /// `Deferred` for a covered one; `None` is ignored.
     DetailReconcile { refresh: DetailRefreshPhase },
     /// The *Also available* surface committed a row: open that copy's own page. The SURFACE names
-    /// the destination and the PAGE navigates, which is `LibraryMenu`'s shape (`LibrarySelect`) and
+    /// the destination and the PAGE navigates, which is `LibraryMenu`'s shape (`LibraryEdit`) and
     /// what keeps "what a press means on the Detail page" in one place instead of two.
     AltSourceOpen(ContentArg),
 }
@@ -2277,7 +2266,6 @@ pub fn every_surface_arg() -> Vec<AppArg> {
             },
             kind: LibraryMenuKind::Sort,
             anchor: [0; 4],
-            folded: Vec::new(),
             opener: None,
         }),
         AppArg::AccountMenu,
@@ -2383,7 +2371,6 @@ pub const SCREEN_SHAPES: &[&str] = &[
     crate::library::SHAPE[6],
     crate::library::SHAPE[7],
     crate::library::SHAPE[8],
-    crate::library::SHAPE[9],
     crate::library::menu::SHAPE[0],
     crate::library::menu::SHAPE[1],
     crate::account_menu::SHAPE,
@@ -2581,7 +2568,10 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // `(row:u32,sp:..,card:Option<u32>)`, in write order; the Collection and Watchlist grids name
 // `bands` symbolically, so their shape strings did not change. One bump; the three replay fixtures
 // were re-recorded against it; the previous pin was 0x0803_2f8d_c828_6d70.
-const SCREEN_SHAPES_PIN: u64 = 0x0ab9_a7ee_a559_7d5c;
+// Library names and the libraries menu removed: `LibraryScreen` drops the section swap, its elements
+// and the capsule alpha, `PendingTransactions` the section, and the Watchlist page the capsule alpha.
+// The previous pin was 0x0ab9_a7ee_a559_7d5c.
+const SCREEN_SHAPES_PIN: u64 = 0xfc64_d6cb_a101_4515;
 
 #[cfg(test)]
 mod arg_tests {

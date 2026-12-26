@@ -301,13 +301,12 @@ fn the_key_table_stays_bounded_over_many_rotating_refreshes() {
 fn the_registry_counts_each_region_as_a_scan_of_the_table_does() {
     use plx_plex::plex::ServerId;
     let section = |key| LibrarySectionIdentity { sid: ServerId::from_raw(1), key };
-    let regions = [KeyRegion::Library, KeyRegion::Shelf, KeyRegion::Grid, KeyRegion::Rail, KeyRegion::Control];
+    let regions = [KeyRegion::Shelf, KeyRegion::Grid, KeyRegion::Rail, KeyRegion::Control];
     let scan = |keys: &KeyRegistry, region: KeyRegion| keys.keys().iter().filter(|key| keys.region(key.elem) == Some(region)).count();
     let identity = |rng: &mut Rng| -> LibraryIdentity {
         let (sid, rk, n) = (ServerId::from_raw(1 + rng.next(2) as u16), format!("rk{}", rng.next(60)), rng.next(60) as u32);
         match rng.next(9) {
-            0 => LibraryIdentity::Library(section(n as i64)),
-            1 => LibraryIdentity::Shelf { section: section(1), hub: format!("hub{}", n % 7), sid, rk },
+            0 | 1 => LibraryIdentity::Shelf { section: section(1), hub: format!("hub{}", n % 7), sid, rk },
             2 => LibraryIdentity::ShelfSlot { section: section(1), hub: format!("hub{}", n % 7), publication: n % 3, slot: n },
             3 => LibraryIdentity::Grid { section: section(1), sid, rk },
             4 => LibraryIdentity::GridSlot { section: section(1), query: n % 3, slot: n },

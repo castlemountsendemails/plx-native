@@ -67,24 +67,22 @@ use toolbar::{CollectionsControl, COLLECTIONS, CRUMB_ROOT, RECOMMENDED, SCAN, SO
 #[cfg(test)]
 use layout::COLS;
 use parts::{GridPart, RailPart, GRID_GROUP, RAIL_GROUP};
-use transactions::{PendingTransactions, SectionTarget, GridTarget, GridAction};
+use transactions::{PendingTransactions, GridTarget, GridAction};
 
-/// The header row's group: the library names, "+N" and the page's controls, one Left/Right path.
+/// The header row's group: the page's controls, one Left/Right path.
 pub const LIBRARY_GROUP: GroupId = GroupId(0x4c49_4210);
 const STATUS_GROUP: GroupId = GroupId(0x4c49_4212);
 const RETRY: u32 = 3;
-const MORE: u32 = 4;
 /// "Connect without encryption?" over a failed source's read-out (`screens::plaintext_question`).
 const PLAINTEXT_GROUP: GroupId = GroupId(0x4c49_4213);
 const PLAINTEXT_CANCEL: u32 = 5;
 const PLAINTEXT_CONNECT: u32 = 6;
 const STRIP: GroupId = plx_ui::containers::tabs::STRIP;
 
-pub const SHAPE: [&str; 10] = [
-    "LibraryScreen{entry:u32,instance:u32,kind:u32,wanted_kind:Option<u32>,scroll:{pos:f32,vel:f32},scroll_target:f32,restore_scroll:Option<f32>,live:bool,initial:bool,provisional:Option<u32>,placed:[(group:u32,elem:u32)],sweep_down:bool,epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,page_fade:Xfade{phase:u8,t:f32},grid_fade:Xfade{phase:u8,t:f32},handoff:Handoff{tucked:bool,chrome:f32,capsule:f32},pair:MasterDetailState{side:u32,follow:u32,band:u32,door:Option<u32>},pending:PendingTransactions,ground_seeded:bool,ground:PageGround,switched:bool,chrome:LibraryChrome,memory:PageMemory::Library,viewport_cache:[LibraryViewport],libraries:[(elem:u32,section:u32)],readout:u32,layout:LibraryLayout,target_layout:LibraryLayout,grid:LibraryGrid,rail:LibraryRail}",
+pub const SHAPE: [&str; 9] = [
+    "LibraryScreen{entry:u32,instance:u32,kind:u32,wanted_kind:Option<u32>,scroll:{pos:f32,vel:f32},scroll_target:f32,restore_scroll:Option<f32>,live:bool,initial:bool,provisional:Option<u32>,placed:[(group:u32,elem:u32)],sweep_down:bool,epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,page_fade:Xfade{phase:u8,t:f32},grid_fade:Xfade{phase:u8,t:f32},handoff:Handoff{tucked:bool,chrome:f32},pair:MasterDetailState{side:u32,follow:u32,band:u32,door:Option<u32>},pending:PendingTransactions,ground_seeded:bool,ground:PageGround,chrome:LibraryChrome,memory:PageMemory::Library,viewport_cache:[LibraryViewport],readout:u32,layout:LibraryLayout,target_layout:LibraryLayout,grid:LibraryGrid,rail:LibraryRail}",
     transactions::SHAPE,
     plx_ui::widgets::PageGround::SHAPE,
-    "LibraryHeader{switched:bool}",
     "LibraryChrome{pair_groups:{master:u32,detail:u32}}",
     Layout::SHAPE,
     GridPart::SHAPE,
@@ -151,11 +149,6 @@ pub struct LibraryScreen {
     listed: plx_data::browse::LibraryType,
     keys: KeyRegistry,
     pair: MasterDetail<RailPart, GridPart, Regions>,
-    /// The names on the header row (the library on view among them) and, last, `MORE` when some
-    /// do not fit. Empty for a single library: the row then carries only the controls.
-    libraries: Vec<(u32, usize)>,
-    /// The directory sections the fold hid behind "+N" (what the Sources list shows).
-    folded: Vec<u32>,
     /// The header row as `sync` last built it (`header.rs`): rebuilt only when [`Self::header_key`]
     /// moves (`RowCache`, the one rule the Recommended page and the Watchlist hold their row by).
     /// No row before the first sync.
@@ -198,18 +191,6 @@ pub struct LibraryScreen {
     /// The total of the library's unfiltered listing the page last saw, keyed by the listing it
     /// belongs to: the "312 of 1,284" read-out's denominator. A projection, not canon.
     unfiltered: Option<((LibrarySectionIdentity, u32, plx_data::browse::LibraryType), i64)>,
-    /// A library was just chosen with OK: the page seats the name the reader pressed and shows the
-    /// top of the page, where the header is, instead of restoring the new library's scroll.
-    switched: bool,
-    /// A library was chosen with OK and the reader has not entered its grid since: the grid group
-    /// is published with [`Seat::RememberedFirst`], so the DOWN that enters it lands on the tile the
-    /// reader left in that library (the engine's remembered element, seeded from the store's
-    /// snapshot when the engine has none), else on its first row. Every other DOWN from the header
-    /// keeps [`Seat::Remembered`]'s rule: the tile under the control it leaves. Not canon, like
-    /// `unfiltered`: it is armed by a switch and disarmed by the focus move into the grid, both
-    /// already in the recorded stream, and the focus it decides is in every frame's hash, so
-    /// leaving it out moves no state shape (`SCREEN_SHAPES_PIN`, the three replay recordings).
-    enter_remembered: bool,
     section: Option<LibrarySectionIdentity>,
     epoch: Option<u32>,
     query: Option<u32>,
@@ -218,8 +199,8 @@ pub struct LibraryScreen {
     target_layout: Layout,
     scroll: Spring,
     scroll_target: f32,
-    /// The top chrome and the capsule, as drawn: decided from `scroll_target` and run on the swap
-    /// clock, in sequence (`plx_ui::scroll_chrome`). Stepped beside the scroll spring.
+    /// The top chrome, as drawn: decided from `scroll_target` and run on the swap clock
+    /// (`plx_ui::scroll_chrome`). Stepped beside the scroll spring.
     handoff: plx_ui::scroll_chrome::Handoff,
     restore_scroll: Option<f32>,
     viewports: Vec<LibraryViewport>,
@@ -283,9 +264,9 @@ impl LibraryScreen {
                 MasterDetailGroups { master: RAIL_GROUP, detail: GRID_GROUP },
                 MasterDetailPolicy::new(MasterSide::Right, Follow::Live), Regions,
             ),
-            libraries: Vec::new(), folded: Vec::new(), header: plx_ui::page_header::RowCache::new(), header_capsules: plx_ui::widgets::TabStrip::new(), header_pop: plx_ui::widgets::CtlPop::new(), header_swap: plx_ui::page_header::HeaderSwap::new(), header_of: None, collections: CollectionsControl::Unknown, collections_sort: false, scan_shown: false, scan: Default::default(), collections_asked: None,
+            header: plx_ui::page_header::RowCache::new(), header_capsules: plx_ui::widgets::TabStrip::new(), header_pop: plx_ui::widgets::CtlPop::new(), header_swap: plx_ui::page_header::HeaderSwap::new(), header_of: None, collections: CollectionsControl::Unknown, collections_sort: false, scan_shown: false, scan: Default::default(), collections_asked: None,
             type_before_collections: None, unfiltered: None,
-            switched: false, enter_remembered: false, section: None, epoch: None, query: None, grid_reset_pending: false,
+            section: None, epoch: None, query: None, grid_reset_pending: false,
             layout, target_layout: layout,
             scroll: Spring::at(0.0), scroll_target: 0.0, handoff: plx_ui::scroll_chrome::Handoff::new(), restore_scroll: None,
             viewports: Vec::new(), seat_wanted: None,
@@ -321,12 +302,12 @@ impl LibraryScreen {
     /// What the committed listing lists — the TYPE menu's value as the page last synced it.
     pub fn listed(&self) -> plx_data::browse::LibraryType { self.listed }
 
-    /// The header row's group: the library names, "+N" and the controls.
+    /// The header row's group.
     #[cfg(any(test, feature = "test-support"))]
     pub fn toolbar_group(&self) -> GroupId { LIBRARY_GROUP }
 
-    /// The header row's stops in focus order, each named by what it is (`"library"`, `"collections"`,
-    /// `"recommended"`, `"sort"`, `"crumb"`): the per-stop probe the app-tier route tables walk.
+    /// The header row's stops in focus order, each named by what it is (`"collections"`,
+    /// `"recommended"`, `"sort"`, `"scan"`, `"crumb"`): the per-stop probe the app-tier route tables walk.
     #[cfg(any(test, feature = "test-support"))]
     pub fn probe_header_stops(&self) -> Vec<(&'static str, u32)> {
         self.header_elems().into_iter().map(|elem| (match elem {
@@ -335,16 +316,8 @@ impl LibraryScreen {
             toolbar::SORTFILTER => "sort",
             toolbar::SCAN => "scan",
             toolbar::CRUMB_ROOT => "crumb",
-            MORE => "more",
-            _ => "library",
+            _ => "other",
         }, elem)).collect()
-    }
-
-    /// The library names on the row as `(element, section index)`, "+N" not among them, and the
-    /// section indexes the "+N" list holds: what the fold shows and what it hid.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn probe_names(&self) -> (Vec<(u32, usize)>, Vec<u32>) {
-        (self.libraries.iter().filter(|(elem, _)| *elem != MORE).copied().collect(), self.folded.clone())
     }
 
     /// The A-Z rail: every letter with whether it is empty, and the index of the focused one.
@@ -378,20 +351,6 @@ impl LibraryScreen {
     #[cfg(any(test, feature = "test-support"))]
     pub fn probe_header_builds(&self) -> u32 { self.header.builds() }
 
-    /// The library names on the header row as `(element, directory section index)`, the `+N`
-    /// overflow stop last (its index is `usize::MAX`).
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn probe_libraries(&self) -> Vec<(u32, usize)> { self.libraries.clone() }
-
-    /// The directory section index of the library the header's selection plate stands under, read
-    /// from the BUILT row (the same `selected_stop` the row's motion follows), `None` when the row
-    /// has no plate on a library name (one library: no names).
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn probe_plate_section(&self) -> Option<usize> {
-        let stop = self.header.row()?.selected_stop()?;
-        self.libraries.iter().find(|(elem, _)| *elem == stop).map(|(_, section)| *section)
-    }
-
     /// `(the focused grid row's poster top on screen at the scroll the page is travelling to, the
     /// first row's poster top at scroll 0, the drawn scroll less the one travelled to)`: the settle
     /// rule says the first two are the same line wherever the row is, bar the last rows of a list,
@@ -402,13 +361,6 @@ impl LibraryScreen {
         let (row, _) = self.grid_position(focus)?;
         Some((self.target_layout.row_y(row, self.scroll_target), self.target_layout.row_y(0, 0.0), self.scroll.pos - self.scroll_target))
     }
-
-    /// Does the page draw the scroll capsule once its chrome has tucked? The one predicate
-    /// [`Self::draw`] asks (the header names two or more libraries to restate).
-    pub(super) fn capsule_wanted(&self) -> bool { plx_ui::scroll_chrome::capsule_shown(self.libraries.len()) }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn probe_capsule_wanted(&self) -> bool { self.capsule_wanted() }
 
     /// `(page fade alpha, grid fade alpha, still loading, section key, grid tiles)`: what a
     /// draw of the page would put on screen now.
@@ -426,14 +378,6 @@ impl LibraryScreen {
     fn address<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> Option<SectionAddress> {
         let id = H::listing(cx).id()?;
         Some(SectionAddress { epoch: id.epoch, sid: id.sid, section: id.section })
-    }
-
-
-    /// User intent follows the incoming page while the committed listing is still fading out.
-    fn requested_address<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> Option<SectionAddress> {
-        self.pending.section().map(|section| SectionAddress {
-            epoch: section.epoch, sid: section.identity.sid, section: section.identity.key,
-        }).or_else(|| self.address(cx))
     }
 
     fn store<H: LibraryLike>(&self, target: SectionAddress, work: LibraryWork, fx: &mut Effects<'_, H>) {
@@ -497,9 +441,7 @@ impl LibraryScreen {
             // under it is not a foreign swap to dissolve through (`collections_page::syncs_section`).
             if self.section.is_some() && collections_page::syncs_section(self.listing) {
                 self.initial = true;
-                // A library chosen with OK fades the GRID (the header stays put), so the section
-                // landing under that fade is the page's own transaction, not a foreign swap.
-                if !self.page_fade.is_swapping() && !(self.switched && self.grid_fade.is_swapping()) {
+                if !self.page_fade.is_swapping() {
                     // This was not our page transaction: the outgoing publication is already gone.
                     self.page_fade.mount();
                     self.grid_fade = Xfade::new();
@@ -518,10 +460,7 @@ impl LibraryScreen {
             let saved = self.viewports.iter().find(|view| Some(view.epoch) == epoch && Some(&view.section) == identity.as_ref());
             self.restore_scroll = saved.map(|view| view.scroll).or_else(||
                 cx.focus.remembered(self.pair.groups_config().detail).is_none()
-                    .then(|| listing.cursor().map(|cursor| cursor.scroll)).flatten())
-                // The reader pressed a name on the header: the page shows the header (the viewport
-                // stays saved for when they come back to this library by another door).
-                .filter(|_| !self.switched);
+                    .then(|| listing.cursor().map(|cursor| cursor.scroll)).flatten());
             self.scroll.jump(self.restore_scroll.unwrap_or(0.0));
             self.scroll_target = self.scroll.pos;
         }
@@ -637,25 +576,15 @@ impl LibraryScreen {
         self.pair.detail.set_band_policy(self.grid_policy());
     }
 
-    /// Seat the page's own focus in `group`; the library row seats the library on view.
-    fn seat_on<H: LibraryLike>(&self, group: GroupId, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
-        if group == LIBRARY_GROUP {
-            if let Some((elem, _)) = self.libraries.iter().find(|(_, index)| Some(*index) == self.view_section(cx)) {
-                fx.remember(LIBRARY_GROUP, *elem);
-            }
-        }
-        self.reseat(FocusTarget::ContainerGroup(group), fx);
-    }
-
-    /// Seat `group` as the page's arrival (`seat_on`). The grid's tile that takes the seat arrives, a
+    /// Seat `group` as the page's arrival (`reseat`). The grid's tile that takes the seat arrives, a
     /// restore's way ([`Grid::arrive`](plx_ui::cards::Grid::arrive)) never: it grows from rest on the
     /// standard lift spring whether the page seated it under the dissolve or when a listing that
     /// answered late landed its cells, and does not appear lifted in one frame.
-    fn seat_arrival<H: LibraryLike>(&mut self, group: GroupId, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
+    fn seat_arrival<H: LibraryLike>(&mut self, group: GroupId, fx: &mut Effects<'_, H>) {
         if self.provisional == Some(group) && group == self.pair.groups_config().detail {
             self.pair.detail.arrive();
         }
-        self.seat_on(group, cx, fx);
+        self.reseat(FocusTarget::ContainerGroup(group), fx);
     }
 
     /// **This page's column** (`plx_ui::page_regions`): the header row, the status read-out when
@@ -688,12 +617,10 @@ impl LibraryScreen {
         self.with_regions(|regions| regions.first_seat())
     }
 
-    /// The group the page seats once its listing has something to show: a library chosen with OK
-    /// leaves focus on the header, where the name is; a grid with cells in view seats its poster;
-    /// anything else is the page's first seat. `None` while the listing is still loading.
+    /// The group the page seats once its listing has something to show: a grid with cells in
+    /// view seats its poster; anything else is the page's first seat. `None` while the listing is still loading.
     fn arrival_group(&self) -> Option<GroupId> {
         match self.layout.seat_for_scroll(self.scroll.pos, self.layout.visible_rows(self.scroll.pos).0) {
-            _ if self.switched => Some(LIBRARY_GROUP),
             Some(Block::Grid(_)) => Some(self.pair.groups_config().detail),
             _ => self.first_group(),
         }
@@ -816,9 +743,13 @@ impl LibraryScreen {
         (self.page_fade.alpha(), self.pair.detail.pop_probe(key.and_then(|key| self.pair.detail.index_of(key.elem))))
     }
 
-    /// The top chrome's and the capsule's drawn alphas, for the armed `focusx` probe line
+    /// The top chrome's drawn alpha, for the armed `focusx` probe line
     /// (`app::bridge`): what a frame dump reads to hold the handoff to its contract.
-    pub fn probe_handoff(&self) -> (f32, f32) { (self.handoff.chrome(), self.handoff.capsule()) }
+    pub fn probe_handoff(&self) -> f32 { self.handoff.chrome() }
+
+    /// How far the top chrome is tucked: 0 shown, 1 gone.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn probe_tuck(&self) -> f32 { self.handoff.tuck() }
 
     pub fn probe_viewport(&self, focus: Option<FocusKey<u32>>) -> (&'static str, i32, i32, f32, f32) {
         if let Some((row, col)) = self.grid_position(focus) { return ("grid", row as i32, col as i32, 0.0, self.scroll.pos); }
@@ -832,27 +763,14 @@ impl LibraryScreen {
         (region, -1, -1, 0.0, self.scroll.pos)
     }
 
-    /// Choose a library: ONLY the grid fades out and back in, under a header that does not move;
-    /// the plate lands on the new name at once and focus stays on the name that was pressed.
-    fn switch_library<H: LibraryLike>(&mut self, target: SectionTarget, cx: &Cx<'_, H>, fx: &mut Effects<'_, H>) {
-        self.save_cursor(cx, fx);
-        self.pending.request_section(target);
-        self.switched = true;
-        self.enter_remembered = true;
-        self.grid_fade.reload();
-        self.refresh_header(cx);
-        fx.invalidate(Provenance::Input);
-    }
-
     /// Open the menu `kind`, hanging off the header item `anchor` (which says where it grows from).
     fn open_menu<H: LibraryLike>(&mut self, kind: crate::registry::LibraryMenuKind, anchor: u32,
         cx: &Cx<'_, H>, fx: &mut Effects<'_, H>)
     {
-        if let (Some(target), Some(placed)) = (self.requested_address(cx), <Self as Focusable<H>>::place(self, &anchor, cx, At::SpringTarget)) {
+        if let (Some(target), Some(placed)) = (self.address(cx), <Self as Focusable<H>>::place(self, &anchor, cx, At::SpringTarget)) {
             let r = placed.rest_rect;
             fx.push(Fx::App(AppFx::Library(LibraryReq::Menu {
                 kind, anchor: [r.x.to_bits(), r.y.to_bits(), r.w.to_bits(), r.h.to_bits()], target,
-                folded: if kind == crate::registry::LibraryMenuKind::Sources { self.folded.clone() } else { Vec::new() },
                 control: anchor,
             })));
         }
@@ -919,9 +837,6 @@ impl LibraryScreen {
         // and none of them moves focus, so no `FocusMoved` will release it.
         self.provisional = None;
         self.placed.retain(|(_, placed)| *placed != elem);
-        // A singleton selector never exists (`refresh_header` names 2+ libraries or none), so
-        // `MORE` is the only way into the Sources menu: an ordinary library name below always
-        // requests a section transition, never a menu.
         match elem {
             // The Collections page lists the library's collections (type 18).
             COLLECTIONS => { self.open_listing(Listing::Collections, cx, fx); return Handled::Yes; }
@@ -939,30 +854,7 @@ impl LibraryScreen {
                 }
                 return Handled::Yes;
             }
-            MORE => { self.open_menu(crate::registry::LibraryMenuKind::Sources, elem, cx, fx); return Handled::Yes; }
             _ => {}
-        }
-        if let Some((_, index)) = self.libraries.iter().find(|(key, _)| *key == elem) {
-            let directory = H::directory(cx);
-            let index = *index;
-            if Some(index) == self.pending.section().map(|section| section.index).or(directory.current()) { return Handled::Yes; }
-            if Some(index) == directory.current() && self.pending.section().is_some() {
-                self.pending.cancel();
-                self.page_fade.cancel();
-                self.grid_fade.cancel();
-                self.switched = false;
-                self.enter_remembered = false;
-                self.refresh_header(cx);
-                return Handled::Yes;
-            }
-            let section = &directory.sections()[index];
-            if let (Some(epoch), Some(sid)) = (directory.epoch(), section.sid) {
-                self.switch_library(SectionTarget {
-                    epoch, index,
-                    identity: LibrarySectionIdentity { sid, key: section.key }, kind: section.kind,
-                }, cx, fx);
-            }
-            return Handled::Yes;
         }
         if region_of_elem(elem) == Some(KeyRegion::Rail) { self.follow(elem, cx, fx); return Handled::Yes; }
         if let Some(item) = self.focused_item(Some(self.key(elem)), cx).filter(|item| !item.rk.is_empty()) {
@@ -989,7 +881,7 @@ impl LibraryScreen {
         }
         if elem == RETRY && self.failed_source_state(cx) == plx_data::browse::SourceState::Unauthorized {
             // Access refused (§7): re-check the account's shares rather than re-dial a server
-            // that already answered — the same command the Sources list's own row sends.
+            // that already answered.
             fx.push(Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::RecheckShares))));
             return Handled::Yes;
         }
@@ -1009,12 +901,7 @@ impl LibraryScreen {
     }
 
     fn flush<H: LibraryLike>(&mut self, fx: &mut Effects<'_, H>) {
-        let section = self.pending.take_section(self.epoch.unwrap_or(0));
-        let (_, grid) = self.pending.flush();
-        let selected = section.as_ref().map(|section| SectionAddress {
-            epoch: section.epoch, sid: section.identity.sid, section: section.identity.key,
-        });
-        let query = grid.map(|(target, action)| (SectionAddress {
+        let query = self.pending.flush().map(|(target, action)| (SectionAddress {
             epoch: target.epoch, sid: target.sid, section: target.section,
         }, match action {
             GridAction::Sort { key, desc } => plx_data::stores::browse::QueryEdit::Sort { key, desc },
@@ -1022,10 +909,7 @@ impl LibraryScreen {
             GridAction::Genre { id } => plx_data::stores::browse::QueryEdit::Genre(id),
             GridAction::LibraryType(kind) => plx_data::stores::browse::QueryEdit::LibraryType(kind),
         }));
-        if let Some(target) = selected {
-            let query = query.filter(|(address, _)| *address == target).map(|(_, edit)| edit);
-            self.store(target, LibraryWork::Commit { select: true, choice: true, query }, fx);
-        } else if let Some((target, query)) = query {
+        if let Some((target, query)) = query {
             self.store(target, LibraryWork::Commit { select: false, choice: false, query: Some(query) }, fx);
         }
     }
@@ -1036,7 +920,6 @@ impl LibraryScreen {
                 self.save_cursor(cx, fx);
                 self.flush(fx);
                 self.wanted_kind = Some(kind);
-                self.enter_remembered = false;
                 self.initial = true;
                 self.page_fade.mount();
                 self.sync(cx);
@@ -1072,8 +955,7 @@ impl LibraryScreen {
                 let anchor = match kind {
                     // The scripted single-purpose menus hang off the one control that replaced them.
                     Kind::Type | Kind::Sort | Kind::Filter | Kind::SortFilter => SORTFILTER,
-                    Kind::Sources if self.libraries.iter().any(|(elem, _)| *elem == MORE) => MORE,
-                    Kind::Sources | Kind::Genre => return Handled::No,
+                    Kind::Genre => return Handled::No,
                 };
                 self.open_menu(kind, anchor, cx, fx);
                 return Handled::Yes;
@@ -1112,15 +994,6 @@ impl LibraryScreen {
                     2 | 7 => {
                         self.open_menu(crate::registry::LibraryMenuKind::SortFilter, SORTFILTER, cx, fx);
                         return Handled::Yes;
-                    }
-                    // OK on the next library's name, as the reader would press it (menus take 3/8).
-                    3 | 8 => {
-                        let names: Vec<u32> = self.libraries.iter().filter(|(elem, _)| *elem != MORE).map(|(elem, _)| *elem).collect();
-                        let chosen = self.pending.section().map(|section| section.index).or(H::directory(cx).current());
-                        let at = names.iter().position(|elem| self.libraries.iter().any(|(key, index)| key == elem && Some(*index) == chosen));
-                        if let Some(&elem) = at.and_then(|at| names.get((at + 1) % names.len())) {
-                            return self.activate(elem, false, cx, fx);
-                        }
                     }
                     5 | 6 => {
                         if let Some(target) = GridTarget::from_view(H::listing(cx)) {
@@ -1164,8 +1037,6 @@ impl LibraryScreen {
         let cancelled = self.page_fade.cancel() | self.grid_fade.cancel();
         if cancelled {
             self.pending.cancel();
-            self.switched = false;
-            self.enter_remembered = false;
             self.refresh_header(cx);
             return Handled::Yes;
         }
@@ -1247,9 +1118,6 @@ impl LibraryScreen {
             ScreenEvent::App(AppMsg::LibraryEdit { target, edit }) => {
                 use plx_data::stores::browse::QueryEdit;
                 if Some(target.epoch) != self.epoch { return Handled::No; }
-                let target = self.pending.section().map(|section| SectionAddress {
-                    epoch: section.epoch, sid: section.identity.sid, section: section.identity.key,
-                }).unwrap_or(*target);
                 let action = match edit {
                     QueryEdit::Sort { key, desc } => GridAction::Sort { key: key.clone(), desc: *desc },
                     QueryEdit::Unwatched(desired) => GridAction::Unwatched { desired: *desired },
@@ -1257,21 +1125,13 @@ impl LibraryScreen {
                     QueryEdit::LibraryType(kind) => GridAction::LibraryType(*kind),
                 };
                 if matches!(&action, GridAction::Unwatched { desired } if *desired == H::listing(cx).unwatched())
-                    && self.pending.section().is_none() && self.address(cx) == Some(target)
+                    && self.address(cx) == Some(*target)
                     && self.grid_fade.cancel() {
-                    self.pending.cancel_grid();
+                    self.pending.cancel();
                     return Handled::Yes;
                 }
                 self.pending.request_grid(GridTarget { epoch: target.epoch, sid: target.sid, section: target.section, query: self.query.unwrap_or(0) }, action);
                 self.grid_fade.reload();
-            }
-            ScreenEvent::App(AppMsg::LibrarySelect(target)) => {
-                let directory = H::directory(cx);
-                if directory.epoch() == Some(target.epoch) {
-                    if let Some(index) = directory.sections().iter().position(|section| section.sid == Some(target.sid) && section.key == target.section) {
-                        self.switch_library(SectionTarget { epoch: target.epoch, index, identity: LibrarySectionIdentity { sid: target.sid, key: target.section }, kind: directory.sections()[index].kind }, cx, fx);
-                    }
-                }
             }
             ScreenEvent::FocusMoved { from, to, by } => {
                 // The grid opens the row's caption band and, for a deliberate move only, grows the
@@ -1284,7 +1144,7 @@ impl LibraryScreen {
                 // page whose listing is still loading has anything to seat. Such a page holds no seat
                 // instead (`PageRegions::unseat`); the reader's first key (`initial` is theirs to clear,
                 // below) or the cells landing seat it.
-                if self.initial && !self.switched && from.is_none() && to.entry == self.entry {
+                if self.initial && from.is_none() && to.entry == self.entry {
                     if let Some(target) = self.with_regions(|regions| regions.unseat()) { self.reseat(target, fx); }
                 }
                 if matches!(by, By::Dir | By::Pointer) {
@@ -1298,7 +1158,6 @@ impl LibraryScreen {
                 if to_group != self.provisional { self.provisional = None; }
                 // What the engine now remembers for this group is the page's own seat only if this
                 // move IS that seat; any other move into the group was somebody's choice.
-                if to_group == Some(self.pair.groups_config().detail) { self.enter_remembered = false; }
                 if let Some(group) = to_group {
                     self.placed.retain(|(placed, _)| *placed != group);
                     if self.provisional == Some(group) { self.placed.push((group, to.elem)); }
@@ -1353,7 +1212,7 @@ impl LibraryScreen {
                 let ready = self.readout != Readout::Loading && !waiting_for_kind;
                 let page_commit = self.page_fade.tick(tick.dt(), ready);
                 let grid_commit = self.grid_fade.tick(tick.dt(), ready);
-                if page_commit || (grid_commit && (self.switched || self.pending.section().is_none())) { self.flush(fx); }
+                if page_commit || grid_commit { self.flush(fx); }
                 if self.live {
                     let dt = tick.dt();
                     let focused = cx.focus.current;
@@ -1367,7 +1226,7 @@ impl LibraryScreen {
                     // dissolve's last frame, where it can be seen, instead of playing out under the
                     // fade or the held image of a route dip (the page arrives in its first poster).
                     self.pair.detail.dormant(self.page_fade.is_arriving() || plx_ui::containers::transition::page_image_held());
-                    self.handoff.step(dt, self.scroll.pos, self.scroll_target, self.layout.grid_pitch(), self.capsule_wanted());
+                    self.handoff.step(dt, self.scroll.pos, self.scroll_target, self.layout.grid_pitch());
                     // The grid steps its pop and bands. A content landing that moved the focused
                     // element's row (`Landed`) comes back as the document shift that keeps the
                     // tile where it was on screen; the scroll and its target both take it, so the
@@ -1395,9 +1254,8 @@ impl LibraryScreen {
                         // `Seat::Remembered` puts them back — neither may follow a landing.
                         let restoring = self.restore_scroll.is_some() || cx.focus.remembered(group)
                             .is_some_and(|elem| !self.placed.contains(&(group, elem)));
-                        self.provisional = (Some(group) == self.first_group() && !restoring && !self.switched).then_some(group);
-                        self.seat_arrival(group, cx, fx);
-                        self.switched = false;
+                        self.provisional = (Some(group) == self.first_group() && !restoring).then_some(group);
+                        self.seat_arrival(group, fx);
                     } else if let Some(seated) = self.provisional.filter(|_| self.layout.first().is_some()) {
                         // A landing moved the head out from under the page's own seat. Follow it, as a
                         // first paint would.
@@ -1409,7 +1267,7 @@ impl LibraryScreen {
                         // A key of this page that nothing places any more is the seat itself gone
                         // (the status read-out clears as the grid lands), still the page's own.
                         if mine.is_none() || at.is_some_and(|group| group != seated) { self.provisional = None; }
-                        else if let Some(head) = head.filter(|head| *head != seated) { self.provisional = Some(head); self.seat_arrival(head, cx, fx); }
+                        else if let Some(head) = head.filter(|head| *head != seated) { self.provisional = Some(head); self.seat_arrival(head, fx); }
                     }
                 }
                 // The dispatcher ticks the top page beneath a compact menu, but not buried pages.
@@ -1479,8 +1337,8 @@ impl LibraryScreen {
 impl<H: LibraryLike> Focusable<H> for LibraryScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         if self.plaintext_alert.groups(out) { return; }
-        // The header row: the names (when there are two or more), "+N" and the controls, or the
-        // crumb and Sort. One group, declared by the shared `HeaderFocus`.
+        // The header row: the controls, or the crumb and Sort. One group, declared by the shared
+        // `HeaderFocus`.
         out.extend(self.header_focus().and_then(|focus| focus.group_spec()));
         if self.readout == Readout::Failed {
             if let Some(rect) = self.status_rect(cx) {
@@ -1498,12 +1356,6 @@ impl<H: LibraryLike> Focusable<H> for LibraryScreen {
         // A grid with no cells declares no group; the pending one is declared empty so a fresh enter
         // naming it seats nothing (`PageRegions::unseat`) rather than falling back to the header.
         self.with_regions(|regions| regions.declare_pending(out));
-        // After a library was chosen, the DOWN into its grid is the reader's way back to where they
-        // were: the engine's remembered tile, across the vertical door that otherwise projects.
-        if self.enter_remembered {
-            let grid = self.pair.groups_config().detail;
-            for spec in out[content..].iter_mut().filter(|spec| spec.id == grid) { spec.seat = Seat::RememberedFirst; }
-        }
     }
     fn group_of(&self, elem: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
         if let Some(answer) = self.plaintext_alert.group_of(*elem) { return answer; }
@@ -1589,7 +1441,6 @@ impl<H: LibraryLike> Screen<H> for LibraryScreen {
         LibraryScreen::redraw_focused::<H>(self, f, focus)
     }
     fn name(&self) -> &'static str { "library" }
-    fn chrome_tuck(&self) -> f32 { self.handoff.tuck() }
     fn state(&self) -> &dyn LogicalState { self }
     fn crumb(&self, _: &Cx<'_, H>) -> Option<Cow<'_, str>> { None }
     fn prepare(&mut self, b: &mut Budget, cx: &Cx<'_, H>) { self.pair.prepare(b, cx); }
@@ -1636,14 +1487,11 @@ impl LogicalState for LibraryScreen {
         self.pending.write(c);
         c.bool(self.ground_seeded);
         self.ground.write_motion(c);
-        c.bool(self.switched);
         self.header_capsules.write_motion(c);
         self.header_pop.write_motion(c);
         PageMemory::Library(self.page_memory()).write(c);
         c.seq(self.viewports.len());
         for viewport in &self.viewports { viewport.write(c); }
-        c.seq(self.libraries.len());
-        for (elem, section) in &self.libraries { c.u32(*elem).u32(*section as u32); }
         c.u32(match self.readout { Readout::Loading => 0, Readout::Empty => 1, Readout::Failed => 2, Readout::Grid => 3 });
         self.layout.write(c);
         self.target_layout.write(c);

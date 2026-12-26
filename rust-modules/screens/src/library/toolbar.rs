@@ -1,5 +1,5 @@
 //! The header row's elements: the page's controls, the Collections control's state, and which
-//! library the row names. The row's declaration is `header.rs`; its geometry, paint and motion are
+//! library the page shows. The row's declaration is `header.rs`; its geometry, paint and motion are
 //! `plx_ui::page_header`.
 use super::*;
 
@@ -21,15 +21,12 @@ pub(super) const SCAN: u32 = 12;
 /// nothing again (`LibraryScreen::refresh_header`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) enum CollectionsControl {
-    /// Not probed yet (or the probe learned nothing): the control is NOT on the row, though its
-    /// room in the cluster's budget is kept so the names do not repack when the count lands. A
-    /// count that lands later fades in through the row's `HeaderSwap`.
+    /// Not probed yet (or the probe learned nothing): the control is NOT on the row. A count
+    /// that lands later fades in through the row's `HeaderSwap`.
     #[default]
     Unknown,
     Count(u32),
-    /// The probe found none, or the server refused it (HTTP 403): the control is not on the row,
-    /// though its room in the cluster's budget is kept, as for [`Self::Unknown`], so the names do
-    /// not repack when one of the two turns into the other.
+    /// The probe found none, or the server refused it (HTTP 403): the control is not on the row.
     Hidden,
 }
 
@@ -61,14 +58,11 @@ impl LibraryScreen {
 
     pub(super) fn view_section<H: LibraryLike>(&self, cx: &Cx<'_, H>) -> Option<usize> {
         let directory = H::directory(cx);
-        self.pending.section().filter(|target| Some(target.epoch) == directory.epoch())
-            .map(|target| target.index).or_else(|| match self.wanted_kind {
-                Some(kind) => directory.preferred(kind), None => directory.current(),
-            })
+        match self.wanted_kind { Some(kind) => directory.preferred(kind), None => directory.current() }
             .filter(|index| *index < directory.sections().len())
     }
 
-    /// A library's name on the header row: its title, and its owner's handle when someone else's.
+    /// A library's name in a page's crumb: its title, and its owner's handle when someone else's.
     pub(super) fn library_label<H: LibraryLike>(&self, section: usize, cx: &Cx<'_, H>) -> String {
         let directory = H::directory(cx);
         let Some(section) = directory.sections().get(section) else { return String::new() };

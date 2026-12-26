@@ -510,7 +510,7 @@ impl Dial {
         }
         // A surface met while the page is being drawn as a blur SOURCE must not draw, record a need
         // or take a capture — `gfx::draw_blur_backdrop` refuses anyway, but the frost quad would
-        // still land in the source target. See `widgets::tab_glass_on`.
+        // still land in the source target.
         if plx_gfx::gfx::blur_source_pass() {
             return;
         }
@@ -617,10 +617,8 @@ const NAV_BLEED: f32 = 80.0;
 
 /// The tab track's rest geometry, as a stand-in for the real strip.
 ///
-/// The real one is `widgets::draw_tab_row`'s fixed four-destination strip, drawn INSIDE the page —
-/// i.e. underneath anything this module composites. A representative capsule at its true y and
-/// height is what makes "the bar's glass
-/// on top of the blur" a thing that can be both measured and looked at.
+/// No screen draws that strip any more. The capsule keeps its y and height so a load measured here
+/// stays comparable with the recorded ones.
 fn nav_capsule() -> Rect {
     let w = 1140.0;
     let h = crate::widgets::TAB_PILL_H + 2.0 * crate::widgets::TAB_TRACK_PAD;

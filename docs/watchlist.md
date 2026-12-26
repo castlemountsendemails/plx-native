@@ -261,9 +261,7 @@ decided on the key frame from the scroll TARGET (tucked once the target is withi
 pitch down or past it, untucked once it is 120 px short of a pitch or less) and the top chrome leaves on the `xfade` clock, not on the scroll
 spring's. The header row is the chrome's own alpha (`Handoff::chrome`), so it leaves and returns with
 the bar and has no ramp of its own, and the eased 72 px fade of the page's ground takes the top
-edge, as on the Library. There is NO capsule: the header names no
-library, and the capsule restates the library the header names (`scroll_chrome::capsule_shown` is
-true only for 2+ names).
+edge, as on the Library.
 
 **The Remove landing (DS4).** Remove from the hold menu commits at once but the grid waits for the
 menu: between the commit and the landing's first step nothing on the grid changes (tile slots and

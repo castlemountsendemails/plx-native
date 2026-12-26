@@ -109,27 +109,11 @@ impl LibraryScreen {
                 f.page_alpha = parent;
             }),
         });
-        // The page's own top edge once the chrome has tucked away, and then the capsule. They follow
-        // the page's one handoff (`scroll_chrome::Handoff`): the capsule is absent until the chrome
-        // has gone, so the two live glasses never share a frame. The capsule's rect is measured
-        // first because the fade reaches through it (`scroll_capsule::fade_reach`).
+        // The page's own top edge once the chrome has tucked away (`scroll_chrome::Handoff`).
         let tuck = self.handoff.tuck();
-        let capsule = self.handoff.capsule();
-        let worn = (capsule > 0.0 && self.capsule_wanted())
-            .then(|| self.view_section(f.cx).map(|index| self.library_label(index, f.cx)))
-            .flatten()
-            .map(|name| plx_ui::scroll_chrome::capsule_parts(&name, H::listing(f.cx).total()))
-            .map(|(name, count)| {
-                let rect = plx_ui::scroll_capsule::rect(&name, &count, f.measure);
-                (name, count, rect)
-            });
         if tuck > 0.0 {
             let ground = self.ground.sample(Rect::FULL, SCR_W * 0.5, 0.0);
-            let reach = worn.as_ref().map(|(_, _, rect)| (*rect, capsule));
-            plx_ui::scroll_capsule::draw_top_fade(f.painter.alpha(f.page_alpha), SCR_W, ground, tuck, reach);
-        }
-        if let Some((name, count, _)) = &worn {
-            plx_ui::scroll_capsule::draw(f.painter.alpha(f.page_alpha), name, count, capsule, f.measure);
+            plx_ui::top_fade::draw_top_fade(f.painter.alpha(f.page_alpha), SCR_W, ground, tuck);
         }
         // A standing note, never a target: over the page, records no stop and no hit rect.
         self.hold_hint.draw(f.painter.alpha(f.page_alpha), f.measure);
@@ -186,7 +170,7 @@ impl LibraryScreen {
 
     pub fn redraw_focused<H: LibraryLike>(&self, f: &mut DrawFrame<'_, '_, H>, focus: Option<FocusKey<u32>>) {
         let Some(key) = focus.filter(|key| key.entry == self.entry) else { return };
-        // A header control a menu opened from (Sort & Filter, `+N`) is lit by the row itself, with
+        // A header control a menu opened from (Sort & Filter) is lit by the row itself, with
         // no card to place: the row knows its own stops.
         self.draw_header_opener(f, key.elem);
         let Some(placed) = <Self as Focusable<H>>::place(self, &key.elem, f.cx, At::Drawn) else { return };

@@ -1,5 +1,5 @@
 //! **The Library's routes, key by key** (route lane D1; the inventory is `routes.md` R5-R11, R16):
-//! the "+N" list, Sort & Filter and its "N of M" read-out, the Collections page and its chain to a
+//! Sort & Filter and its "N of M" read-out, the Collections page and its chain to a
 //! movie's Detail and back, the Recommended page, the breadcrumb, the A-Z rail and the heartbeat
 //! word every library page wears. `page_regions_tests` owns the columns every page that wears the
 //! tab bar shares (NAV, HEADER, CONTENT, BACK); this file owns what a press on a control OPENS and
@@ -17,7 +17,6 @@
 use super::*;
 use super::test_support::World;
 use plx_data::browse::GenreEntry;
-use plx_data::stores::browse::SecKind;
 use plx_machine::machine::Chrome;
 use plx_ui::screen::ScreenArg;
 use plx_screens::library::menu::LibraryMenu;
@@ -28,7 +27,7 @@ use plx_ui::widgets::TAB_KEY_WATCHLIST;
 
 // ---- the vocabulary ------------------------------------------------------------------------------
 
-/// Where focus is, in words: `nav:<pill>`, `header:<stop>` (a library name is `header:name<section>`),
+/// Where focus is, in words: `nav:<pill>`, `header:<stop>`,
 /// `grid:<row>,<col>`, `shelf:<row>,<col>`, `rail:<letter>`, `menu:<row identity>`, or `page:<elem>`
 /// on a page with no words of its own. A Library page that wears the "N of M" read-out appends it
 /// as ` [37 of 120 films]`.
@@ -43,12 +42,8 @@ fn here(w: &World) -> String {
     let any = w.focused_screen().and_then(|screen| screen.as_any());
     if let Some(page) = any.and_then(|any| any.downcast_ref::<LibraryScreen>()) {
         let readout = page.probe_readout().map_or(String::new(), |readout| format!(" [{readout}]"));
-        let (names, _) = page.probe_names();
         if let Some((stop, _)) = page.probe_header_stops().into_iter().find(|(_, elem)| *elem == focus.elem) {
-            return match names.iter().find(|(elem, _)| *elem == focus.elem) {
-                Some((_, section)) => format!("header:name{section}{readout}"),
-                None => format!("header:{stop}{readout}"),
-            };
+            return format!("header:{stop}{readout}");
         }
         let (region, row, col, _, _) = page.probe_viewport(Some(focus));
         if region == "rail" {
@@ -301,82 +296,7 @@ fn the_crumb_root_pops_to_the_library_and_left_from_it_is_the_librarys_rail_item
     ]);
 }
 
-// ---- R5: the "+N" list ---------------------------------------------------------------------------
-
-/// Eleven Movie libraries: the header names the first two and folds the rest behind "+N".
-fn many_libraries(w: &mut World) {
-    {
-        let mut browse = w.bridge.stores.browse.borrow_mut();
-        for k in 0..9 {
-            browse.append_section_for_test(k % 2, 10 + k as i64, &format!("Extra library number {k}"), SecKind::Movie);
-        }
-    }
-    w.bridge.refresh_browse_directory();
-    w.open_library();
-    w.climb_into_header();
-    let (names, folded) = w.library().probe_names();
-    assert_eq!(names.iter().map(|(_, section)| *section).collect::<Vec<_>>(), [0, 4], "premise: the visible names");
-    assert_eq!(folded, [6, 8, 10, 12], "premise: the folded libraries");
-}
-
-/// The fold after a pick: the picked name has the LAST visible slot, the one it took returns to the
-/// list, and the store (not just the header) is on the new library.
-fn the_pick_took_the_last_slot(w: &mut World) -> Vec<String> {
-    let (names, folded) = w.library().probe_names();
-    let visible: Vec<usize> = names.iter().map(|(_, section)| *section).collect();
-    let mut fails = Vec::new();
-    if visible != [0, 12] { fails.push(format!("the names are {visible:?}, expected the picked 12 in the last slot after 0")); }
-    if folded != [4, 6, 8, 10] { fails.push(format!("the list holds {folded:?}, expected the displaced 4 back and the picked 12 gone")); }
-    let current = w.bridge.stores.browse.borrow().current_for_test();
-    if current != 12 { fails.push(format!("the store is on library {current}, not the picked 12")); }
-    if w.d.surface_up() { fails.push("the menu is still up".into()); }
-    fails
-}
-
-fn nothing_was_picked(w: &mut World) -> Vec<String> {
-    let (names, folded) = w.library().probe_names();
-    let visible: Vec<usize> = names.iter().map(|(_, section)| *section).collect();
-    let mut fails = Vec::new();
-    if visible != [0, 4] || folded != [6, 8, 10, 12] { fails.push(format!("the fold changed: names {visible:?}, list {folded:?}")); }
-    let current = w.bridge.stores.browse.borrow().current_for_test();
-    if current != 0 { fails.push(format!("the store left library 0 for {current}")); }
-    fails
-}
-
-#[test]
-fn the_plus_n_list_picks_a_library_into_the_last_slot_and_back_picks_nothing() {
-    run(vec![
-        Row {
-            name: "r5-pick",
-            setup: many_libraries,
-            start: "header:name0",
-            steps: vec![
-                press(Key::Right, "", "library", "header:name4"),
-                press(Key::Right, "", "library", "header:more"),
-                // The list holds the folded libraries (6, 8, 10, 12) as `section:<source>:<key>`.
-                press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:0:12"),
-                press(Key::Down, "", "library", "menu:section:0:14"),
-                press(Key::Down, "", "library", "menu:section:0:16"),
-                press(Key::Down, "", "library", "menu:section:0:18"),
-                press(Key::Ok, "", "library", "header:name12"),
-            ],
-            end: |w| { w.frames(90); the_pick_took_the_last_slot(w) },
-        },
-        Row {
-            name: "r5-back",
-            setup: many_libraries,
-            start: "header:name0",
-            steps: vec![
-                press(Key::Right, "", "library", "header:name4"),
-                press(Key::Right, "", "library", "header:more"),
-                press(Key::Ok, "library:Menu { kind: Sources", "library", "menu:section:0:12"),
-                press(Key::Down, "", "library", "menu:section:0:14"),
-                press(Key::Back, "", "library", "header:more"),
-            ],
-            end: |w| { w.frames(90); nothing_was_picked(w) },
-        },
-    ]);
-}
+// ---- the header's menu ---------------------------------------------------------------------------
 
 /// **Every header opener stays the lifted, focused control while its menu is up** (design review
 /// S12): the dispatcher names the page's element as the surface's lifted opener, the one decision

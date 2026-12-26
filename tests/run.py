@@ -143,10 +143,6 @@ ALL_TRIGGERS = [
     "plxnative-detailosc", "plxnative-homeosc", "plxnative-herobench", "plxnative-holdbench",
     "plxnative-info", "plxnative-chapters", "plxnative-profile",
     "plxnative-hwcnt",
-    # the track's material and the instruments that override or narrate it. `flattabs` is the one
-    # that MUST be cleared: it swaps the shipped material for the flat capsule, so a leftover turns
-    # every glass assertion into a measurement of something else.
-    "plxnative-tabglassdim", "plxnative-flattabs", "plxnative-groundlog",
     # boot-flow and full-screen route triggers.  The list is documentary (cleanup is glob-based),
     # but keeping the real names here makes a new performance scene grep-discoverable.
     "plxnative-pickuser", "plxnative-firstrun",

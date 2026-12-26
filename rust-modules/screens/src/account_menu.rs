@@ -18,14 +18,12 @@
 //! emptiness told a signed-in owner they were signed out. `peek`, not `load`: a menu opening must
 //! never be able to WRITE the session file (`ci/check-deps.sh`'s `sessionwrite` gate).
 //!
-//! **[`chip_label`] lives here, beside the rows it has to agree with.** `ui/widgets.rs`'s
-//! `profile_chip` labelled itself from `title.is_empty()`, so on a single-user account the two
+//! **[`chip_label`] lives here, beside the rows it has to agree with.** The top bar's
+//! old chip labelled itself from `title.is_empty()`, so on a single-user account the two
 //! surfaces disagreed on one screen: the menu headed itself with the owner's name while the chip
 //! that opens it said "Sign in". Fixed 2026-08-23 by MOVING THE WORDS to one resolver rather than
 //! writing the match a second time; two surfaces cannot drift on a question only one of them
-//! answers. That is why `ui/widgets.rs` and `app/chrome.rs` both call INTO this module — the one
-//! place in the tree where `ui/` names `screens/` in production code, and a debt that dies with
-//! `profile_chip`'s standalone re-derivation when the frame plan lands (phase 11).
+//! answers.
 
 use std::borrow::Cow;
 
@@ -650,7 +648,7 @@ mod tests {
         step(&mut menu, &read, ScreenEvent::Mount);
         // the dispatcher hands the surface the chip's live drawn rect before every draw
         // (`Screen::opener_rect`); this rig has no dispatcher, so it plays that part
-        <AccountMenuScreen as Screen<MenuHost>>::opener_rect(&mut menu, plx_ui::widgets::chip_cap(0.0, 0.0));
+        <AccountMenuScreen as Screen<MenuHost>>::opener_rect(&mut menu, Rect::new(96.0, 46.0, 76.0, 76.0));
         let settled = menu.frame(&plx_ui::fixture::FixtureMeasure);
         assert!(settled.w > 120.0 && settled.h > 120.0, "rig: the menu built its rows ({settled:?})");
         let mut ms = 0;

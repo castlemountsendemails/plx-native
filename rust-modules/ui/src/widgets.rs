@@ -115,24 +115,6 @@ impl Glass {
     }
 }
 
-/// Declare the chrome band's glass surfaces (`rects`, the profile chip's capsule and the tab track)
-/// the way the band does, for a screen test that grades what invalidates their shared blur source.
-#[cfg(any(test, feature = "test-support"))]
-pub fn declare_chrome_glass_for_test(p: Painter, rects: &[Rect]) {
-    for &r in rects {
-        assert!(Glass::DYNAMIC_BACKDROP.backdrop(
-            p,
-            r,
-            0.0,
-            r.h * 0.5,
-            [1.0, 1.0, 1.0, 1.0],
-            plx_gfx::gfx::GlassRim::Standing,
-            plx_gfx::gfx::GlassFace::NONE,
-            theme::Material::UltraThin,
-        ));
-    }
-}
-
 /// Which ground a popover panel stands on — the caller's explicit, per-call choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ground {
@@ -2286,7 +2268,7 @@ const HERO_SCRIM_W: f32 = 0.80 * crate::consts::SCR_W; // 1536
 
 /// Where the wedge starts feathering in. Clears the tab track's own band ([`TOP_BAR_Y`] 62 +
 /// [`TAB_PILL_H`] 60 + [`TAB_TRACK_PAD`] 8 = 130) by 32px: the top chrome owns its legibility with
-/// its own dark capsule (`draw_tab_row`) and must not get a second treatment stacked under it.
+/// its own ground and must not get a second treatment stacked under it.
 const HERO_SCRIM_TOP: f32 = 0.15 * crate::consts::SCR_H; // 162
 /// Where the wedge reaches full strength — and the seam between its two quads, named once so the
 /// pair is watertight by construction. It sits above every hero TEXT anchor, which is what lets
@@ -2439,92 +2421,16 @@ pub fn hero_scrim(p: Painter, strength: f32, right: bool) {
     }
 }
 
-/// The profile chip's diameter: ONE control height with the tab pills and the circle-button
-/// family, so the focused chip's capsule — the avatar plus [`TAB_TRACK_PAD`] all round — is
-/// exactly the tab-bar track's band, and the two sit concentric on the top chrome line.
-pub const CHIP_D: f32 = TAB_PILL_H;
-/// Avatar → name air inside the expanded chip, and the capsule's tail past the name. The tail is
-/// bigger so the name isn't crowded against the round end (the tab track reads the same: its own
-/// 8px inset plus the end pill's 18px label padding).
-const CHIP_NAME_GAP: f32 = 14.0;
-const CHIP_NAME_TAIL: f32 = 24.0;
-/// Name budget — a long profile name elides rather than growing the capsule into the CENTERED tab
-/// track sitting a few hundred px to its right.
-const CHIP_NAME_MAX: f32 = 320.0;
-/// **The chip's frame — one rect, owned here, for every page that wears the bar.**
-///
-/// A CONSTANT rather than a rect recorded at draw the way [`tab_pill_at`]'s are, and the asymmetry
-/// is the geometry rather than an oversight: the pills SCROLL inside their track, so where one was
-/// drawn is a fact only that draw knows, while the chip sits at the margin on the top-bar line and
-/// never moves within the bar. It is the chip's RESTING frame: a page that tucks the bar draws it
-/// lifted ([`crate::screen::NavPresentation::chrome_rect`]), and the chip's pointer stop is
-/// registered at the lifted rect (or not at all once the bar is not drawn), never at this one. `Rect::new(MARGIN_X, TOP_BAR_Y, CHIP_D, CHIP_D)` used to be written out in
-/// `home.rs`, `library.rs` and `search/mod.rs` — and only the first of the three also recorded it
-/// for a hit test, which is exactly how a control drawn on three screens came to be clickable on
-/// one.
-/// **It is the CAPSULE that lands on the margin, not the avatar** — the chip is a control in the
-/// top BAND, and the band's own material (the tab track) is inset the same [`TAB_TRACK_PAD`] from
-/// its pills. Written as `MARGIN_X` flat until 2026-08-23, which put the focused capsule's left edge
-/// at 88, i.e. 8px into the overscan exclusion zone, on every page that wears this bar.
-pub const CHIP_FRAME: Rect = Rect::new(
-    crate::consts::MARGIN_X + TAB_TRACK_PAD,
-    TOP_BAR_Y,
-    CHIP_D,
-    CHIP_D,
-);
-
-/// **The focused capsule's rect — the ONE expression, drawn and priced from the same place.**
-///
-/// [`profile_chip_with`] draws this and [`CHIP_CAP_MAX_R`] prices it, and until 2026-08-21 they were two
-/// arithmetics that happened to agree: the draw built the rect inline and the constant restated the
-/// same seven terms by hand, in a different file position, so a pad added to one would have left the
-/// other quietly describing a capsule nobody draws. That constant is what [`GLASS_TRACK_MAX`] is
-/// solved against, i.e. what keeps the band's two translucent faces from touching — the design-system
-/// rule for a graded field applies with more force here than it does to a scrim: the drawn shape and
-/// the shape a test grades must be one expression, not two that agree.
-///
-/// `e` is the unfurl, 0..1; `name_w` the elided name's measured width ([`CHIP_NAME_MAX`] is its
-/// budget, so `chip_cap(1.0, CHIP_NAME_MAX)` is the widest capsule the control can ever draw).
-/// Only the WIDTH moves — the capsule grows rightward off a fixed left edge.
-pub const fn chip_cap(e: f32, name_w: f32) -> Rect {
-    let closed = CHIP_D + 2.0 * TAB_TRACK_PAD;
-    let open = closed + CHIP_NAME_GAP + name_w + CHIP_NAME_TAIL;
-    Rect::new(
-        CHIP_FRAME.x - TAB_TRACK_PAD,
-        CHIP_FRAME.y - TAB_TRACK_PAD,
-        closed + (open - closed) * e,
-        CHIP_D + 2.0 * TAB_TRACK_PAD,
-    )
-}
-
-/// The chip unfurl's stiffness — brisk, a touch stiffer than the hero slide.
-const K_CHIP: f32 = 300.0;
-
-/// **What in the shared top bar holds the remote.** The bar is ONE control across Home, the Library
-/// and Search, and it has exactly two kinds of stop — the chip at the margin and a pill of the
-/// centred strip — so a screen answers with one value instead of with two booleans that could both
-/// say yes. [`StripRender::update`] takes it, which is what makes every screen animate both stops
-/// by construction (the same argument that put the strip's scroll and its capsules there).
+/// **What in the navigation holds the remote**: the profile, a destination by its index, or neither.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TopFocus {
     /// focus is somewhere else on the page — or on no page at all
     Away,
     /// the profile chip
     Chip,
-    /// a pill of the strip, by index (0 = Home)
+    /// a destination, by index (0 = Home)
     Pill(usize),
 }
-impl TopFocus {
-    /// The pill index the strip's own machinery wants, or -1. The strip predates [`TopFocus`] and
-    /// speaks `c_int`; converting here keeps that one encoding in one place.
-    fn pill(self) -> c_int {
-        match self {
-            TopFocus::Pill(i) => i as c_int,
-            _ => -1,
-        }
-    }
-}
-
 // ---- the navigation bar's scrim: RETIRED 2026-09-05 -------------------------------------------
 //
 // `nav_scrim` was the shared treatment for a scrolling column dissolving under FIXED top chrome —
@@ -2544,12 +2450,12 @@ impl TopFocus {
 // rather than a flag armed.
 
 
-/// The band's face, weighted by how far the chip has unfurled — every alpha, not just the tint's.
+/// A glass face faded by `e` — every alpha, not just the tint's.
 ///
 /// Pure, because the shader is where it would be caught late: `fs_glass.frag` writes
 /// `max(u_tint.a * cov, rimw)`, so the rim is deliberately allowed to exceed its surface's own
 /// coverage and a tint faded to nothing leaves a full-strength hairline behind. At `e == 1` this is
-/// the track's face to the bit — the band is ONE material at rest, which is the whole claim.
+/// `face` to the bit.
 pub(crate) fn chip_face(face: plx_gfx::gfx::GlassFace, e: f32) -> plx_gfx::gfx::GlassFace {
     let fade = |c: [f32; 4]| [c[0], c[1], c[2], c[3] * e];
     plx_gfx::gfx::GlassFace {
@@ -2559,292 +2465,6 @@ pub(crate) fn chip_face(face: plx_gfx::gfx::GlassFace, e: f32) -> plx_gfx::gfx::
         rim_lit: fade(face.rim_lit),
         rim_w: face.rim_w,
     }
-}
-
-/// **The focused chip's capsule, in the BAR's material** — the band's second glass surface.
-///
-/// Returns whether it drew. `false` is the flat capsule's cue, and it is the answer in every case
-/// the track is also flat: `bar_material` (this frame's
-/// [`GlassPlan::tab_face`](crate::frame::glass::GlassPlan::tab_face)) says so,
-/// or the chain refuses (no render target, or a blur SOURCE pass, where `draw_blur_backdrop`
-/// declines before it records anything). The two halves of the band therefore change material
-/// together, always, because only one of them decides.
-///
-/// **The unfurl fades the whole FACE, not the tint alone**, and that is the one thing this could
-/// not borrow from the flat capsule. `fs_glass.frag` emits
-/// `max(u_tint.a * cov, rimw)` — the rim deliberately EXCEEDS the surface's coverage, so that a 1px
-/// line survives its own antialiased edge — which means a tint faded toward zero leaves the rim at
-/// full strength: a bright empty hairline capsule snapping on around the avatar at the first
-/// millisecond of the unfurl. Scaling the scrim's two stops and both rim weights by `e` as well
-/// fades the material as one object, and at `e = 1` it is the track's face to the bit.
-///
-/// The tint's alpha carries the same `e`, which cross-fades the blurred backdrop against the sharp
-/// page under it — the material arriving rather than the shape appearing.
-///
-/// The tab band publishes the shared face on `GlassPlan`; both surfaces automatically declare
-/// their current rectangles in the same chrome layer. The planner captures their union once,
-/// and separates their z bands automatically if their sampling regions overlap.
-///
-/// **`frozen` is the opener lift's ground** (`lift_profile_chip`, the account menu up): the
-/// capsule then stands on the stack's latched underlay field through `Painter::glass_frozen`, with
-/// the host snapshot behind its rim and no dim (it is drawn above the dim), and requests no
-/// backdrop entry and no blur source pass. It is the LATCHED field's texture, so an unlatched ground
-/// is not representable here: [`lift_profile_chip`] draws no lift at all until the field has latched,
-/// because a flat capsule over the bar's own would darken the chip twice. The chip on the tab strip
-/// passes `None` and keeps the live glass.
-fn chip_capsule(
-    p: Painter,
-    cap: Rect,
-    e: f32,
-    bar_material: Option<plx_gfx::gfx::GlassFace>,
-    frozen: Option<u32>,
-) -> bool {
-    let face = match bar_material {
-        None => return false,
-        Some(f) => chip_face(f, e),
-    };
-    if let Some(ground) = frozen {
-        let sharp = crate::popover::host::page_tex().unwrap_or(0);
-        return p.glass_frozen(
-            cap,
-            cap.h * 0.5,
-            ground,
-            sharp,
-            None,
-            [1.0, 1.0, 1.0, e],
-            plx_gfx::gfx::GlassRim::Standing,
-            face,
-        );
-    }
-    Glass::DYNAMIC_BACKDROP.backdrop(
-        p,
-        cap,
-        0.0,
-        cap.h * 0.5,
-        [1.0, 1.0, 1.0, e],
-        // A container, exactly as the track is one — same lamp, same 12px chamfer, same 24px lens.
-        // The two capsules are the same object seen twice, so nothing about the edge may differ.
-        plx_gfx::gfx::GlassRim::Standing,
-        face,
-        theme::Material::UltraThin,
-    )
-}
-
-/// **The top-left profile chip** — the whole control, not just its picture: the avatar texture (or
-/// an initial / person-glyph fallback) with the shared tile shadow + sheen, at [`CHIP_FRAME`], with
-/// `StripRender`'s `chip_expand` focus unfurl. Drawn verbatim by Home, the Library and Search, which is what a
-/// piece of SHARED chrome should mean. The session lookup (mutex + UserRef clone) is snapshotted
-/// per profile GENERATION, not per frame.
-///
-/// It used to take the rect and the focus amount from its caller, which is how the three screens
-/// came to disagree about it: each wrote out the same rect, Home alone recorded one for a hit test,
-/// and the other two hard-coded `0.0` for the expand because the chip could not be focused there.
-/// A control drawn on three screens and activatable on one is a bug, not a design — the frame, its
-/// stop in the shared hit map (the dispatcher registers it with the strip's) and the spring all live
-/// here now, and a screen's only remaining say is where its own focus is, through [`TopFocus`].
-///
-/// The unfurl is deliberately a scalar and not a bool: at 1 the chip grows the **tab bar's own
-/// track capsule** around itself and unfurls the profile name to its right. A lifted shadow alone
-/// was far too quiet to read as focus against bright hero art — and the name is what the stop is
-/// actually *for*.
-///
-/// **That capsule is the bar's MATERIAL, not a copy of its weights** ([`chip_capsule`]). The track
-/// became solved glass on 2026-08-19 and the chip went on wearing the flat stops it used to share
-/// with it, which is one band drawn in two materials — so it takes the face [`StripRender::draw`]
-/// published this frame ([`BarMaterial`]) and is glass exactly when the track is. Neither surface
-/// solves its own ground: `gfx::sample_ground` has one latch and one rate counter, and two solves
-/// over a non-uniform hero land on two densities with a seam between them.
-///
-/// **Draw it AFTER [`StripRender::draw`], never before**, and there are two reasons now. The unfurled
-/// name reaches right, toward the CENTRED strip; drawn first it is painted over by the track's own
-/// scrim. And the material has to be published before it can be read — drawn first, the chip would
-/// wear the PREVIOUS frame's face, which on the frame a popover opens or a route settles is the
-/// face of a bar that is no longer there. Home has always drawn the two in this order; the Library
-/// and Search drew them the other way round and got away with it only while the chip could not be
-/// focused there, which is the class of bug that made this a shared control in the first place.
-///
-/// The two can no longer MEET, which is the third thing that changed: [`GLASS_TRACK_MAX`] is solved
-/// so the widest capsule clears the widest glass track by [`BAND_AIR`]. Overlap had to become
-/// impossible for the bar's design: although the layer mechanism supports stacked glass,
-/// overlapping two halves of one chrome band would still double its material.
-/// Application-owned profile data supplied to the bar. Rendering this view never opens the
-/// session file or asks which profile is current.
-#[derive(Clone, Copy)]
-pub struct ProfileChipRead<'a> {
-    /// The raw id of the server `thumb` is a path on — the browsed server, which the application
-    /// names when it publishes the read (the library never asks which server is current).
-    pub src: u16,
-    pub thumb: &'a str,
-    pub initial: &'a CStr,
-    pub name: &'a CStr,
-    pub name_w: f32,
-}
-
-/// The borrowed shared-chrome publication used by both its normal paint and a scrim lift.
-#[derive(Clone, Copy)]
-pub struct ChromeRead<'a> {
-    pub profile: ProfileChipRead<'a>,
-    pub labels: TabLabels<'a>,
-    pub chip_expand: f32,
-}
-
-/// Measure and own the chip's two glyph runs when the application's captured profile changes.
-/// The result belongs to that captured chrome owner; drawing performs no session read, elision or
-/// global cache lookup.
-pub fn profile_chip_text(
-    label: &str,
-    initial: &str,
-    measure: &dyn plx_machine::machine::Measure,
-) -> (CString, CString, f32) {
-    let name = CString::new(plx_gfx::text::elide_by(label, CHIP_NAME_MAX, false, |t| {
-        measure.width_str(t, theme::size::BODY, true)
-    }))
-    .unwrap_or_default();
-    let name_w = measure.width(&name, theme::size::BODY, true);
-    (CString::new(initial).unwrap_or_default(), name, name_w)
-}
-
-/// Draw a profile chip from captured data and the bar's material decision for this frame.
-///
-/// `chip_expand` comes from this frame's borrowed [`ChromeRead`] (`StripRender` motion owned by the
-/// `Bridge`), while `bar_material` comes from the application-owned `GlassPlan`. Normal chrome and
-/// its bare-`fn` lift receive those same owner publications rather than recovering either through
-/// a static.
-pub fn profile_chip_with(p: Painter, data: ProfileChipRead<'_>, chip_expand: f32, bar_material: Option<plx_gfx::gfx::GlassFace>) {
-    profile_chip_on(p, data, chip_expand, bar_material, None);
-}
-
-/// [`profile_chip_with`] on a chosen ground for its capsule: `frozen` is the latched underlay field
-/// of the modal stack the chip is lifted over ([`lift_profile_chip`]) as its texture, `None` the live
-/// tab-strip glass.
-fn profile_chip_on(
-    p: Painter,
-    data: ProfileChipRead<'_>,
-    chip_expand: f32,
-    bar_material: Option<plx_gfx::gfx::GlassFace>,
-    frozen: Option<u32>,
-) {
-    let r = CHIP_FRAME;
-    let expand = chip_expand;
-    let d = r.w;
-    let thumb_s = data.thumb;
-    let initial_c = data.initial;
-    let name_c = data.name;
-    let name_w = data.name_w;
-    // ---- the capsule UNDER the avatar, ALWAYS: the tab track's material, inset and radius — a
-    // round surround at rest (the control is contained before it is focused, as the track's pills
-    // are), widening rightward with the unfurl to hold the name. The face is at full strength at
-    // every `e`; only the WIDTH moves, which is what `chip_cap` expresses. It was drawn only while
-    // focused, faded in with `e`, until 2026-09-01; the resting surround is the design since, and
-    // it is real glass again since 2026-09-02 (a flat copy of the face stood in for one day). The
-    // band is priced as the union of both surfaces at rest — `band_region`, `BAND_REGION_X0` —
-    // and measured on the set with the surround up: `home-hero` and `home-fold` both clear 50.
-    let e = expand.clamp(0.0, 1.0);
-    {
-        // The rect comes from [`chip_cap`] rather than being built here, because it is also what
-        // [`GLASS_TRACK_MAX`] is solved against — see there.
-        let cap = chip_cap(e, name_w);
-        // the tab track's own material — literally the same material: glass when the track
-        // resolved glass this frame, the flat capsule when it did not.
-        if !chip_capsule(p, cap, 1.0, bar_material, frozen) {
-            p.rect_sheened(
-                cap,
-                cap.h * 0.5,
-                theme::scrim_black(theme::TAB_TRACK_A_TOP),
-                theme::scrim_black(theme::TAB_TRACK_A_BOT),
-            );
-        }
-        // the name rides in on the TAIL of the widening, so the glyphs land in a capsule that has
-        // already made room for them instead of smearing across the grow
-        let na = ((e - 0.55) / 0.45).clamp(0.0, 1.0);
-        if na > 0.004 {
-            let ty = plx_gfx::text::text_vcenter_y(theme::size::BODY, 1, r.cy());
-            p.alpha(na).text(
-                name_c.as_ptr(),
-                r.x + d + CHIP_NAME_GAP,
-                ty,
-                theme::size::BODY,
-                theme::TEXT_PRIMARY,
-                0,
-                1,
-            );
-        }
-    }
-    // resting shadow + perimeter stroke always; lift the shadow with the focus (same as shelf tiles)
-    p.focus_shadow(r, d * 0.5, e);
-    let mut drew = false;
-    if !thumb_s.is_empty() {
-        let (t, tw, th) = resolve_tex_wh_on(data.src, thumb_s, 128, 128, 0);
-        if t != 0 {
-            // the same crop the profile picker's `Art::Thumb` avatars take, so one person's
-            // picture is framed alike on the chip and on the picker
-            let uv = r.cover_uv(tw, th, crate::Crop::Centre);
-            p.tex_stroked(t, uv, r, d * 0.5, theme::TINT_WHITE, e);
-            drew = true;
-        }
-    }
-    if !drew {
-        if thumb_s.is_empty() {
-            // no picture to wait for: the face is the avatar (absence, not a wait)
-            p.rect_sheened(
-                r,
-                d * 0.5,
-                theme::CONTROL_IDLE_FILL,
-                theme::CONTROL_IDLE_FILL,
-            );
-        } else {
-            // a picture is on its way: the same face, counted
-            crate::placeholder::face(p, crate::placeholder::Reason::ProfileChip, thumb_s, r, d * 0.5,
-                theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
-        }
-        if initial_c.to_bytes().is_empty() {
-            // nobody to name — signed out, or signed in with no roster landed yet. A generic
-            // person glyph either way; the unfurled label above is what tells the two apart.
-            crate::icons::draw(
-                p,
-                crate::icons::Icon::User,
-                r.inset(14.0),
-                theme::TEXT_SECONDARY,
-            );
-        } else {
-            let ty = plx_gfx::text::text_vcenter_y(theme::size::HEADLINE, 1, r.y + d * 0.5);
-            p.text(
-                initial_c.as_ptr(),
-                r.x + d * 0.5,
-                ty,
-                theme::size::HEADLINE,
-                theme::TEXT_PRIMARY,
-                1,
-                1,
-            );
-        }
-    }
-}
-
-/// [`profile_chip_with`], re-drawn above the account menu's scrim AND panel: the lit copy of the
-/// opener the dispatcher's lift pass (`Z::OPENER`, `Dispatcher::lifted_opener`, `Screen::bar_opener`)
-/// asks the rig for (`Rig::lift_bar_member`), the one place any opener is lifted. The control is
-/// drawn verbatim by every page that wears the bar and there is only one chip, so there is only one
-/// lift; `p` is the chrome pass's own painter (its alpha and its tuck, `NavPresentation`), so the lit
-/// copy lies exactly on the chip the bar drew.
-///
-/// **The lift's capsule stands on FROZEN ground** (owner rule, 2026-10-17: no live-refracting glass
-/// over a page): while the menu is up the capsule is `Painter::glass_frozen` over the stack's
-/// latched underlay field, its rim bending the host snapshot, and it requests no backdrop entry or
-/// blur source pass. **Before the field has latched it draws nothing** (CONFIRM2 CB1): the field
-/// latches a frame after the OK that opens the menu, the dim is still 0 on that frame, and the bar's
-/// own chip is already on screen at the same rect — the flat capsule this used to fall back to landed
-/// on top of that one and the chip blinked near-black for a frame on every open. The chip on the tab
-/// strip, with no menu up, stays live glass.
-pub fn lift_profile_chip(
-    p: Painter,
-    data: ProfileChipRead<'_>,
-    chip_expand: f32,
-    bar_material: Option<plx_gfx::gfx::GlassFace>,
-    ground: &crate::underlay::UnderlayField,
-) {
-    let Some(ground) = ground.ground_tex() else { return };
-    crate::guard(|| profile_chip_on(p, data, chip_expand, bar_material, Some(ground)));
 }
 
 // ---- CircleButton: circular disc + centered glyph, same keyed/unkeyed ControlStyle family as
@@ -2864,24 +2484,19 @@ pub fn lift_profile_chip(
 /// glyph's own inset slides from the disc's centring to [`DISC_LABEL_LEAD`] across the unfurl, so
 /// both ENDS are exactly the shapes the design draws rather than only the open one.
 ///
-/// Sibling of the profile chip's own unfurl (`chip_cap`), and the same two rules apply: the width
+/// Two rules apply: the width
 /// is the ONE expression both the painter and the hit-test read ([`CircleButton::cap_w`]), and the
 /// label rides the TAIL of the widening so its glyphs land in a capsule that has already made room
 /// for them instead of smearing across the grow.
 ///
-/// The two differ on ONE policy and deliberately: what happens when the word does not fit. The chip
-/// ELIDES to a fixed `CHIP_NAME_MAX` budget, because a profile name is user data of any length and
-/// a shortened name is still a name. A verb is not — half of "Mark as Unwatched" teaches less than
-/// the tick it was meant to explain — so a control with a hard bound to respect asks
-/// [`CircleButton::label_budget`] and shows the whole word or none of it
-/// (`detail::watch_cap_at`). Both are right for their content; neither is the default.
+/// A verb is never elided: half of "Mark as Unwatched" teaches less than the tick it was meant to
+/// explain, so a control with a hard bound to respect asks [`CircleButton::label_budget`] and shows
+/// the whole word or none of it (`detail::watch_cap_at`).
 const DISC_LABEL_LEAD: f32 = 26.0;
 const DISC_LABEL_GAP: f32 = 14.0;
 const DISC_LABEL_TAIL: f32 = 34.0;
-/// The unfurl's stiffness — deliberately [`K_CHIP`], the profile chip's own. The two are the same
-/// interaction (a focused control opening far enough to name itself) and a bar that settles at one
-/// rate over a hero row that settles at another reads as two systems rather than one.
-pub const K_DISC_UNFURL: f32 = K_CHIP;
+/// The unfurl's stiffness — brisk, a touch stiffer than the hero slide.
+pub const K_DISC_UNFURL: f32 = 300.0;
 
 pub struct CircleButton {
     pub frame: Rect,
@@ -3001,7 +2616,7 @@ impl CircleButton {
     /// object opening rather than a label appearing beside it. `e == 0` draws the plain disc.
     ///
     /// The caller must size [`frame`](Self::frame)`.w` with [`cap_w`](Self::cap_w) at the same `e`:
-    /// the drawn shape and the graded shape are one expression (`chip_cap`'s rule), which is what
+    /// the drawn shape and the graded shape are one expression, which is what
     /// keeps a pointer clicking the capsule it can see. A frame that is NOT a capsule cancels the
     /// unfurl outright, glyph included — see [`cap_label_w`](Self::cap_label_w) — so a row that
     /// refused this control its room can keep passing `e` without drawing anything wrong.
@@ -3066,8 +2681,7 @@ impl CircleButton {
     /// The label width a capsule of DRAWN width `w` was sized for — the exact inverse of
     /// [`cap_w`](Self::cap_w) at the same `e`, so the widget can recover what its caller measured
     /// without being handed it a second time (two numbers that must agree are two numbers that can
-    /// disagree; this way the frame is the single statement of the geometry, as `chip_cap`'s rule
-    /// demands).
+    /// disagree; this way the frame is the single statement of the geometry).
     ///
     /// `None` means **this frame is not a capsule**, and it is the widget's whole guard rather than
     /// a convenience: `w <= d` is a caller that asked for a label and was given a bare disc — a row
@@ -5019,16 +4633,14 @@ impl TabPill {
     }
     /// switch to the segmented-control look (detail season tabs); `selected` = the active segment.
     /// Give every segment its own faint plate, and the selected one a stronger plate
-    /// (`Details Screen.dc.html`'s season tabs). **Opt-in**, because the TOP tab row draws its segments
-    /// inside the tab-bar TRACK — that track already is the ground, and plating there would stack two.
-    /// The detail page's season tabs have no track, so without this an unselected season was bare text
-    /// with no indication it could be pressed.
+    /// (`Details Screen.dc.html`'s season tabs). **Opt-in**; without
+    /// it an unselected season was bare text with no indication it could be pressed.
     pub fn plated(mut self) -> Self {
         self.plated = true;
         self
     }
-    /// The BOOLEAN segmented model. It has **no caller today**: both of the app's segmented rows —
-    /// the shared top tab bar and the detail season tabs — are [`TabStrip`]s now, and a strip inks its
+    /// The BOOLEAN segmented model. It has **no caller today**: the detail page's season
+    /// tabs are a [`TabStrip`] now, and a strip inks its
     /// pills through [`mix`](Self::mix) so the highlight can travel between them. It is kept, with its
     /// four arms below, because it is the right answer for a segmented control that is NOT in a strip
     /// (nothing there to travel), and because deleting it would take [`TabStyle::Segment`] with it and
@@ -5078,13 +4690,7 @@ impl TabPill {
     /// whole-label mid-grey. The fix lives in that call, one rule for every strip, not in a second
     /// spring that leads the fill.
     pub fn mixed_ink(focus: f32, selected: f32) -> [f32; 4] {
-        // **The idle ink is `TEXT_READING`, one rung brighter than the `TEXT_TERTIARY` this row wore
-        // for most of its life, and it is what pays for the whole material.** The scrim is solved so
-        // this ink clears [`TRACK_INK_CONTRAST`]: a muted grey needs .61 of black over the Office
-        // hero and .56 over a cyan sky, which is a band laid across the picture, while this one needs
-        // the floor for both. The row is louder for it — idle and selected are now two rungs apart
-        // rather than the full span — and the plate carries the difference, which is what the
-        // reference does too.
+        // The idle ink is `TEXT_READING`, one rung brighter than the boolean model's `TEXT_TERTIARY`.
         theme::mix(
             theme::mix(
                 theme::TEXT_READING,
@@ -5118,8 +4724,8 @@ impl TabPill {
     ///
     /// Boolean model: a highlighted (focused) tab is a bright ACCENT pill; a selected-but-
     /// unfocused segment is a subtle pill; a plain segment is dim text with no pill at all.
-    /// Legibility over art is the CONTAINER's job (the tab-bar track in `draw_tab_row`), not
-    /// the segment's — the detail season tabs use this element bare on a controlled ground.
+    /// Legibility over art is not the segment's job: the detail season tabs use this element bare on
+    /// a controlled ground.
     fn face(&self) -> (Option<[f32; 4]>, [f32; 4], f32) {
         match self.mix {
             Some((fm, sm)) => {
@@ -5162,7 +4768,7 @@ impl TabPill {
                 TabStyle::Segment { selected: true } => {
                     (Some(theme::OVERLAY_FOCUS_PILL), theme::TEXT_PRIMARY, 1.0)
                 }
-                // `TEXT_TERTIARY` and not the standing track's brighter `TEXT_READING`, on purpose:
+                // `TEXT_TERTIARY` and not a strip's brighter `TEXT_READING`, on purpose:
                 // this arm draws on a CONTROLLED ground (the detail page's season row) where nothing
                 // is solved, so the muted idle ink costs nothing and is the design-system default.
                 // See `a_settled_mixed_pill_is_the_boolean_look_it_replaced`.
@@ -5199,7 +4805,7 @@ impl View for TabPill {
         // why this needs no knowledge of the caller's pill padding.
         //
         // Painted, deliberately, not the width the caller measured: a strip that sizes its tabs
-        // with the BOLD label (as the season tabs and `draw_tab_row` both do, so an advance can't
+        // with the BOLD label (as the season tabs do, so an advance can't
         // move with focus) paints a NON-bold label a couple of px narrower. Anchoring off the
         // caller's number instead would pin the note while the label's right edge slid under it,
         // i.e. it would trade a constant label→note gap for a variable one. The gap is the
@@ -5252,15 +4858,11 @@ impl View for TabPill {
 // label, its constant ground, and the ink the strip hands it for each stretch of that label
 // ([`TabStrip::ink_spans`]).
 //
-// Shared by the top tab bar (`draw_tab_row`) and the detail page's season tabs, per the owner
-// directive recorded above [`TAB_PILL_H`]: the two rows are ONE control, and one control has one
-// motion. The stiffnesses below are matched to springs that already exist rather than invented.
+// The stiffnesses below are matched to springs that already exist rather than invented.
 
-/// Stiffness of a tab strip's travelling capsules. Deliberately IDENTICAL to [`K_TAB_SCROLL`]: the
-/// capsule rides *inside* the strip it marks, and a highlight that settles at a different rate from
-/// the row under it reads as two objects instead of one control. (The detail season row springs its
-/// own scroll at the same 240 — the directive above [`TAB_PILL_H`] covers their motion too.)
-const K_TAB_CAP: f32 = K_TAB_SCROLL;
+/// Stiffness of a tab strip's travelling capsules, the same 240 the detail season row springs its own
+/// scroll at: a highlight that settles at a different rate from the row under it reads as two objects.
+const K_TAB_CAP: f32 = 240.0;
 /// Stiffness of a capsule's ALPHA — the app's shared appear spring
 /// ([`crate::popover::K_APPEAR`]), because entering or leaving a row is a FADE, not a journey.
 const K_TAB_CAP_A: f32 = crate::popover::K_APPEAR;
@@ -5301,7 +4903,6 @@ impl Grow {
         match ground {
             TabGround::Bare { pop, .. } => Self::Outset(pop_outset(pop)),
             TabGround::Plated { pop } => Self::Scale(pop),
-            TabGround::Tracked { .. } => Self::Scale(1.0),
         }
     }
     /// `plate` grown about its centre.
@@ -5441,8 +5042,8 @@ pub fn strip_pill_rect(lay: &StripLay, top: f32, h: f32) -> Rect {
 
 /// Content-space `(x, w)` of pill `i` — **the frame, not the label inside it.** The span function
 /// the detail page's season strip and the Filmography department filter are placed from, so a
-/// capsule can only ever come to rest exactly on a pill. The top bar places its capsules from
-/// `tab_pill_x`; the page header row from its own item plates (`page_header::PageHeader::step`).
+/// capsule can only ever come to rest exactly on a pill. The page header row places its capsules from
+/// its own item plates (`page_header::PageHeader::step`).
 /// `TabStrip::update`'s contract (the span function IS the layout function) holds per caller.
 pub fn strip_span(lays: &[StripLay], i: usize, h: f32) -> Option<(f32, f32)> {
     lays.get(i).map(|l| {
@@ -5543,8 +5144,8 @@ fn strip_layout_by(
 /// The motion state of ONE tab strip: the subtle capsule marking the SELECTED tab and the bright one
 /// marking the FOCUSED tab, both travelling. Two, not one, because they are independently placed —
 /// on the Library screen the selected tab is the section you are browsing while focus walks the row
-/// — and one capsule cannot be in two places. Held as a value, not a global: the top row keeps one
-/// static instance, the detail page keeps one per `DetailView` (so a new item's strip starts clean).
+/// — and one capsule cannot be in two places. Held as a value, not a global: the detail page keeps
+/// one per `DetailView` (so a new item's strip starts clean).
 #[derive(Clone, Copy)]
 pub struct TabStrip {
     sel: Capsule,
@@ -5557,7 +5158,7 @@ pub struct TabStrip {
 /// Selection is a different statement, and on some strips (the header row) the path is noise.
 #[derive(Clone, Copy, PartialEq)]
 pub enum SelMark {
-    /// **It travels**, as the focus capsule does: the shared top tab bar, the sources popover's
+    /// **It travels**, as the focus capsule does: the sources popover's
     /// segmented control and a page's header row ([`crate::page_header`]), where the plate marks a
     /// page or library you are ON and "OK moves the plate" (design review S5: a plate cut onto the
     /// new pill in one frame reads as a different mark appearing, not as the selection moving).
@@ -5574,26 +5175,15 @@ pub enum SelMark {
     Lands,
 }
 
-/// Which of the app's tab strips a [`TabStrip`] is drawing (the top bar, the detail page's season
-/// strip, and a library page's header row), and everything that differs between them. One value
-/// rather than the `(plated, glass)` pair it replaces, because that pair could spell a combination
-/// that does not exist — a plated strip has no track to be glass — and because the focus POP
-/// belongs to the plated and the bare strips and cannot be handed to the tracked one by mistake.
+/// Which of the app's tab strips a [`TabStrip`] is drawing (the detail page's season strip or a
+/// library page's header row), and everything that differs between them.
 ///
 /// The split is the design system's own (`components/chrome/TabStrip.jsx`), which gates every
 /// press and transform handler it writes on `plated`.
 #[derive(Clone, Copy)]
 pub enum TabGround {
-    /// **The shared top tab bar**, inside its own track. The pills have no ground of their own and
-    /// nothing here scales: the capsule TRAVELLING under a row that encloses it is the whole focus
-    /// mark, and a pill that also grew would be two answers to one question. `glass` is whether that
-    /// track is drawn as the standing glass container this frame (it goes flat behind a panel and
-    /// past `GLASS_TRACK_MAX`), which decides whether the selection plate wears the material's own
-    /// perimeter or is a plain wash.
-    Tracked { glass: bool },
     /// **The detail page's season strip**, bare on artwork with each pill laying its own ground. Its
-    /// focused pill is a CONTROL FACE and wears the whole of one: the `CTRL_FOCUS_SCALE` pop (the one
-    /// strip that still scales: its pills are laid out with room to) and the
+    /// focused pill is a CONTROL FACE and wears the whole of one: the `CTRL_FOCUS_SCALE` pop (its pills are laid out with room to) and the
     /// press dip, both folded into `pop` (normally a `CtlPop<1>`'s [`scale`](CtlPop::scale), which is
     /// what puts `press::scale()` in it), plus the control rim. The selection capsule still does not
     /// scale — see [`TabStrip::draw`].
@@ -5675,8 +5265,7 @@ impl TabStrip {
             // sub-code alpha or a sub-pixel width is nothing on screen but still a full rrect pass
             // (`Capsule::drawn` is `None` for it).
             //
-            // The pop + press dip, about the capsule's own centre — none for a tracked strip, which
-            // never grows. The RADIUS stays keyed to the drawn height so a grown capsule is still
+            // The pop + press dip, about the capsule's own centre. The RADIUS stays keyed to the drawn height so a grown capsule is still
             // a capsule rather than a rounded rectangle.
             if let Some((r, a)) = c.drawn(top, h, grow) {
                 let h = r.h;
@@ -5685,23 +5274,13 @@ impl TabStrip {
                 // a control face (this fn's own doc says so, two paragraphs down) and a control face
                 // that never casts reads as a sticker pasted on the artwork rather than a pressable
                 // button, exactly the defect `linked_heading::Entry` had before its own fix. Never
-                // for a TRACKED pill or the selection plate — see the call sites' own comments for
-                // why each of those stays flat.
+                // for the selection plate — see the call site's own comment for why it stays flat.
                 if cast {
                     control_cast(p, r, h * 0.5);
                 }
                 match rim {
-                    // On a GLASS track the selection plate is a piece of the same material, not a
-                    // white wash: its own perimeter line and its own brighter top edge, exactly as
-                    // the track wears them. Without an edge a translucent plate over a translucent
-                    // band has nothing to be bounded BY — it lands differently on each side of
-                    // itself and reads as a smudge, which is what the first device photograph of
-                    // this bar showed and what no amount of fill alpha fixes.
-                    // …and the boost to the shared lamp on the side facing it, derived from the
-                    // perimeter's OWN alpha rather than named: the two callers pass two different
-                    // perimeters (a glass track's `GLASS_RIM`, a control face's `CARD_SHEEN`) and
-                    // both want the crown at `GLASS_RIM_LIGHT`. Written as one subtraction, that is
-                    // the same expression `control_rim` makes.
+                    // The boost to the shared lamp on the side facing it brings the crown to
+                    // `GLASS_RIM_LIGHT`, the same expression `control_rim` makes.
                     Some(rc) => p.alpha(a).rect_rimmed(
                         r,
                         h * 0.5,
@@ -5717,7 +5296,6 @@ impl TabStrip {
         let sel_col = match ground {
             TabGround::Bare { .. } => theme::TAB_PLATE_SELECTED,
             TabGround::Plated { .. } => theme::TAB_PLATE_SELECTED_OVER,
-            TabGround::Tracked { .. } => theme::OVERLAY_FOCUS_PILL,
         };
         // The SELECTION capsule never scales, on either strip. It marks which season you are
         // browsing, which is a fact about the page and not about the control under your thumb — and
@@ -5725,18 +5303,14 @@ impl TabStrip {
         cap(
             &self.sel,
             sel_col,
-            matches!(ground, TabGround::Tracked { glass: true }).then_some(theme::GLASS_RIM),
+            None,
             Grow::Scale(1.0),
             // No cast: it marks a PAGE fact (which department you are browsing), not the control
             // under your thumb, and only the thing focus is actually on lifts off the page.
             false,
         );
         // The FOCUS capsule keeps its near-white fill: it is the one thing on this row that must not
-        // read as a material, because the material is what everything else here is and focus has to
-        // be the exception. On a TRACKED strip it wore two stops of shadow for a while — near-white
-        // on a near-white LIGHT track has no separation and had to be lifted instead — and that
-        // went with the light track it was drawn for: the capsule TRAVELLING under a row that
-        // encloses it is already the whole focus mark, so `cast: false` below.
+        // read as a material.
         //
         // On the PLATED strip it is additionally a control FACE, which the design system states in
         // one sentence (`components/chrome/TabStrip.jsx`): a season pill "sits bare on artwork and
@@ -5755,7 +5329,6 @@ impl TabStrip {
             // The header's flat accent pill: stood out by the pop's outset, nothing else (see [`TabGround::Bare`]).
             TabGround::Bare { focus: true, .. } => cap(&self.foc, crate::ACCENT, None, Grow::focus(ground), false),
             TabGround::Bare { focus: false, .. } => {}
-            TabGround::Tracked { .. } => cap(&self.foc, crate::ACCENT, None, Grow::focus(ground), false),
         }
     }
     /// The `(focus, selected)` WHOLE-LABEL coverage of pill `pill` (content-space `(x, w)`) by each
@@ -5783,7 +5356,6 @@ impl TabStrip {
         let (draws_focus, sel_plate) = match ground {
             TabGround::Bare { focus, .. } => (focus, theme::TAB_PLATE_SELECTED),
             TabGround::Plated { .. } => (true, theme::TAB_PLATE_SELECTED_OVER),
-            TabGround::Tracked { .. } => (true, theme::OVERLAY_FOCUS_PILL),
         };
         // A capsule as DRAWN (`Capsule::drawn`, the one `draw` paints), or `None` while it is not on
         // screen. Its shape is that rect with corner radius half its height.
@@ -6015,38 +5587,15 @@ impl Drop for InkClipScope {
     }
 }
 
-// ---- The shared top tab row: profile chip leads at the margin, the global destinations
-// (Home | Movies | TV Shows | Search) sit CENTERED — the tvOS tab-bar idiom. Drawn by BOTH the Home screen and the
-// Library screen so they read as one global tab bar; the pill rects live here so both
-// screens' pointer paths share [`tab_pill_at`]. ----
-/// The global destinations: **Home, then a pill per type that HAS a favourite library, then
-/// Search** — two to four of them.
-///
-/// Movies and TV Shows are still TYPE pills rather than discovered Plex sections, so discovery,
-/// failure and roster changes never REORDER navigation and a friend's tenth film library never adds
-/// a stop. **What changed on 2026-09-05 is that they can be REMOVED**: the Favorite libraries
-/// switch governs the strip, so a type left with no favourite draws no pill at all
-/// (`browse::tab_has_favorite`). This doc said "never remove or reorder"; half of it is still the
-/// deliverable and half of it is now the opposite, which is why [`Pill::Section`] carries a
-/// `SecKind` — a bare index means something different once a pill can vanish.
-/// An icon face ([`TabFace::Icon`], the Search mark today) is SQUARE: 60×60, the icon's own air
-/// rather than a word's, so a mark does not wear the padding a label needs
-/// (`ui_kits/tv-app/SearchScreen.jsx`). Every [`TabFace::Label`] pill keeps [`TAB_PILL_PAD`].
-const TAB_ICON_PILL_W: f32 = TAB_PILL_H;
-/// The mark inside it, at 1.15× the strip's own type rung (BODY 28 → 32) — the design system's
-/// `--btn-icon-ratio`, the same ratio every icon-and-label control in the app uses.
-const TAB_ICON_D: f32 = 32.0;
-/// The strip's control keys, by destination identity. A destination is looked up by its key, never
-/// by its position among the captured faces: Search is always `+3` and the profile chip `+4`,
-/// whatever type pills sit between Home and Search.
+// ---- The navigation's destination keys, and the top band's geometry. ----
+/// The navigation's control keys, by destination identity: a destination is looked up by its key,
+/// never by its position.
 pub const TAB_KEY_HOME: u32 = crate::dispatch::STRIP_BASE;
 pub const TAB_KEY_MOVIES: u32 = crate::dispatch::STRIP_BASE + 1;
 pub const TAB_KEY_SHOWS: u32 = crate::dispatch::STRIP_BASE + 2;
 pub const TAB_KEY_SEARCH: u32 = crate::dispatch::STRIP_BASE + 3;
 pub const TAB_KEY_CHIP: u32 = crate::dispatch::STRIP_BASE + 4;
-/// The Watchlist mark, `+5`: appended after the chip's `+4` so no existing key moves, and placed
-/// BEFORE Search in the strip's visual order (`app::chrome::strip_keys`) — a key is a destination's
-/// identity, never its position.
+/// The Watchlist mark, `+5`: appended after the profile's `+4` so no existing key moves.
 pub const TAB_KEY_WATCHLIST: u32 = crate::dispatch::STRIP_BASE + 5;
 /// A favorite library's rail item: this base plus the library's index in the directory's section
 /// table, clear of the fixed keys above.
@@ -6086,143 +5635,19 @@ const TAB_KEY_UNSEEN: u32 = crate::dispatch::STRIP_BASE + 0x8000;
 pub fn tab_key_unseen(slot: usize) -> u32 {
     TAB_KEY_UNSEEN + (slot as u32).min(TAB_KEY_LIBRARY_SPAN - 1)
 }
-/// The top chrome band's y — the chip and the pills sit on it (Home and Library alike).
+/// The top chrome band's y: the line a page's header row and headings stay clear of.
 ///
-/// **Derived from the overscan safe area, not chosen.** It was a bare `44.0` until 2026-08-23, which
-/// put the pills 10px and the track behind them ([`TAB_TRACK_PAD`] higher still) 18px inside the top
-/// exclusion zone — on every page that wears this bar, i.e. exactly the "main page" LG's
-/// checklist item #2 names. The band is measured from its OUTERMOST ink (the track, not the pills),
-/// so the whole control clears the frame rather than only the part you press.
+/// **Derived from the overscan safe area, not chosen**, measured from the band's OUTERMOST ink
+/// ([`TAB_TRACK_PAD`] higher).
 pub const TOP_BAR_Y: f32 = crate::consts::MARGIN_Y + TAB_TRACK_PAD;
-/// SAME element, SAME geometry as the detail season tabs (user directive): one control height
-/// (the 60px circle-button CD family) and the season tabs' ±18 label padding — the two rows
-/// must be indistinguishable as a control.
+/// One control height, the 60px circle-button family's.
 pub const TAB_PILL_H: f32 = 60.0;
-const TAB_PILL_PAD: f32 = 18.0;
-/// UNIFORM inset from the tab-bar track to the pills inside it, on every side: the pill (r=30) and
-/// the track (r=38) stay CONCENTRIC (outer radius = inner radius + gap), so an end pill's corner
-/// gap reads even all the way around — 16px ends against 8px verticals looked lopsided on the
-/// selected Home pill. The focused [`profile_chip_with`] wraps itself in the same inset, which is what
-/// makes its capsule and this track one band.
+/// The top band's inset round a [`TAB_PILL_H`] control.
 pub const TAB_TRACK_PAD: f32 = 8.0;
-/// The y below which a screen's content is clear of the shared top chrome — the tab track's bottom
-/// edge ([`TOP_BAR_Y`] + the pill height + the track's inset). Exposed so a screen that lets art
+/// The y below which a screen's content is clear of the top band. Exposed so a screen that lets art
 /// overflow UPWARD out of its layout band ([`crate::hero_logo`]) can ASSERT its clearance in a
 /// host test instead of leaving it to a device capture.
 pub const TOP_BAR_BOTTOM: f32 = TOP_BAR_Y + TAB_PILL_H + TAB_TRACK_PAD; // 130
-/// Inter-pill air ≈ the season tabs' rhythm (their `TAB_ADVANCE` 52 minus the 2×18 pad the pills
-/// here already carry — pill edge to pill edge reads the same). Doubles as the scroll-into-view
-/// context margin, exactly as the season tabs use their advance.
-const TAB_GAP: f32 = 16.0;
-/// How wide the pill strip may grow before it starts scrolling. The row stays CENTERED, but it
-/// must never reach the profile chip (a focus stop of its own at `MARGIN_X`), so the viewport is
-/// the screen less a symmetric chip-clearing margin, less the track's own inset on both ends.
-const TAB_SIDE_CLEAR: f32 = CHIP_FRAME.x + CHIP_D + theme::space::MD;
-const TAB_VIEW_MAX: f32 = crate::consts::SCR_W - 2.0 * (TAB_SIDE_CLEAR + TAB_TRACK_PAD);
-/// **The shared top bar's outermost drawn chrome, for the overscan audit**
-/// ([`crate::consts::SAFE`]) — the one band Home, the Library and Search all wear, i.e. the
-/// "main page" LG's checklist item #2 is about.
-///
-/// Each rect is the widest/tallest state the thing can be in: the track at [`TAB_VIEW_MAX`] (past
-/// which the strip scrolls rather than growing), and the chip at full unfurl with a name at its
-/// budget. The chip's own capsule is the rect that matters rather than the avatar — it is the
-/// focused control's visible edge, and it sits [`TAB_TRACK_PAD`] outside the avatar on every side.
-#[cfg(any(test, feature = "test-support"))]
-pub fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
-    let tw = TAB_VIEW_MAX + 2.0 * TAB_TRACK_PAD;
-    out.push((
-        "top tab track (widest)",
-        Rect::new(
-            (crate::consts::SCR_W - tw) * 0.5,
-            TOP_BAR_Y - TAB_TRACK_PAD,
-            tw,
-            TAB_PILL_H + 2.0 * TAB_TRACK_PAD,
-        ),
-    ));
-    out.push((
-        "top tab pill row",
-        Rect::new(
-            (crate::consts::SCR_W - TAB_VIEW_MAX) * 0.5,
-            TOP_BAR_Y,
-            TAB_VIEW_MAX,
-            TAB_PILL_H,
-        ),
-    ));
-    out.push(("profile chip", CHIP_FRAME));
-    out.push(("profile chip, focused capsule", CHIP_CAP_MAX));
-}
-
-/// The overscan rect and the strip's real geometry agree at the widest the strip is shown: six
-/// focus stops (Home, both type pills, the Watchlist and Search marks, the chip) fit without scrolling.
-#[cfg(test)]
-mod overscan_strip_tests {
-    use super::*;
-
-    #[test]
-    fn six_stops_do_not_scroll_and_the_drawn_track_clears_the_overscan_rect() {
-        let faces = [
-            TabFace::Label("Home".into()),
-            TabFace::Label("Movies".into()),
-            TabFace::Label("TV Shows".into()),
-            TabFace::Icon(crate::icons::Icon::Bookmark),
-            TabFace::Icon(crate::icons::Icon::Search),
-        ];
-        // A generous per-glyph measure: wider than any shipped label at BODY.
-        let widths = tab_metrics_from(&faces, |s| s.to_bytes().len() as f32 * 20.0).1;
-        assert!(tab_content_w(&widths) <= TAB_VIEW_MAX, "five pills must fit the strip's viewport");
-        for idx in 0..faces.len() {
-            assert_eq!(tab_scroll_target(&widths, idx, 0.0), 0.0, "stop {idx} must not scroll the strip");
-        }
-        let geometry = tab_geometry(&widths, 0.0);
-        let mut rects = Vec::new();
-        overscan_rects(&mut rects);
-        let (_, outer) = rects.iter().copied().find(|(name, _)| *name == "top tab track (widest)")
-            .expect("the strip publishes its widest track to the audit");
-        let track = geometry.track;
-        assert!(track.x >= outer.x && track.x + track.w <= outer.x + outer.w + 0.5,
-            "the drawn track must sit inside the widest track the audit checks");
-        assert!(track.y >= outer.y && track.y + track.h <= outer.y + outer.h + 0.5);
-    }
-}
-
-/// The strip's scroll stiffness. The detail page's season-tab row springs at the same 240 — same
-/// control, same overflow problem, so the two rows must move alike (the user directive that keeps
-/// the tab pills and the season tabs in step covers their motion, not just their geometry).
-const K_TAB_SCROLL: f32 = 240.0;
-/// **The shared top bar's motion state — owned by the application bridge, never a static**
-/// (restructure phase 12, PX-WIDGETS). The one `Bridge` that implements `Rig::draw_chrome` owns
-/// this scroll, capsule motion and chip unfurl across Home/Library/Search route changes. Captured
-/// profile/label resources live beside it in `ChromeSnapshot`; tab glass cadence, density and the
-/// material published by paint live in the application's per-frame `GlassPlan::tab` owner.
-///
-/// Paint and input geometry both call [`tab_geometry`], so there is no retained pill-rect model.
-/// The account-menu lift borrows [`ChromeRead`] from the same bridge snapshot and receives the
-/// published tab face through `Rig::lift_bar_member`; it does not reach back into
-/// this renderer or a process-global ownership path. None of these render fields is logical/hashed
-/// state (§5.3).
-pub struct StripRender {
-    /// Horizontal scroll of the strip inside its track; 0 whenever the whole row fits.
-    tab_scroll: crate::Spring,
-    /// The top row's travelling capsules ([`TabStrip`]). Owned here for the same reason
-    /// `tab_scroll` is: ONE tab bar is drawn by three screens, and the capsule must carry ACROSS a
-    /// Home/Library/Search route flip — that carry IS the transition. Stepped from
-    /// [`StripRender::update`], so it moves on the PRESS frame: Library hands its *pending* section
-    /// down here (`library::view_section`), which is what puts the capsule on the new pill while
-    /// the grid is still dissolving under it.
-    top_strip: TabStrip,
-    /// How far the chip is into its focused face, 0..1. Owned here for the same reason `tab_scroll`
-    /// is: ONE bar is drawn by three screens, and the unfurl has to carry ACROSS a
-    /// Home↔Library↔Search route flip rather than restart on the far side. It lived in `home.rs`
-    /// while Home was the only screen the chip could be focused on.
-    chip_expand: crate::Spring,
-    /// A running tab pulse (see [`TAB_PULSE_S`]): the pill's index in the captured faces and how
-    /// long it has run. Time-driven rather than a spring on purpose: it is a one-shot ornament
-    /// that must start and end at exactly rest, and it asks for its frames as motion
-    /// (`idle::note_motion`), never with `idle::invalidate`: it starts on the frame the item menu
-    /// is dismissed, and damage under that fading menu re-captured the host on every frame.
-    pulse: Option<TabPulse>,
-}
-
 /// How long the tab pulse runs, seconds: up to its peak and back, one beat (the design session:
 /// about 400 ms).
 pub const TAB_PULSE_S: f32 = 0.4;
@@ -6233,12 +5658,6 @@ pub const TAB_PULSE_SCALE: f32 = 1.35;
 pub const TAB_PULSE_GLOW_A: f32 = 0.45;
 /// The glow's peak blur, px.
 pub const TAB_PULSE_GLOW_BLUR: f32 = 14.0;
-
-#[derive(Clone, Copy)]
-struct TabPulse {
-    idx: usize,
-    age: f32,
-}
 
 /// The pulse's envelope at `age` seconds: 0 at both ends, 1 at the peak (a half sine, so the
 /// scale and the glow rise and fall with no corner).
@@ -6295,390 +5714,6 @@ fn draw_tab_glow(p: Painter, look: TabPulseLook) {
     }
 }
 
-impl StripRender {
-    pub fn new() -> Self {
-        Self {
-            tab_scroll: crate::Spring::at(0.0),
-            top_strip: TabStrip::new(),
-            chip_expand: crate::Spring::at(0.0),
-            pulse: None,
-        }
-    }
-
-    /// Start a pulse on pill `idx` (a restart if one is running). The application asks for it
-    /// through `ChromeSnapshot::pulse`; no screen does.
-    pub fn pulse(&mut self, idx: usize) {
-        self.pulse = Some(TabPulse { idx, age: 0.0 });
-        plx_machine::idle::invalidate();
-    }
-
-    /// The running pulse as `(pill index, envelope)`, `None` at rest.
-    pub fn pulse_read(&self) -> Option<(usize, f32)> {
-        self.pulse.map(|p| (p.idx, tab_pulse_envelope(p.age)))
-    }
-
-    /// The strip's current scroll offset — what [`tab_members`] needs to place `StripMember`s in
-    /// the same content space the draw uses (`app::chrome::ChromeSnapshot::members`).
-    pub fn scroll_pos(&self) -> f32 {
-        self.tab_scroll.pos
-    }
-
-    /// This frame's chip unfurl amount. the bridge's `Rig::lift_bar_member` reads it from the borrowed
-    /// [`ChromeRead`] the rig lends the lift pass — see [`lift_profile_chip`].
-    pub fn chip_expand_pos(&self) -> f32 {
-        self.chip_expand.pos
-    }
-
-}
-
-impl Default for StripRender {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// **What the shared top bar is made of, THIS frame** — published by [`StripRender::draw`] and
-/// consumed by [`profile_chip_with`], the band's other surface.
-///
-/// The selected policy is one solve, one backdrop owner, and a local face for the remote capsule.
-/// The rejected alternatives are worth recording because each is the obvious answer from one angle:
-///
-/// * **Each surface solves its own ground.** The chip sits ~800px left of the track over different
-///   hero artwork, and `track_alpha_for` is a function of what is under a surface — so over any
-///   non-uniform hero the two land on different alphas and different rim weights. One band, drawn
-///   in two densities, with the step at the point the eye is least able to excuse it. It also puts
-///   a second caller on `gfx::sample_ground`, which has one latch and one rate counter: the two
-///   would halve each other's sampling rate and clobber each other's answer.
-/// * **The chip suppresses the track's glass while it is expanded.** Focusing the chip would then
-///   strip the material off a control the focus never touched — the "material that steps reads as
-///   broken" failure `K_TRACK_DENSITY_ATTACK` exists to keep out, at the largest scale available.
-/// * **Merge the two into one surface whose rect is their union.** The union spans the ~300px of
-///   bare hero BETWEEN them; drawing it as one capsule paints material over a gap the design shows
-///   the picture through. It is the right answer only in the case the geometry now forbids.
-///
-/// So: one solve, one backdrop publisher, one local consumer. The track samples the ground because
-/// it is the surface the ground question was posed about; the chip takes the answer without joining
-/// the blur region. The band cannot be two densities because there is only one face value.
-///
-/// # What the shared face still costs — the chip's ink is not solved for its own ground
-///
-/// This is the half the four bullets above do not price, and it is not small. `track_alpha_for` is
-/// not a look; it is a CONTRACT — it searches for the lightest scrim on which `theme::TEXT_READING`
-/// still clears `TRACK_INK_CONTRAST` over **the ground under `r`**. The chip is 800px outside `r`,
-/// so the density it now wears carries no promise about the pixels it is actually sitting on, and
-/// the unfurled capsule's whole content is a NAME.
-///
-/// Through this module's own `track_alpha_for`/`contrast` and `theme`'s tokens, for a neutral chip
-/// ground at L\* 92 with the track's worst tap at or below L\* 50 (where the solve rests on its
-/// floor, `theme::TAB_GLASS_TOP`'s .20):
-///
-/// | what the chip's name sits on | face | `TEXT_PRIMARY` contrast |
-/// |---|---|---|
-/// | the flat capsule this replaced (`TAB_TRACK_A_TOP` .72) | L\* 27.5 | **9.74:1** |
-/// | the band's face, solved for a dark track | L\* 75.4 | **1.86:1** |
-///
-/// At L\* 80 it is 2.54:1. Nothing in the app darkens the top band before this — `home`'s
-/// atmospheric ramp starts at `HERO_BASE_SCRIM_Y0` (367) and the hero wedge at `HERO_SCRIM_TOP`
-/// (162) — so those are raw backdrop pixels, and `gfx::sample_ground`'s own note records a census
-/// finding a MEDIAN 26.8 L\* span across five taps of the track alone, a third of heroes over 40.
-/// The band is half again as wide as the track.
-///
-/// **It is not settled, and the shape of the answer is not obvious**, which is why it is written
-/// down here rather than fixed in passing. Widening `r` to the band spreads the same five taps over
-/// ~1.4x the span with ~300px of it dead — on the narrowest strip that leaves the TRACK one tap,
-/// which trades this failure for its mirror image. Making the rect follow the unfurl re-solves the
-/// whole bar when focus lands on the chip. Keying `sample_ground` per caller costs far less than
-/// its doc used to claim (see there) but puts two densities on one line — which the lane's own
-/// geometry change makes less dangerous than it was, since `GLASS_TRACK_MAX` now guarantees the two
-/// can never be nearer than `BAND_AIR` and are usually ~300px apart. Settle it by LOOKING, with a
-/// ground that varies in luminance ACROSS the band: `pat:ramp`, `pat:edge`, `pat:orient`. Every
-/// pattern this was verified on (`flat:*`, `hbars`, `rainbow:70`) is uniform across x or uniform in
-/// L\*, and so is structurally unable to show it.
-///
-/// Reset to `Flat` at the top of every [`StripRender::draw`], so a frame that returns early leaves the
-/// chip on the flat material rather than on the previous frame's stops. In a blur source pass the
-/// row is absent and the chip draws that flat page face; because the chip never samples the source,
-/// this is ordinary backdrop content rather than a self-reference.
-#[derive(Clone, Copy)]
-enum BarMaterial {
-    /// the flat dark capsule: `flattabs`, a popover open, a strip past [`GLASS_TRACK_MAX`], a
-    /// driver with no render target, or a source pass
-    Flat,
-    /// the glass track's solved face; the chip reproduces it locally without sampling the backdrop
-    Glass(plx_gfx::gfx::GlassFace),
-}
-
-/// **How fast the drawn weight follows the solve, and why the two rates are not the same number.**
-///
-/// [`track_alpha_for`] is exact and it is also a STEP. The ground can only be read twice a second
-/// (a hero holds for seconds — [`plx_gfx::gfx::sample_ground`] holds that reasoning) and the answer
-/// is one of 25 rungs, so applied straight to the draw the bar's weight changes in visible jumps as
-/// artwork moves under it. Reported from the panel as the bar "glitching", which is the right word
-/// for it: a material that steps does not read as responding to the picture, it reads as broken.
-/// So the solve stays a step and the DRAWN weight is a spring — the same answer, and for the same
-/// reason, that [`AmbientWash::K`] gives the page wash this bar shares its ground with.
-///
-/// The asymmetry is the contrast contract rather than taste. [`TRACK_INK_CONTRAST`] is a FLOOR the
-/// labels may not dip below, so the direction that protects them — getting darker — arrives at the
-/// pace of the page's own scrolling, while letting the scrim back off is purely cosmetic and can
-/// take almost twice as long. A ground that flickers therefore ratchets toward legible and releases
-/// lazily, which is the safe way round; a symmetric rate would spend half of every flicker under the
-/// floor the whole feature exists to hold.
-const K_TRACK_DENSITY_ATTACK: f32 = 220.0; // toward opaque — ~0.44 s, near the page's scroll rate
-const K_TRACK_DENSITY_RELEASE: f32 = 55.0; // back toward clear — ~0.89 s, slower than the wash
-
-/// Which of the two rates applies. Pure, so the asymmetry is host-testable without a framebuffer to
-/// read a ground out of.
-fn density_k(drawn: f32, want: f32) -> f32 {
-    if want > drawn {
-        K_TRACK_DENSITY_ATTACK
-    } else {
-        K_TRACK_DENSITY_RELEASE
-    }
-}
-
-/// The weight being drawn, and the one the ground last asked for.
-///
-/// `want` is published by the DRAW because the ground is framebuffer 0 and only the draw can read
-/// it; [`TabBand::step`] consumes it on the next frame. That one frame of lag is nothing against a
-/// value that eases over hundreds of milliseconds, and it is the only ordering that does not put a
-/// readback in the update phase.
-///
-/// `seeded` is what stops the bar dissolving in from nothing the first time it is drawn: a screen
-/// entry has no previous weight to travel from, so the first solve is taken whole. Every solve after
-/// it is travelled to.
-struct TrackDensity {
-    drawn: crate::Spring,
-    want: f32,
-    seeded: bool,
-}
-
-impl TrackDensity {
-    const fn new() -> Self {
-        Self { drawn: crate::Spring::at(0.0), want: 0.0, seeded: false }
-    }
-}
-
-/// The tab track's persistent glass state. `GlassPlan` owns one; the strip borrows it only for
-/// update/prepare/draw, keeping the renderer and the frame scheduler on one state instance.
-pub struct TabBand {
-    material: BarMaterial,
-    density: TrackDensity,
-}
-
-impl TabBand {
-    pub const fn new() -> Self {
-        Self {
-            material: BarMaterial::Flat,
-            density: TrackDensity::new(),
-        }
-    }
-
-    pub fn step(&mut self, dt: f32) {
-        track_density_step(dt, &mut self.density);
-    }
-
-    pub fn face(&self) -> Option<plx_gfx::gfx::GlassFace> {
-        match self.material {
-            BarMaterial::Flat => None,
-            BarMaterial::Glass(face) => Some(face),
-        }
-    }
-
-    /// **Back to the flat capsule.** The bar's material is something its DRAW publishes, so a frame that
-    /// does not draw the bar (an early return in [`StripRender::draw`], or the dispatcher skipping the
-    /// chrome pass at tuck 1 / alpha 0) must say so, or the chip and the account menu's chip lift
-    /// ([`Self::face`], through `Rig::lift_bar_member`) read the last DRAWN frame's stops for a bar that is
-    /// not on screen. See [`BarMaterial`].
-    pub fn reset_material(&mut self) {
-        self.material = BarMaterial::Flat;
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn seed_density(&mut self, value: f32) {
-        self.density = TrackDensity { drawn: crate::Spring::at(value), want: value, seeded: true };
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn density(&self) -> f32 {
-        self.density.drawn.pos
-    }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn set_face(&mut self, face: plx_gfx::gfx::GlassFace) {
-        self.material = BarMaterial::Glass(face);
-    }
-}
-
-/// The weight to draw for `ground` this frame, publishing the weight it asked for into `d` — the
-/// caller's own `TabBand::density` field (or, in a test, a value with no wider scope at all — `d`
-/// used to be a process-wide static and is a plain `&mut` argument now, which is what let the two
-/// tests below stop restoring a global they no longer share).
-fn track_density(ground: [f32; 3], d: &mut TrackDensity) -> f32 {
-    let want = track_alpha_for(ground);
-    d.want = want;
-    if !d.seeded {
-        d.seeded = true;
-        // `Spring::at`, not `jump`: there is no motion to report on a value that has never been
-        // drawn, and `jump`'s invalidate would repaint a screen that has nothing new on it.
-        d.drawn = crate::Spring::at(want);
-    }
-    d.drawn.pos
-}
-
-/// Step the drawn weight toward the last solve.
-///
-/// Called from [`StripRender::update`] — the one function all three screens wearing this bar go
-/// through, and the same reason the strip's scroll and its capsules are stepped there rather than
-/// in each screen. On a still screen the readback returns the same bytes, so the solve is
-/// bit-identical, the spring is already on it, and `plx_machine::idle` hears nothing: the present gate is
-/// not defeated by a bar that adapts.
-fn track_density_step(dt: f32, d: &mut TrackDensity) {
-    if d.seeded {
-        let k = density_k(d.drawn.pos, d.want);
-        d.drawn.step(d.want, k, dt);
-        // The whole point of this spring is that the weight is CONTINUOUS where the solve is
-        // not, and that is a per-frame claim — a twice-a-second `groundlog` line cannot show it.
-        crate::anim::probe("tabtrack.density", d.drawn.pos, d.drawn.vel, d.want, dt);
-    }
-}
-
-/// The glass track's two scrim stops, with a dev override on the DENSITY.
-///
-/// The weight is [`track_density`]'s — [`track_alpha_for`]'s solve after the attack/release spring,
-/// never the raw solve. The override bypasses both, which is what makes it a fixed-weight leg.
-///
-/// `/tmp/plxnative-tabglassdim=<0..1>` replaces [`theme::TAB_GLASS_TOP`]'s alpha and keeps the
-/// authored spread to the bottom stop, so a sweep moves ONE variable. Absent, the theme's own
-/// values are returned and the draw is byte-identical.
-///
-/// **That spread is 0.16, not the 0.08 this paragraph claimed until a judging panel checked it** —
-/// the tokens are [`theme::TAB_GLASS_TOP`]'s .20 and [`theme::TAB_GLASS_BOT`]'s .36. (They were .34
-/// and .50 when this was written, and both this paragraph and the one below went on quoting the old
-/// pair after the tokens moved. The SPREAD is what the arithmetic here needs, and it survived the
-/// move at 0.16 — which is exactly why nothing broke and nobody noticed.) It matters because the
-/// bottom stop is `a + spread` and nothing bounds it at
-/// [`theme::TAB_TRACK_A_TOP`]: a solve of .633 draws .793, past the point where there is anything
-/// left to see through, which is what makes a heavy bar read as paint rather than as glass.
-///
-/// It exists because the shipped values are the one thing in this material nobody had graded. The
-/// flat track is `scrim_black(0.72..0.82)` and is sized to make the pills legible over ARBITRARY
-/// artwork; the glass track roughly halves that — [`theme::TAB_GLASS_TOP`]/`BOT`, .20/.36 — on the
-/// argument that a real backdrop behind it does the work the flat material had to do alone. It does
-/// not, and [`theme::TAB_GLASS_TOP`] holds the contrast table that says why: a blur removes DETAIL,
-/// not brightness, so the first density at which the tertiary labels clear 3:1 over white artwork is
-/// the flat track's own .72.
-///
-/// (This paragraph said "0.38/0.46" until 2026-08-19, then ".34/.50" until the tokens moved again.
-/// Three stale pairs in one comment is the argument for naming the TOKENS and not their values;
-/// the spread, which is what the arithmetic above actually consumes, is derived from them.)
-/// **How much of ITSELF the glass shows — the diffuse component, as a neutral level 0..1.**
-///
-/// Returns 0 — a pure black scrim, everything this material did before — for every ground brighter
-/// than the floor itself. See [`theme::TAB_GLASS_LIFT_FLOOR`] for what was measured.
-///
-/// The rule is one line, and it is a floor rather than a target: **the glass never goes darker than
-/// `floor`, whatever the page does.** A black scrim gives `lum·(1-a)`, which approaches nothing as
-/// the page does; the lift is the shortfall, so
-///
-/// ```text
-/// face = max(lum·(1 - a), floor)     g = max(0, (floor - lum·(1 - a)) / a)
-/// ```
-///
-/// That form was chosen over the two obvious alternatives, both of which were tried:
-///
-/// * A **proportional** target ("the face should sit N% off the page") degenerates at zero, which
-///   is the one ground that actually fails.
-/// * **Blending** between a light target and the dark one crosses the page's own level on the way
-///   — measured, it passed within 0.4 of a code at a ground of .14, i.e. it moved the invisible bar
-///   from an almost-black page to a dark grey one and called it a fix.
-///
-/// A floor still meets the page exactly once, at `lum = floor`, but that is a page at L\*3 and the
-/// band around it is a couple of codes wide. Everywhere above it the scrim is doing the separating,
-/// which is what it was sized for.
-///
-/// The answer is finally walked back until the idle label still clears [`TRACK_INK_CONTRAST`]: the
-/// density solve sized the scrim against a BLACK tint, and a lighter face spends contrast it bought.
-/// On the near-black grounds this touches there is a great deal of room and the clamp does not bind
-/// — it is here so the rule can be stated as a rule.
-fn track_lift(ground: [f32; 3], a: f32) -> f32 {
-    let floor = lift_floor();
-    // The ground as one level. `sample_ground` has already taken the WORST tap across the bar, so
-    // this is the bright end of what the bar sits on — the right end to size a floor against.
-    let lum = (ground[0] + ground[1] + ground[2]) / 3.0;
-    let want = ((floor - lum * (1.0 - a)) / a.max(1e-4)).clamp(0.0, 1.0);
-    if want <= 0.0 {
-        return 0.0;
-    }
-    let steps = 8;
-    for i in 0..=steps {
-        let g = want * (1.0 - i as f32 / steps as f32);
-        let face = [
-            ground[0] * (1.0 - a) + g * a,
-            ground[1] * (1.0 - a) + g * a,
-            ground[2] * (1.0 - a) + g * a,
-            1.0,
-        ];
-        if contrast(theme::TEXT_READING, face) >= TRACK_INK_CONTRAST {
-            return g;
-        }
-    }
-    0.0
-}
-
-/// The lift's floor, swept by `/tmp/plxnative-tracklift=<floor>`.
-///
-/// `0` is the material as it was before the floor existed, which is what makes an A/B one launch
-/// rather than one build. Read once per process, like every other material sweep here.
-#[cfg(feature = "devtriggers")]
-fn lift_floor() -> f32 {
-    static SEEN: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-    *SEEN.get_or_init(|| {
-        let Some(v) = plx_base::devtrig::read("tracklift").and_then(|v| v.trim().parse::<f32>().ok())
-        else {
-            return theme::TAB_GLASS_LIFT_FLOOR;
-        };
-        plx_base::eventlog::log(&format!("glass: track lift swept to floor={v}"));
-        v.clamp(0.0, 1.0)
-    })
-}
-#[cfg(not(feature = "devtriggers"))]
-fn lift_floor() -> f32 {
-    theme::TAB_GLASS_LIFT_FLOOR
-}
-
-fn tab_glass_stops(ground: [f32; 3], density: &mut TrackDensity) -> ([f32; 4], [f32; 4]) {
-    let lo = theme::TAB_GLASS_TOP[3];
-    let hi = density_max_sweep().unwrap_or(theme::TAB_TRACK_A_TOP);
-    let spread = theme::TAB_GLASS_BOT[3] - lo;
-    let a = match tab_glass_dim_sweep() {
-        Some(a) => a,
-        None => track_density(ground, density),
-    };
-    // **THE SPREAD TAPERS AS THE SOLVE RISES, and it did not until a judging panel checked the
-    // arithmetic.** The bottom stop is `a + spread` and nothing bounded it: the solve is sized so the
-    // labels clear their contrast against the TOP stop, which is the lightest, and the bottom was
-    // free to run wherever it liked. On a near-white hero a solve of .633 drew a bottom stop of .793
-    // — past [`theme::TAB_TRACK_A_TOP`], the weight at which there is nothing left to see through,
-    // i.e. the flat capsule this material exists to replace, at the bottom of every heavy bar.
-    //
-    // Tapering costs nothing and takes nothing away from legibility, because the solve stays on the
-    // top stop either way. What goes is the opaque lower third, which is the thing that actually
-    // makes a heavy bar read as paint rather than as glass.
-    let k = ((a - lo) / (hi - lo).max(1e-4)).clamp(0.0, 1.0);
-    let heavy = (a + spread * (1.0 - k)).min(hi);
-    // The diffuse component contributes the SAME AMOUNT OF LIGHT at both stops — `g·a` — so the
-    // bottom stop's extra alpha still only removes more ground and the gradient keeps its
-    // direction. Tint both stops with `g` and the heavier one would come out LIGHTER than the top,
-    // which is a lamp under the floor again.
-    let g = track_lift(ground, a);
-    let g_bot = if heavy > 1e-4 { g * a / heavy } else { g };
-    (
-        theme::with_a([g, g, g, 1.0], a),
-        theme::with_a([g_bot, g_bot, g_bot, 1.0], heavy),
-    )
-}
-
 /// sRGB -> linear, the WCAG transfer function.
 fn linearize(c: f32) -> f32 {
     if c <= 0.03928 {
@@ -6695,863 +5730,6 @@ fn rel_luma(c: [f32; 4]) -> f32 {
 fn contrast(a: [f32; 4], b: [f32; 4]) -> f32 {
     let (x, y) = (rel_luma(a), rel_luma(b));
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
-}
-
-/// The bar the track's idle labels have to clear — the same 3:1 the ambient-ground test holds a
-/// wash to, for the same ink.
-const TRACK_INK_CONTRAST: f32 = 4.0;
-
-/// **The scrim weight this ground needs, solved per frame.** This is the answer to the one thing
-/// that kept defeating the material: a blur removes DETAIL, not brightness, so a fixed density is
-/// either too light over a bright hero — where [`theme::TEXT_TERTIARY`] labels wash out, reported
-/// from the panel over a cyan sky — or too heavy over a dark one, where it throws away the whole
-/// effect. Neither is a tuning problem. The density is a FUNCTION of the ground and always was.
-///
-/// So the ink stops moving and the material moves instead: a dark backdrop gets a nearly
-/// transparent bar, a white one gets an opaque bar, and the labels sit at the same contrast on
-/// both. The floor is the design system's own `--glass-track-top` and the ceiling is the flat
-/// track's [`theme::TAB_TRACK_A_TOP`] — past that there would be nothing left to see through, which
-/// is the flat capsule this replaces.
-///
-/// A search rather than a closed form because the transfer function is not invertible in anything
-/// worth reading: 24 steps of 1/50 across the legal span, each one two multiplies and a compare,
-/// once per frame. It is also why the ground is an rgb and not a luminance — the ink is cool grey
-/// and the contrast is computed against the actual colour, not against a brightness that would call
-/// a saturated blue and a neutral grey the same ground.
-fn track_alpha_for(ground: [f32; 3]) -> f32 {
-    let lo = theme::TAB_GLASS_TOP[3];
-    let hi = density_max_sweep()
-        .unwrap_or(theme::TAB_TRACK_A_TOP)
-        .max(lo);
-    let steps = 24;
-    for i in 0..=steps {
-        let a = lo + (hi - lo) * (i as f32 / steps as f32);
-        let k = 1.0 - a;
-        let face = [ground[0] * k, ground[1] * k, ground[2] * k, 1.0];
-        if contrast(theme::TEXT_READING, face) >= TRACK_INK_CONTRAST {
-            return a;
-        }
-    }
-    hi
-}
-
-/// `/tmp/plxnative-trackmax=<a>` — the density CEILING, swept.
-///
-/// The ceiling is what decides how dark this bar is allowed to get over bright artwork, and it is
-/// the one remaining number between our material and the reference. Measured on a stripe ground:
-/// the macOS 26 tab bar's face sits at 89 against a page of 127 (−27% Weber) and, over four
-/// different grounds, its face barely moves at all — 92, 94, 92, 96 — while ours swings 47…84 and
-/// reaches −60%. Their material has ONE density and converges every backdrop toward a fixed grey;
-/// ours re-solves per frame against [`TRACK_INK_CONTRAST`] and, over a bright hero, spends the
-/// whole span to get there.
-///
-/// **This is the continuous lever, and it is here instead of the obvious one.** The obvious one is
-/// a second, LIGHT polarity with flipped ink — Apple's own answer — and this repo had it and
-/// deleted it: `theme.rs`'s note where that polarity's tokens used to stand records four bugs in one week
-/// from a discrete state that has to be re-decided every time the ground moves, and a judging panel
-/// that measured the light material landing 34.9 L\* off the local ground on the median MIXED hero
-/// where the dark one lands 3.4. Do not re-add it from this note. Lowering a ceiling adds no state,
-/// no hysteresis and no decision — it only changes how far one existing solve may travel.
-///
-/// What it COSTS is stated plainly, because it is the whole trade: below the ceiling the solve
-/// needs, the idle labels stop clearing [`TRACK_INK_CONTRAST`] over the brightest grounds. That is
-/// also exactly the trade the reference makes, and the criticism it takes for it.
-/// The fixed-weight leg's density, read ONCE at boot like every other sweep here.
-///
-/// It was `plx_base::devtrig::read("tabglassdim")` inline in [`tab_glass_stops`], i.e. a `read_to_string`
-/// of a `/tmp` path on **every drawn frame** of every screen that wears the bar — a syscall on the
-/// 60 fps path, in every dev and harness build, which is what the fps scenes measure.
-///
-/// **No `#[cfg]` pair**, unlike the sweeps around it: `devtrig::read` is already `None` at COMPILE time
-/// without the `devtriggers` feature, so a second gate here only re-derives what the one door
-/// guarantees — and a hand-written pair is how this file broke the `RELEASE=1` build once already,
-/// by swallowing a neighbour's attribute when a new function was spliced between them.
-fn tab_glass_dim_sweep() -> Option<f32> {
-    static SEEN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *SEEN.get_or_init(|| {
-        let v = plx_base::devtrig::read("tabglassdim")?
-            .trim()
-            .parse::<f32>()
-            .ok()?;
-        if !(0.0..=1.0).contains(&v) {
-            plx_base::eventlog::log("glass: tabglassdim ignored (want 0..1)");
-            return None;
-        }
-        plx_base::eventlog::log(&format!("glass: track density pinned to {v}"));
-        Some(v)
-    })
-}
-
-#[cfg(feature = "devtriggers")]
-fn density_max_sweep() -> Option<f32> {
-    static SEEN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *SEEN.get_or_init(|| {
-        let v = plx_base::devtrig::read("trackmax")?.trim().parse::<f32>().ok()?;
-        plx_base::eventlog::log(&format!("glass: density ceiling swept to {v}"));
-        Some(v.clamp(0.0, 1.0))
-    })
-}
-#[cfg(not(feature = "devtriggers"))]
-fn density_max_sweep() -> Option<f32> {
-    None
-}
-
-/// **The lit edge's weight for a bar already drawn at `density`.**
-///
-/// The rim rides the density rather than sampling the ground a second time, and that is the whole
-/// design: [`track_alpha_for`] is already a monotone function of how bright the ground is, so the
-/// drawn density IS the ground's brightness, in the one form this bar has already eased. Deriving
-/// the edge from it means the two halves of the material cannot disagree again — which is the bug
-/// this fixes. Half of it followed the ground and half of it was a constant, so over bright artwork
-/// the bar darkened correctly and then wore an edge drawn for a ground it was no longer on.
-///
-/// `t` is where the density sits between its floor and its ceiling, so a dark ground (density
-/// pinned at the floor) returns [`theme::GLASS_RIM`] and [`theme::GLASS_RIM_LIGHT`] unchanged, to
-/// the bit. Every ground brighter than that travels toward [`theme::GLASS_RIM_MAX`], and the top
-/// keeps exactly twice the perimeter's weight the whole way — the one lamp does not move because
-/// the room got brighter.
-///
-/// Returns `(perimeter, lit)` — the ring and, over it, the edge facing the light.
-fn track_rim(density: f32) -> ([f32; 4], [f32; 4]) {
-    let lo = theme::TAB_GLASS_TOP[3];
-    let hi = density_max_sweep().unwrap_or(theme::TAB_TRACK_A_TOP);
-    let k = ((density - lo) / (hi - lo).max(1e-4)).clamp(0.0, 1.0);
-    let ceil = rim_max_sweep().unwrap_or(theme::GLASS_RIM_MAX);
-    // The ring travels: a white line runs out of room as the ground brightens, so it climbs the ramp
-    // toward `GLASS_RIM_MAX`, and the highlight keeps exactly twice the perimeter's weight the whole
-    // way — the one lamp does not move because the room got brighter.
-    let top = theme::GLASS_RIM_LIGHT[3] + (ceil - theme::GLASS_RIM_LIGHT[3]).max(0.0) * k;
-    (
-        theme::with_a(theme::GLASS_RIM, top * 0.5),
-        theme::with_a(theme::GLASS_RIM, top),
-    )
-}
-
-/// `/tmp/plxnative-rimmax=<a>` — the ceiling that ramp climbs toward, swept.
-///
-/// It exists because the ramp's ceiling is the one number that decides whether the edge reads as a
-/// LIT EDGE or as a drawn white outline, and it had never been held against the reference. Measured
-/// on a stripe ground: how much of the ground's swing the top rim carries is 0.23 for us and 0.25
-/// for the macOS tab bar — i.e. ours is not flat and never was, which was the standing suspicion.
-/// What differs is the LEVEL. Their rim sits at 124 against a page of 127 and a face of 89; ours at
-/// 212 against a page of 124 and a face of 53. Relative to its own brightness their edge varies by
-/// 24% and ours by 10%, which is the whole of why theirs reads as the material catching a lamp and
-/// ours as a stroke drawn round a shape.
-#[cfg(feature = "devtriggers")]
-fn rim_max_sweep() -> Option<f32> {
-    static SEEN: std::sync::OnceLock<Option<f32>> = std::sync::OnceLock::new();
-    *SEEN.get_or_init(|| {
-        let v = plx_base::devtrig::read("rimmax")?.trim().parse::<f32>().ok()?;
-        plx_base::eventlog::log(&format!("glass: rim ceiling swept to {v}"));
-        Some(v.clamp(0.0, 1.0))
-    })
-}
-#[cfg(not(feature = "devtriggers"))]
-fn rim_max_sweep() -> Option<f32> {
-    None
-}
-
-/// **Which way the standing track answers the contrast question, and how far along it is.**
-///
-/// [`track_alpha_for`] puts black between the labels and the picture, and over bright artwork that
-/// answer runs out at .69 — the flat capsule this material was built to replace. The other answer is
-/// to go LIGHT and flip the ink, which clears the same 3:1 while leaving a bright scene looking
-/// bright. Both are the same rule; only the sign differs, and the row carries a 0..1 blend between
-/// them rather than an enum, because the way from one to the other has to be a fade.
-///
-/// The polarity follows the ENVIRONMENT — the room decides, and then the alpha inside that polarity
-/// is solved exactly as before. The alternative rule, "pick whichever needs less material", turns
-/// out to AGREE with it everywhere, and that agreement is worth recording rather than relying on: it
-/// holds only because the two inks were muted by the same amount (the light track's idle ink was
-/// `COOL_600` against [`theme::TEXT_TERTIARY`]'s `COOL_400` — one ramp, opposite sides of mid; both
-/// that ink and the token naming it went with the polarity, so this is history, not a live pair).
-/// Measured over a dark grid the light polarity wants **.652** where the dark one wants its **.340**
-/// floor, and over bright artwork the two swap to .300 against .688. Swap either ink for a
-/// near-black one and the cost rule starts putting a light bar over a dark grid; the lightness rule
-/// does not depend on the ink at all, which is why it is the one written down.
-/// CIE L\* of an opaque colour — how LIGHT it looks, on the axis a person judges it on.
-///
-/// Not [`contrast`]'s WCAG ratio, and the difference decided the rim: that ratio carries a +0.05
-/// flare term built for text legibility, which compresses hard at the dark end and says a rim over
-/// a dark ground has LESS contrast than the same rim over a bright one — the opposite of what the
-/// panel shows. For "how visible is this edge" and "is this room bright", L\* is the instrument.
-fn lstar(c: [f32; 4]) -> f32 {
-    let y = rel_luma(c);
-    if y > 0.008856 {
-        116.0 * y.cbrt() - 16.0
-    } else {
-        903.3 * y
-    }
-}
-
-/// The air between the unfurled chip's capsule and the track, at the point they come closest.
-///
-/// Sixteen is the bar's own rung — [`TAB_GAP`], the air between two pills inside the track. It is
-/// not decoration: the two capsules are one band in one material, and a band whose halves TOUCH
-/// draws its two 1px rims side by side, which reads as a bright seam exactly where the design has
-/// a continuous edge. See [`GLASS_TRACK_MAX`].
-const BAND_AIR: f32 = theme::space::SM;
-
-/// **The widest box the profile chip ever draws** — [`chip_cap`] at full unfurl with a name at its
-/// budget, i.e. **the rect the control DRAWS**, not a hand-copy of the terms that build it. The
-/// name is elided to [`CHIP_NAME_MAX`] before it is measured, so this is arithmetic on constants
-/// and needs no font to evaluate, which is what makes every clearance solved against it a host test
-/// rather than a device capture.
-///
-/// Two of those clearances are HORIZONTAL and live here ([`CHIP_CAP_MAX_R`], and through it
-/// [`GLASS_TRACK_TOUCH_MAX`]). The third is VERTICAL and belongs to another screen: Home's shelf
-/// headings begin at the very margin this capsule sits on, so the grid's resting top (`GRID_TOP_Y`)
-/// is graded against this rect's bottom edge (the home grid's tests). Exported whole rather than as a
-/// second edge constant, for the same reason the `_R` form exists at all — one expression, drawn
-/// and graded from the same place.
-pub const CHIP_CAP_MAX: Rect = chip_cap(1.0, CHIP_NAME_MAX);
-
-/// **Where the unfurled [`profile_chip_with`] capsule's right edge can reach, at its widest** — the one
-/// edge of [`CHIP_CAP_MAX`] the band's own arithmetic asks for, named because the reader there
-/// wants a position rather than a projection.
-const CHIP_CAP_MAX_R: f32 = CHIP_CAP_MAX.x + CHIP_CAP_MAX.w;
-
-/// The widest a track may be and still wear glass — the design system's `--glass-track-max`.
-///
-/// A track is charged by its LENGTH: what a glass surface costs is the blurred RECTANGLE, the
-/// surface grown 88px a side, so a 940-wide one priced at `(940 + 176) x (76 + 176)` = 281k px^2 —
-/// inside the ~300k a MOVING host holds 60 fps under (`docs/glass-hardware-budget.md`) — while a
-/// 1050-wide one was not. It is the one limit here a section table can trip on its own: enough
-/// libraries and the strip outgrows the budget, so the material has to come off by arithmetic
-/// rather than by anyone remembering.
-///
-/// **It is no longer the track's own arithmetic, because the track is no longer the only surface in
-/// the band.** [`profile_chip_with`] wears the same material now, and the two are priced and placed
-/// together:
-///
-/// * **The BUDGET is the UNION.** Two glass surfaces in a frame converge on one grab
-///   (`gfx::blur_region_union`), so the bar costs one snapshot — but that snapshot spans both. Its
-///   left edge is the capsule's ([`BAND_REGION_X0`]) and its right is the track's, over
-///   [`BAND_REGION_H`]; solving that for the width is [`GLASS_TRACK_BUDGET_MAX`].
-/// * **And the two must not TOUCH.** The track is centred, so its left edge is `(SCR_W - w) / 2`;
-///   the capsule's right edge stops at [`CHIP_CAP_MAX_R`]. Solving for [`BAND_AIR`] between them is
-///   [`GLASS_TRACK_TOUCH_MAX`] — **848** — written as the expression so that raising
-///   [`CHIP_NAME_MAX`] tightens the cap instead of silently letting the two meet.
-///
-/// **Which of the two BINDS moved on 2026-08-23, and this constant is now the `min` rather than the
-/// touch rule alone.** It was written as the touch expression with a comment saying the budget
-/// reached at 904 — true while the band's blurred region was 200px tall, i.e. while `TOP_BAR_Y` was
-/// 44. Dropping the bar 18px so its track clears the overscan frame (`consts::MARGIN_Y`) makes that
-/// region 218 tall, and 18 more rows of a ~1470-wide grab is 26k px², enough to put the touch width
-/// outside the budget. The two constraints were only ever ordered by coincidence; asserting one and
-/// documenting the other is what let that go unnoticed until the test caught it.
-///
-/// Overlap is what had to be made impossible, rather than handled. There is ONE blur cache: a
-/// second surface over the first gets no second blur, only a second frost and a second rim
-/// composited over material that already carries both — the double-darkening `draw_tab_row`'s
-/// source-pass note measures from the other direction. Nothing in the shader can undo that, so the
-/// geometry has to keep them apart, and the test below is what keeps them apart.
-///
-/// What it costs is stated plainly: the product's own strip is 572px, so the material survives
-/// today's bar with room for one more library and not two. What it buys is that the band is never
-/// two materials and never a doubled one, and never over the budget a measurement set.
-const GLASS_TRACK_MAX: f32 = if GLASS_TRACK_TOUCH_MAX < GLASS_TRACK_BUDGET_MAX {
-    GLASS_TRACK_TOUCH_MAX
-} else {
-    GLASS_TRACK_BUDGET_MAX
-};
-
-/// The widest track that still leaves [`BAND_AIR`] between the unfurled chip and the centred strip.
-const GLASS_TRACK_TOUCH_MAX: f32 = crate::consts::SCR_W - 2.0 * (CHIP_CAP_MAX_R + BAND_AIR);
-
-/// The track's blurred region HEIGHT, in authored px — priced at [`plx_gfx::gfx::BLUR_MARGIN`], the
-/// margin of a glass that RISES. The band's glass never rises, so its real region is grown
-/// [`plx_gfx::gfx::blur_region_for`]'s `BLUR_REACH` (68) only: 20 px less each side. This constant,
-/// [`GLASS_TRACK_BUDGET_MAX`] and the budget tests stay on the wider figure on purpose — an upper
-/// bound, so a width that fits it fits the real region with room to spare, and the track the owner
-/// sees is unchanged.
-///
-/// The top clamps to 0 — the track's own top edge (`TOP_BAR_Y - TAB_TRACK_PAD` = 54) is inside
-/// [`plx_gfx::gfx::BLUR_MARGIN`] 88 of the panel edge — so the whole region is
-/// `0 .. TOP_BAR_BOTTOM + BLUR_MARGIN`. If the bar ever drops far enough that the top stops
-/// clamping, this over-states the region and [`the_whole_bands_glass_fits_one_region_budget`] (which
-/// asks `gfx::blur_region` itself, not this) is what will say so.
-const BAND_REGION_H: f32 = TOP_BAR_BOTTOM + plx_gfx::gfx::BLUR_MARGIN;
-
-/// [`plx_gfx::gfx::GLASS_REGION_BUDGET`], restated here because that constant is `cfg(test)` on a
-/// deliberate argument — *"a number the shipping build never reads should not pretend to"* — and
-/// this one IS read by the shipping build, through [`GLASS_TRACK_MAX`]. The duplication is closed by
-/// an equality ([`tests::the_band_budget_restated_here_is_the_measured_one`]) rather than by a
-/// comment, which is the same trade `CHIP_CAP_MAX_R` makes against the rect `chip_cap` draws.
-const BAND_REGION_BUDGET: f32 = 300_000.0;
-
-/// The band's blurred region LEFT edge — the chip capsule's own left grown [`plx_gfx::gfx::BLUR_MARGIN`],
-/// clamped to the panel. It used to clamp to 0 and no longer does: the capsule starts at `MARGIN_X`
-/// 96 (it was 82 when the chip sat at a 90px margin with no [`TAB_TRACK_PAD`] inset), so the grab
-/// begins at 8. Written out because [`GLASS_TRACK_BUDGET_MAX`] is a closed form of what
-/// `gfx::blur_region_union` computes, and an assumed-0 left edge silently overcharges it by 16px of
-/// track — which is safe but wrong, and wrong in a constant the shipping build reads.
-const BAND_REGION_X0: f32 = {
-    let x = CHIP_FRAME.x - TAB_TRACK_PAD - plx_gfx::gfx::BLUR_MARGIN;
-    if x > 0.0 {
-        x
-    } else {
-        0.0
-    }
-};
-
-/// [`BAND_REGION_BUDGET`] solved for the track width, over the union
-/// `[BAND_REGION_X0, (SCR_W + w) / 2 + BLUR_MARGIN] x BAND_REGION_H`.
-const GLASS_TRACK_BUDGET_MAX: f32 = 2.0
-    * (BAND_REGION_BUDGET / BAND_REGION_H + BAND_REGION_X0
-        - (crate::consts::SCR_W * 0.5 + plx_gfx::gfx::BLUR_MARGIN));
-
-/// Is the shared tab track wearing glass this frame?
-///
-/// **Glass is the material.** `/tmp/plxnative-flattabs` takes it away, which is how the two are
-/// compared on one television without a second binary — and the one thing that made the flat track
-/// the answer for a while is gone: the density is no longer a constant that had to be legible over
-/// every possible hero at once, so it is not forced up to the flat capsule's own weight. See
-/// [`track_alpha_for`].
-///
-/// The track's geometry budget and the explicit flat-material experiment are the only material
-/// refusals. Occlusion and source eligibility are handled by the frame's layer walk.
-fn tab_glass_on(track_w: f32) -> bool {
-    !flat_tabs_armed() && track_w <= GLASS_TRACK_MAX
-}
-
-/// Trigger probes are latched; paint must not perform a filesystem stat per surface.
-use plx_base::devtrig::latched_flag;
-
-latched_flag!(
-    /// `/tmp/plxnative-flattabs` — the material off, for an A/B against the flat capsule.
-    fn flat_tabs_armed = "flattabs";
-);
-latched_flag!(
-    /// `/tmp/plxnative-groundlog` — what the sampler read and what density it chose.
-    fn ground_log_armed = "groundlog";
-);
-
-/// Width/material policy only. Source eligibility belongs to the layer walk.
-
-// Pure glyph-metric memo keyed by the full captured vocabulary: generation, label count and every
-// label byte. Every caller supplies Bridge-owned `TabLabels`, and a key mismatch deterministically
-// replaces the memo, so it is never read as logical state. A `thread_local!` render cache (the
-// form `ci/check-statics.sh` names, `nav.rs`'s precedent): only the render thread paints.
-/// The memo's key is the generation AND the captured faces; `CString`s are kept beside them because
-/// paint hands `TabPill` a raw pointer into them.
-type TabMetrics = (u32, Vec<TabFace>, Vec<std::ffi::CString>, Vec<f32>);
-plx_base::tls! {
-    static TAB_CACHE: std::cell::RefCell<Option<TabMetrics>> = const { std::cell::RefCell::new(None) };
-}
-
-/// What one pill of the shared strip shows: a captured word, or a mark. The strip never reads the
-/// application's vocabulary to decide which pill is the mark — the application says so per pill.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum TabFace {
-    Label(String),
-    Icon(crate::icons::Icon),
-}
-
-/// The shared strip's captured faces, in pill order (Home first, Search's mark last), as the
-/// application built them. Supplied by the application; no Browse/Plex type is part of the
-/// renderer's vocabulary.
-#[derive(Clone, Copy)]
-pub struct TabLabels<'a> {
-    pub generation: u32,
-    pub faces: &'a [TabFace],
-}
-
-/// Build glyph runs and widths from an explicitly supplied vocabulary. The application's
-/// `ChromeSnapshot` owns those faces; both normal chrome and its scrim lift borrow the same
-/// snapshot, so this renderer never reconstructs vocabulary from app globals.
-fn tab_metrics_from(faces: &[TabFace], measure: impl Fn(&std::ffi::CStr) -> f32) -> (Vec<CString>, Vec<f32>) {
-    let words: Vec<CString> = faces.iter().map(|face| match face {
-        TabFace::Label(label) => CString::new(label.as_str()).unwrap_or_default(),
-        TabFace::Icon(_) => CString::default(),
-    }).collect();
-    let widths = faces.iter().zip(&words).map(|(face, word)| match face {
-        TabFace::Label(_) => measure(word) + 2.0 * TAB_PILL_PAD,
-        TabFace::Icon(_) => TAB_ICON_PILL_W,
-    }).collect();
-    (words, widths)
-}
-
-/// Measure a published vocabulary once when it changes. The same metric rule feeds paint and
-/// input geometry; the capability keeps host fixtures independent of a loaded SDL font.
-pub fn tab_widths(faces: &[TabFace], measure: &dyn plx_machine::machine::Measure) -> Vec<f32> {
-    tab_metrics_from(faces, |word| measure.width(word, theme::size::BODY, true)).1
-}
-
-/// Publish control geometry from the strip's actual scroll and its current destination. Keys
-/// come from the container's vocabulary, never from their positions in the width array.
-///
-/// `scroll` is the strip's current offset (`StripRender::scroll_pos`) — a parameter rather than a
-/// static read, since the caller (`app::chrome::ChromeSnapshot::members`) has no `StripRender` of
-/// its own to reach into; `app::bridge::Bridge` is the one place both live, and it threads the
-/// value through.
-pub fn tab_members(widths: &[f32], keys: &[u32], selected: c_int, focus: TopFocus,
-    scroll: f32, out: &mut Vec<crate::containers::tabs::StripMember<u32>>) {
-    let index = if focus.pill() >= 0 { focus.pill() } else { selected.max(0) } as usize;
-    let target = tab_scroll_target(widths, index, scroll);
-    tab_members_at(widths, keys, scroll, target, out);
-}
-
-fn tab_members_at(widths: &[f32], keys: &[u32], scroll: f32, target: f32,
-    out: &mut Vec<crate::containers::tabs::StripMember<u32>>) {
-    debug_assert_eq!(widths.len(), keys.len());
-    let drawn = tab_geometry(widths, scroll);
-    let resting = tab_geometry(widths, target);
-    for (i, (_, &elem)) in widths.iter().zip(keys).enumerate() {
-        out.push(crate::containers::tabs::StripMember {
-            elem,
-            drawn: drawn.pill(i),
-            target: resting.pill(i),
-            clip: drawn.clip,
-            side: false,
-        });
-    }
-}
-
-fn tab_cache_matches(cache: &TabMetrics, data: TabLabels<'_>) -> bool {
-    cache.0 == data.generation && cache.1.as_slice() == data.faces
-}
-
-/// Run `f` with the tab row's labels + pill widths, rebuilding them when the full vocabulary key
-/// changes. Shared by the per-frame scroll step and the draw, so the two cannot measure the strip
-/// differently.
-///
-/// Deliberately a closure and not a `&'static` getter: the borrow points into `TAB_CACHE`, and a
-/// rebuild would free the `CString`s a caller is still handing to `TabPill` as a raw
-/// `*const c_char`. Scoping it here makes that impossible to write by accident, and the `RefCell`
-/// enforces it: do NOT call this again from inside `f` (a nested call with another key panics
-/// rather than freeing what the caller points into).
-fn with_tab_metrics_for<R>(data: TabLabels<'_>, f: impl FnOnce(&[TabFace], &[CString], &[f32]) -> R) -> R {
-    TAB_CACHE.with(|cell| {
-        if cell.borrow().as_ref().is_none_or(|c| !tab_cache_matches(c, data)) {
-            // measure bold (the widest state) so pill widths don't change with focus; pill =
-            // label + the season tabs' ±18 padding
-            //
-            // The `Measure`-threaded twin is `tab_widths`, used while `ChromeSnapshot` publishes input
-            // geometry. Paint receives the same captured labels but no `Measure` capability, so these
-            // renderer entry points use `LegacyMeasure`; it wraps the same `text_width`, preserving
-            // identical glyph widths on both paths.
-            use plx_machine::machine::Measure as _;
-            let measure = LegacyMeasure;
-            // An icon face has no word to measure: it gets the fixed square width, so `faces.len()`
-            // stays the pill count, which is what the draw and the hit test both walk.
-            let (words, widths) = tab_metrics_from(data.faces,
-                |l| measure.width(l, theme::size::BODY, true));
-            *cell.borrow_mut() = Some((data.generation, data.faces.to_vec(), words, widths));
-        }
-        let cache = cell.borrow();
-        let (_, faces, words, widths) = cache.as_ref().unwrap();
-        f(faces, words, widths)
-    })
-}
-
-/// Content width of the whole pill strip: the pills plus the air between them.
-fn tab_content_w(widths: &[f32]) -> f32 {
-    widths.iter().sum::<f32>() + TAB_GAP * (widths.len() as f32 - 1.0).max(0.0)
-}
-/// The VISIBLE pill area: the strip's own width until it outgrows [`TAB_VIEW_MAX`], then that.
-fn tab_view_w(widths: &[f32]) -> f32 {
-    tab_content_w(widths).min(TAB_VIEW_MAX).max(0.0)
-}
-/// The TRACK's own width — the pill area plus its uniform inset on both sides. What the glass
-/// budget is charged against ([`GLASS_TRACK_MAX`]), and what `draw_tab_row` builds its rect from.
-fn tab_track_w(widths: &[f32]) -> f32 {
-    tab_view_w(widths) + 2.0 * TAB_TRACK_PAD
-}
-
-#[derive(Clone, Copy)]
-struct TabGeometry<'a> {
-    widths: &'a [f32],
-    scroll: f32,
-    clip: Rect,
-    track: Rect,
-}
-
-impl TabGeometry<'_> {
-    fn pill(&self, i: usize) -> Rect {
-        Rect::new(
-            self.clip.x + tab_pill_x(self.widths, i) - self.scroll,
-            TOP_BAR_Y,
-            self.widths.get(i).copied().unwrap_or(0.0),
-            TAB_PILL_H,
-        )
-    }
-}
-
-/// The one geometry expression consumed by both paint and the container's keyed members.
-fn tab_geometry(widths: &[f32], scroll: f32) -> TabGeometry<'_> {
-    let view_w = tab_view_w(widths);
-    let x0 = (crate::consts::SCR_W - view_w) * 0.5;
-    let clip = Rect::new(x0, TOP_BAR_Y, view_w, TAB_PILL_H);
-    TabGeometry {
-        widths,
-        scroll,
-        clip,
-        track: Rect::new(
-            x0 - TAB_TRACK_PAD,
-            TOP_BAR_Y - TAB_TRACK_PAD,
-            view_w + 2.0 * TAB_TRACK_PAD,
-            TAB_PILL_H + 2.0 * TAB_TRACK_PAD,
-        ),
-    }
-}
-/// Content-space x of pill `i`'s left edge (0 = the strip's start).
-fn tab_pill_x(widths: &[f32], i: usize) -> f32 {
-    let i = i.min(widths.len());
-    widths[..i].iter().sum::<f32>() + TAB_GAP * i as f32
-}
-/// Scroll offset that brings pill `idx` into the strip's viewport: the minimal scroll-into-view
-/// rule the season tabs and every shelf share ([`card_row::reveal`]) — move only when the pill
-/// (± one gap of context) would clip, and never past the content ends. Pure, so the "every pill
-/// is reachable" invariant is host-testable without a font.
-fn tab_scroll_target(widths: &[f32], idx: usize, cur: f32) -> f32 {
-    let view_w = tab_view_w(widths);
-    let max = (tab_content_w(widths) - view_w).max(0.0);
-    if idx >= widths.len() {
-        return cur.clamp(0.0, max);
-    }
-    let x = tab_pill_x(widths, idx);
-    let lo = x + widths[idx] + TAB_GAP - view_w; // right edge (+ context) on screen
-    let hi = x - TAB_GAP; // left edge (− context) on screen
-    crate::card_row::reveal(cur, lo, hi, max)
-}
-
-/// Step the strip's horizontal scroll — called once per frame from every bar-wearing screen's
-/// update (the draw runs at dt=0, like the profile chip's unfurl). `focused` = the pill holding
-/// remote focus or -1, `selected` = the tab whose screen is showing.
-///
-/// Off the row it tracks the SELECTED pill, and on Home that means the strip returns to the start
-/// when focus leaves the band. That is deliberate, and it is where this differs from the season
-/// tabs (which HOLD): the way back INTO the band is the profile chip and then the Home pill — its
-/// left end — so a strip parked far to the right would be showing pills that the next keypress
-/// cannot reach without scrolling back anyway, under a row with no selected tab visible. Reveal
-/// is minimal-scroll, so this is a no-op whenever the selected pill is already on screen, which is
-/// the whole of the Library screen's life after [`tab_row_reveal_with`] placed it.
-///
-/// It also steps the row's travelling capsules (`top_strip`) and the profile chip's unfurl
-/// (`chip_expand`), off the very same `focus` the scroll reads — so every caller of the shared
-/// row gets the motion by construction rather than by remembering to call a second thing.
-///
-/// The caller resolves the pending destination from its navigation snapshot, not live nav state
-/// (no bare `tab_row_update(selected, …)` any more — it used to apply `nav::view_tab` itself
-/// before falling to `with_legacy_tab_labels`; `Bridge::update_home_chrome` already reads the
-/// pending tab off its own `navigation_presentation()` before calling this).
-impl StripRender {
-    pub fn update(&mut self, data: TabLabels<'_>, selected: c_int, focus: TopFocus, dt: f32) {
-        let focused = focus.pill();
-        // The chip is the bar's other stop, so its unfurl is stepped here rather than by whichever
-        // screen happens to own the focus this frame — the same reason the capsules and the track's
-        // weight are. It is also why [`TopFocus`] is one value: with a separate `chip: bool` beside
-        // `focused`, a screen could hand down a lit chip AND a lit pill.
-        self.chip_expand.step(
-            if matches!(focus, TopFocus::Chip) { 1.0 } else { 0.0 },
-            K_CHIP,
-            dt,
-        );
-        // The bar is CONTINUOUS chrome across the Home↔Library route change and the capsule has to
-        // start travelling on the PRESS frame, before the route flips — so the selection is the
-        // NAV's pending one whenever there is one, exactly as `library::view_section` is the
-        // pending one for that screen's own chips. Resolved HERE, in the one function both screens
-        // call, so neither can forget it and the two can never disagree about which pill is lit.
-        // (It also carries into `idx` below, so a strip that must SCROLL to reach the destination
-        // starts scrolling on the press frame too.)
-        let idx = if focused >= 0 { focused } else { selected.max(0) } as usize;
-        let cur = self.tab_scroll;
-        // Both reads happen inside the ONE `with_tab_metrics` closure — its doc forbids nesting, and
-        // the capsules must be placed from the SAME widths the pills are laid out with, so a capsule
-        // can never come to rest somewhere no pill is.
-        let t = with_tab_metrics_for(data, |_, _, w| {
-            let target = tab_scroll_target(w, idx, cur.pos);
-            let span = |i: usize| (i < w.len()).then(|| (tab_pill_x(w, i), w[i]));
-            self.top_strip.update(selected, focused, span, SelMark::Travels, dt);
-            target
-        });
-        self.tab_scroll.step(t, K_TAB_SCROLL, dt);
-        crate::anim::probe("tabrow.scroll", self.tab_scroll.pos, self.tab_scroll.vel, t, dt);
-        // The pulse is decorative: it moves no layout, so it runs inside `idle::decorative` and a
-        // page image is never held for it. It asks for the next frame itself, as MOTION
-        // (`idle::note_motion`), never as page damage: it starts on the frame the item menu is
-        // dismissed, and damage under that fading menu re-captured the host and re-latched the
-        // dim's field on every one of its frames.
-        if let Some(mut pulse) = self.pulse.take() {
-            plx_machine::idle::decorative(|| {
-                pulse.age = pulse.age + dt; // the strip's own step, as its springs take
-                if pulse.age < TAB_PULSE_S {
-                    self.pulse = Some(pulse);
-                    plx_machine::idle::note_motion();
-                }
-            });
-        }
-    }
-}
-
-/// Put pill `idx` on screen at once (no glide). For a cut directly into a permanent destination,
-/// a long slide on arrival would be motion the user never asked for. Mirrors `detail.rs`'s
-/// `tab_hscroll.jump` on a fresh detail page.
-///
-/// It deliberately does NOT place the capsules. Their own landing rule ([`Capsule::step`]) already
-/// jumps an *unplaced* one, which covers the cut-straight-into-a-destination case; leaving a placed
-/// case to glide is exactly what makes OK on Home's `Movies` pill read as the selection travelling
-/// there rather than blinking there.
-///
-/// No bare `tab_row_reveal(idx)` any more (it used to jump the legacy Library screen's strip
-/// through `with_legacy_tab_labels`): every caller is an owned screen with its own captured
-/// `TabLabels`, so every call site already has `data` in hand and goes straight to `_with`.
-impl StripRender {
-    pub fn reveal(&mut self, data: TabLabels<'_>, idx: usize) {
-        let cur = self.tab_scroll;
-        let t = with_tab_metrics_for(data, |_, _, w| tab_scroll_target(w, idx, cur.pos));
-        self.tab_scroll.jump(t);
-    }
-}
-
-/// Draw the centered pill row. Its [`tab_geometry`] expression is also used by [`tab_members`], so
-/// paint, hit clipping and resting pill geometry cannot drift into parallel rect models.
-///
-/// It takes no `selected`/`focused`: both states are now the strip's travelling capsules, placed
-/// once per frame by [`StripRender::update`] from exactly those two values. Passing them here as
-/// well would let a screen's draw and its update disagree about which tab is lit — which is
-/// precisely the class of bug a single source of the row's state removes.
-///
-/// No bare `draw_tab_row(p)` any more (it used to draw off `with_legacy_tab_labels`'s cache for
-/// the legacy Library screen); every caller now owns its captured `TabLabels` and draws through
-/// `Bridge::draw` -> `self.strip.draw(self.chrome.labels(), …)` directly.
-impl StripRender {
-    pub fn draw(&mut self, data: TabLabels<'_>, p: Painter, band: &mut TabBand) {
-                   // The band's material resets first: every early
-                   // return below must leave [`profile_chip_with`] on the flat capsule rather than on the stops some
-                   // previous frame solved. See [`BarMaterial`].
-    band.reset_material();
-    let pulse = self.pulse_read();
-    with_tab_metrics_for(data, |faces, words, widths| {
-        let n = faces.len();
-        if n == 0 {
-            return;
-        }
-        let content_w = tab_content_w(widths);
-        let geometry = tab_geometry(widths, self.tab_scroll.pos);
-        let view_w = geometry.clip.w;
-        // ONE translucent dark capsule contains the whole row — the tvOS tab-bar track. It (not the
-        // segments) owns legibility over bright hero art: inside it the segments keep their clean
-        // season-tab looks (plain = bare dim text). Sheened for the 1px glass rim. The uniform inset
-        // (and so the concentric radii) is [`TAB_TRACK_PAD`], shared with the focused profile chip.
-        // The track is the strip's width until the strip outgrows the screen, then it caps and the
-        // pills scroll inside it — the track itself never moves.
-        let x0 = geometry.clip.x;
-        let track = geometry.track;
-        // The dispatcher owns the whole chrome band as one z layer. This widget has no
-        // source-pass or modal exclusion: declaration, source and visible walks share this draw.
-        // consumed unconditionally: the publisher writes every frame and the reset is what stops a
-        // hero standing behind the Library's bar after a route change
-        // The PIXELS, sampled at a low rate; the flat app grey when the readback is refused, which
-        // is also the honest answer on the two screens that really do have it up there.
-        // …and never DURING a route transition: `nav` dips the page under this bar while the bar
-        // itself holds still, so those pixels are the app ground fading, not the screen's colour.
-        let settled = crate::nav::page_alpha() >= 0.999;
-        // **Decided BEFORE the ground is sampled, because it decides whether to sample at all.**
-        // `sample_ground` queues five framebuffer copies and reads them back later — so a track
-        // that is about to draw FLAT (a popover is up, `flattabs` is armed, or the strip is wider
-        // than `GLASS_TRACK_MAX`) must not pay for a number only the glass path consumes. It did,
-        // on every screen wearing the bar, for as long as the app was open.
-        let glass_on = tab_glass_on(track.w);
-        let groundlog = ground_log_armed();
-        // …and FASTER while a polarity is being decided: the decision is gated on two independent
-        // readings, so the sampler's rate is the decision's rate, and every frame of it is spent
-        // showing the material the bar is about to stop being.
-        let (cr, cg, cb) = theme::CLEAR_RGB; // the app ground, as the token that names it
-        let flat_ground = [cr, cg, cb];
-        let ground = if glass_on || groundlog {
-            plx_gfx::gfx::sample_ground([track.x, track.y, track.w, track.h], settled)
-                .unwrap_or(flat_ground)
-        } else {
-            flat_ground
-        };
-        // `/tmp/plxnative-groundlog` — the density is now a FUNCTION of something invisible, so the
-        // instrument that says what it read and what it chose is not optional. It is how the first
-        // version of this was caught reading Plex's `UltraBlurColors`, which gave (0.30,0.23,0.18)
-        // for a hero whose top edge is (0.00,0.68,0.91) and left the bar at its floor.
-        if groundlog {
-            // A safe atomic rather than `static mut`: a plain sample counter, same shape as
-            // the diagnostic counters.
-            static LAST: AtomicU32 = AtomicU32::new(0);
-            let n = LAST.load(Relaxed);
-            if n % 20 == 0 {
-                // BOTH weights: the solve is a step twice a second and the drawn one eases to
-                // it, so a single number could not tell "the ground moved" from "the bar is still
-                // travelling" — which is the whole question this instrument now has to answer.
-                // through `track_density` rather than off a static: it is idempotent within a
-                // frame, and reading the raw field printed the seed value 0.000 on the one frame
-                // the bar had never been drawn — an instrument's first line reading as a bug in the
-                // thing it was armed to watch.
-                let drawn = track_density(ground, &mut band.density);
-                plx_base::eventlog::log(&format!(
-                    "track_ground rgb={:.3},{:.3},{:.3} L*={:.1} span={:.1} want={:.3} drawn={:.3} rect={:.0},{:.0},{:.0},{:.0}",
-                    ground[0], ground[1], ground[2],
-                    lstar([ground[0], ground[1], ground[2], 1.0]),
-                    plx_gfx::gfx::ground_span(),
-                    track_alpha_for(ground), drawn,
-                    track.x, track.y, track.w, track.h,
-                ));
-            }
-            LAST.store(n.wrapping_add(1), Relaxed);
-        }
-        if glass_on {
-            // The track never moves, so its drawn rect IS its rest rect — no slide to correct for.
-            // Hoisted out of the call, because it is now the BAND's face and not just this
-            // surface's: [`profile_chip_with`] draws the other half of it from this same `bar_material`
-            // field, at the same stops and the same rim weight, off this one solve. See [`BarMaterial`].
-            let face = {
-                let (gt, gb) = tab_glass_stops(ground, &mut band.density);
-                let (rim, rim_lit) = track_rim(gt[3]);
-                plx_gfx::gfx::GlassFace {
-                    scrim_top: gt,
-                    scrim_bot: gb,
-                    rim,
-                    rim_lit,
-                    rim_w: 1.0,
-                }
-            };
-            // Material choice is independent of capture success. Both members must visit the
-            // same live-source slots even when the renderer falls back for this band.
-            band.material = BarMaterial::Glass(face);
-            if Glass::DYNAMIC_BACKDROP.backdrop(
-                p,
-                track,
-                0.0,
-                track.h * 0.5,
-                [1.0, 1.0, 1.0, 1.0],
-                // The line and the hairline, no ramp — the design system's rule for this container,
-                // and the one the panel treatment gets wrong here: 76px tall has 20px of interior
-                // left once a 28px chamfer has run in from both edges, so the "rim" stops being an
-                // edge and becomes most of the object.
-                plx_gfx::gfx::GlassRim::Standing,
-                face,
-                // The bar is UltraThin by construction: it takes no extra sample, so the page comes
-                // through as sharp as the chain left it. Its FROST is not read from the scale at all
-                // — `tab_glass_stops` above solves it against the ground every frame.
-                theme::Material::UltraThin,
-            ) {
-                // NOTHING IS DRAWN HERE ANY MORE, and that is the fix. The darkening and the edge —
-                // `inset 0 0 0 1px var(--glass-rim), inset 0 1px 0 var(--glass-rim-light)`, the whole
-                // of what the design system puts on this container — used to be a SECOND rounded rect
-                // over the backdrop, and two surfaces of one shape means two antialiased edges, each
-                // blending its own colour against the page. They ride inside the surface now, as its
-                // `GlassFace`; `fs_glass.frag` composites scrim then rim then coverage, in that order.
-                //
-                // The two weights are still one ring: `theme::GLASS_RIM` .14 the whole way round plus
-                // the difference up to `theme::GLASS_RIM_LIGHT` .28 on the edge facing the light,
-                // boosted by the surface NORMAL so it dies out along each cap's arc. It was a second
-                // ring scissored to the top half for one build, and the scissor lands exactly on the
-                // widest point of a cap — a hard step from .28 to .14 in the middle of a curve, which
-                // reads as the outline snapping off. Reported from a screenshot before it was measured.
-                //
-                // And the weight TRAVELS with the ground (`track_rim`), because a lit edge is a
-                // relationship and not a colour — `theme::GLASS_RIM_MAX` carries that measurement.
-                // The ring is white in both weights: it was a PAIR while the track had two
-                // polarities, an ink line for the light one and a light line for the dark, and the
-                // ink half went with the polarity.
-            } else {
-                // …and the same here: the chain refused, so the flat dark material is what draws —
-                // said to the spring, not to the value the spring publishes. See the note below.
-                p.rect_sheened(
-                    track,
-                    track.h * 0.5,
-                    theme::TAB_TRACK_TOP,
-                    theme::TAB_TRACK_BOT,
-                );
-            }
-        } else {
-            // NOT during a blur source pass. `tab_glass_on` is false there by design — the flat
-            // track is the right source pixel — but deactivating on that basis makes the NEXT
-            // frame's `prepare` see an inactive state, call `activate`, and invalidate the
-            // backdrop. The cadence then resets on every source pass instead of following the
-            // configured refresh period. The old every-third experiment measured 50 refreshes/s
-            // against its intended 20 and an 11% whole-frame regression; the shipping period is
-            // now every changed present, but this guard is still what makes the configured policy
-            // authoritative rather than an accidental reactivation loop.
-            // The flat capsule, which is the same material at its ceiling — there is nothing for
-            // this path to say about ink any more. It once wrote the row's POLARITY here, and that
-            // was a reported bug twice over: the write clobbered a value the spring owned, so the
-            // next frame cut it back, and the hysteresis read the same clobbered value and walked
-            // the committed polarity across with it. Both are gone with the polarity itself.
-            p.rect_sheened(
-                track,
-                track.h * 0.5,
-                theme::TAB_TRACK_TOP,
-                theme::TAB_TRACK_BOT,
-            );
-        }
-        // A strip wider than its track is a bounded panel, not a scrolling document, so this is the
-        // scissor case (see the ui/CLAUDE.md clipping rule): a pill leaving the row is cut at the
-        // pill area's edge — which is also the "there is more over there" affordance. Paired below.
-        // A non-zero scroll clips too even when the strip fits: the viewport can shrink
-        // (sign-out, server switch) and the spring takes a few frames to unwind, and those frames
-        // must not paint pills outside the track.
-        let view = geometry.clip;
-        let sx = self.tab_scroll.pos;
-        let scrolls = content_w > view_w + 0.5 || sx.abs() > 0.5;
-        // A `ClipScope`, not the bare `p.clip(view)`: a pill a capsule's edge crosses is painted in
-        // stretches, each in a scissor of its own, and a scope restores THIS clip when it closes
-        // where the bare one has no stack to restore.
-        let strip_clip = scrolls.then(|| crate::screen::ClipScope::open_in(p, view));
-        let env = Env::inert();
-        // The selection/focus fills, as ONE travelling capsule each (`top_strip`) rather than a
-        // boolean fill per pill. They were placed in content space with `tab_pill_x`, so a single
-        // translate puts them and the pills on the same ruler; drawn first, because they are the
-        // pills' ground. This strip is NOT plated — it sits inside the tab-bar track above, which
-        // already is the ground, so the pills paint no fill of their own at all here.
-        let cp = p.translate(x0 - sx, 0.0);
-        self.top_strip.draw(
-            cp,
-            TOP_BAR_Y,
-            TAB_PILL_H,
-            TabGround::Tracked { glass: glass_on },
-        );
-        for i in 0..n {
-            // ONE prefix sum per pill: `tab_pill_x` is O(i), and it was walked twice here — once for
-            // the rect and again for the capsule coverage — so the row re-summed its own width every
-            // frame for nothing.
-            let px = tab_pill_x(widths, i);
-            let r = geometry.pill(i);
-            // ONE rule for "is this pill on screen": its rect clipped to the viewport. The clipped
-            // rect is what gets recorded for the hit test AND what decides whether to draw at all
-            // (a 12-library server would otherwise lay out three rows' worth of text the scissor
-            // throws away), so the two can never disagree about a sliver at the edge.
-            let vis = r.intersect(view);
-            if vis.w > 0.5 {
-                // ink comes from what the capsules above cover of each PIXEL of this pill — never from
-                // its own booleans, or a mid-travel label could darken toward ACCENT_INK with nothing
-                // bright under it (`pill_ink` reads the shapes `Capsule::drawn` paints, so the fill and the ink agree).
-                let ink = self.top_strip.pill_ink(Rect::new(px, TOP_BAR_Y, widths[i], TAB_PILL_H), TabGround::Tracked { glass: glass_on });
-                match &faces[i] {
-                    // An icon face is a MARK, and it takes its ink from exactly the same
-                    // `mixed_ink` the labels do — so it darkens toward ACCENT_INK under the focus
-                    // capsule in step with its neighbours instead of being a separate colour story.
-                    TabFace::Icon(icon) => {
-                        let d = TAB_ICON_D;
-                        let ir = Rect::new(r.x + (r.w - d) * 0.5, r.y + (r.h - d) * 0.5, d, d);
-                        let env = pulse.filter(|&(at, _)| at == i).map_or(0.0, |(_, e)| e);
-                        // The glow is no ink: laid down once, the glyph inked region by region.
-                        let look = tab_pulse_look(ir, env);
-                        draw_tab_glow(p, look);
-                        paint_inked(cp, &ink, |fm, sm| {
-                            crate::icons::draw(p, *icon, look.glyph, TabPill::mixed_ink(fm, sm));
-                        });
-                    }
-                    TabFace::Label(_) => {
-                        paint_inked(cp, &ink, |fm, sm| {
-                            TabPill::new(words[i].as_ptr(), theme::size::BODY, r)
-                                .inked(&ink, fm, sm)
-                                .ink_only()
-                                .draw(&env, p);
-                        });
-                    }
-                }
-            }
-        }
-        drop(strip_clip);
-    })
-    }
 }
 
 /// Which colour treatment a control (Button / CircleButton) wears. One control widget, four looks —

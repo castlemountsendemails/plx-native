@@ -86,8 +86,7 @@ fn the_collections_control_is_on_the_row_only_with_a_known_count_for_this_librar
 /// **One rule spaces the right cluster** (the owner's photo: `Collections · 4` and `Recommended`
 /// stood a wide gap apart and `Recommended` and `Sort & Filter` a narrow one). Every adjacent pair
 /// of the cluster's items stands exactly one `GAP` apart on the drawn text, whatever the count
-/// is, or whether the control is there at all. (The slot the count is placed for sizes only the
-/// budget the names pack into.)
+/// is, or whether the control is there at all.
 #[test]
 fn every_gap_of_the_right_cluster_is_one_gap_whatever_the_collections_count_is() {
     use plx_ui::page_header::{Slot, GAP, READOUT_GAP};
@@ -112,8 +111,11 @@ fn every_gap_of_the_right_cluster_is_one_gap_whatever_the_collections_count_is()
 #[test]
 fn the_header_names_no_library_however_many_there_are() {
     let _guard = plx_base::testlock::serial();
-    assert!(grid_page(1).1.libraries.is_empty(), "one library: only the three controls");
-    assert!(grid_page(3).1.libraries.is_empty(), "libraries are chosen from the nav rail, not the header");
+    for libraries in [1, 3] {
+        let page = grid_page(libraries).1;
+        assert_eq!(page.header_elems(), page.toolbar_elems(), "{libraries} libraries: only the page's controls are stops");
+        assert!(page.header.row().unwrap().page.spec().left.is_empty(), "{libraries} libraries: and no name is laid out");
+    }
 }
 
 #[test]
@@ -171,8 +173,7 @@ fn back_walks_grid_to_header_to_nav_to_home_without_changing_the_library() {
     assert!(out.iter().any(|e| matches!(&e.fx,
         Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(Enter::Fresh { focus: FocusTarget::ContainerGroup(STRIP) }))))),
         "the header goes to the nav");
-    assert!(page.pending.section().is_none() && !page.switched, "Back never changes the library");
-    assert_eq!(page.view_section(&fixture.cx(&engine)), library);
+    assert_eq!(page.view_section(&fixture.cx(&engine)), library, "Back never changes the library");
 }
 
 #[test]
@@ -193,10 +194,9 @@ fn back_from_the_nav_leaves_for_home() {
     assert!(!out.iter().any(|e| matches!(&e.fx, Fx::Deliver(_, Delivery::Screen(ScreenEvent::Enter(_))))));
 }
 
-/// The right cluster in its widest case leaves the names at least 40% of the row in every shipped
-/// language (measured with the device's whole-pixel advances).
+/// The right cluster in its widest case fits in 60% of the row in every shipped language (measured with the device's whole-pixel advances).
 #[test]
-fn the_header_cluster_leaves_the_names_room_in_every_shipped_language() {
+fn the_header_cluster_fits_the_row_in_every_shipped_language() {
     use plx_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
     let _guard = plx_base::testlock::serial();
     let (fixture, page, engine) = grid_page(1);
@@ -216,13 +216,11 @@ fn the_header_cluster_leaves_the_names_room_in_every_shipped_language() {
     assert!(out.is_empty(), "{}", out.join("\n"));
 }
 
-/// **The Collections count reserves THREE digits in the widest case**, which sizes the budget the
-/// names pack into (design review, judgment 2: a four-digit reserve is too much room taken from
-/// the names). A count that needs more digits widens ONLY its own library's widest case. The
+/// **The Collections count reserves THREE digits in the widest case**, which sizes the
+/// cluster's budget. A count that needs more digits widens ONLY its own library's widest case. The
 /// reserve is the cluster's BUDGET, not air in the row (`every_gap_of_the_right_cluster_...`): a
 /// library whose count is not known yet still reserves it (its control will land), and so does one
-/// known to have none (a cold cache reads Unknown for a round trip and then Hidden, and the names
-/// must not repack between the two: `the_names_do_not_repack_when_the_answer_arrives`). (Rewritten from
+/// known to have none. (Rewritten from
 /// `the_collections_count_slot_reserves_three_digits_...`, which also pinned the reserve as the
 /// width the LIVE item was placed for.)
 #[test]
@@ -250,50 +248,9 @@ fn the_collections_widest_case_reserves_three_digits_and_a_longer_count_widens_o
     assert_eq!(slots(&page), (Some("1,284".into()), Some("1,284".into())), "four digits widen this library's widest case");
 }
 
-/// **The names are packed against a budget that does not depend on the Collections answer**: a
-/// library on a cold cache reads Unknown for one round trip and then Hidden (none, or a 403) or a
-/// count, and the names, the "+N" and the room they were packed into stay exactly as they were
-/// (the flash the owner reported, one level down: the control was never drawn, yet the names
-/// repacked under the reader). Pinned on the budget itself, which any width of the names could
-/// hide, and on the packing with a directory long enough to fold.
-#[test]
-fn the_names_do_not_repack_when_the_answer_arrives() {
-    let _guard = plx_base::testlock::serial();
-    let packed = |answers: &[(u32, Result<u32, crate::registry::Forbidden>)]| {
-        knows_collections(answers);
-        let (_, page, _) = grid_page(12);
-        let row = page.header.row().unwrap();
-        (row.layout.left_budget, page.libraries.clone(), page.folded.clone())
-    };
-    let unknown = packed(&[]);
-    assert!(unknown.1.iter().any(|(elem, _)| *elem == MORE), "premise: twelve libraries fold into +N");
-    for (what, answers) in [
-        ("none", vec![(1, Ok(0))]),
-        ("a refusal", vec![(1, Err(crate::registry::Forbidden))]),
-        ("a count", vec![(1, Ok(7))]),
-        ("a three-digit count", vec![(1, Ok(999))]),
-    ] {
-        let after = packed(&answers);
-        assert_eq!(after.0, unknown.0, "{what}: the room the names are packed into moved");
-        assert_eq!(after.1, unknown.1, "{what}: the names that fit changed");
-        assert_eq!(after.2, unknown.2, "{what}: the +N list changed");
-    }
-    // The same page, the answer landing under it: the names it holds do not change.
-    knows_collections(&[]);
-    let (fixture, mut page, engine) = grid_page(12);
-    let (shown, folded) = (page.libraries.clone(), page.folded.clone());
-    land_collections(1, Ok(0));
-    page.sync(&fixture.cx(&engine));
-    assert_eq!((&page.libraries, &page.folded), (&shown, &folded), "a library with none repacked its names");
-    land_collections(1, Ok(7));
-    page.sync(&fixture.cx(&engine));
-    assert_eq!((&page.libraries, &page.folded), (&shown, &folded), "a library with a count repacked its names");
-    knows_collections(&[]);
-}
-
 /// **A count the page knew for THIS library does not leave the row because the probe read nothing
 /// again** (a server slot re-pointed at a new client: the cache misses for a round trip). The
-/// control and its focus stop stay, and focus on it does not jump to the leftmost library name
+/// control and its focus stop stay, and focus on it does not jump to the row's first stop
 /// (`reconcile` seats a key nothing places on the row's first stop). The answer that follows
 /// replaces it, 0 or a refusal included. Another library never inherits it
 /// (`a_switch_never_draws_the_count_of_the_library_it_left_as_the_new_ones`).
@@ -329,23 +286,6 @@ fn a_known_count_stays_on_the_row_while_the_same_library_reads_unknown() {
     knows_collections(&[]);
 }
 
-/// The "+N" stays on the row wherever focus sits: only the right cluster is fixed-width, and the
-/// fold the left group makes must not depend on which header stop holds focus.
-#[test]
-fn the_overflow_stays_visible_wherever_focus_is_in_the_row() {
-    let _guard = plx_base::testlock::serial();
-    let (fixture, mut page, mut engine) = grid_page(12);
-    assert!(page.libraries.iter().any(|(elem, _)| *elem == MORE), "twelve libraries fold into +N");
-    let before = page.libraries.clone();
-    fixture.direction(&mut page, &mut engine, Dir::Up);
-    for _ in 0..16 {
-        fixture.direction(&mut page, &mut engine, Dir::Right);
-        page.sync(&fixture.cx(&engine));
-        assert_eq!(page.libraries, before, "focus on {} changed the fold", at(&engine));
-        assert!(page.header.row().unwrap().plate(MORE).is_some());
-    }
-}
-
 #[test]
 fn the_header_row_stands_at_y_158_however_many_libraries_there_are() {
     let _guard = plx_base::testlock::serial();
@@ -355,18 +295,6 @@ fn the_header_row_stands_at_y_158_however_many_libraries_there_are() {
         let control = <LibraryScreen as Focusable<TestHost>>::place(&page, &SORTFILTER, &cx, At::Drawn).unwrap().rect;
         assert_eq!(control.y, 158.0, "{libraries} libraries");
     }
-}
-
-#[test]
-fn the_plus_n_list_holds_exactly_the_libraries_the_fold_hid() {
-    let _guard = plx_base::testlock::serial();
-    let (fixture, page, engine) = grid_page(12);
-    let shown: Vec<u32> = page.libraries.iter().filter(|(elem, _)| *elem != MORE).map(|(_, index)| *index as u32).collect();
-    let current = page.view_section(&fixture.cx(&engine)).unwrap() as u32;
-    assert!(!page.folded.is_empty());
-    assert_eq!(page.folded.len() + shown.len(), 12, "every library is either a name or in the list");
-    assert!(page.folded.iter().all(|index| !shown.contains(index)), "no visible name is repeated in the list");
-    assert!(!page.folded.contains(&current), "nor the library on view");
 }
 
 /// **A control a menu has lifted wears no pill on the page** (the opener lift draws it, lit); every
@@ -427,7 +355,7 @@ fn the_header_opener_is_lit_by_the_lift_while_its_menu_is_open() {
 }
 
 /// The kinds one descriptive draw of `page`, scrolled one grid pitch (the chrome fully tucked),
-/// declares: a capsule is a `glass` paint (the nav pill's live material).
+/// declares.
 fn tucked_draw_kinds(fixture: &Fixture, page: &mut LibraryScreen, engine: &FocusEngine<u32>) -> Vec<(String, [f32; 4])> {
     let pitch = page.layout.grid_pitch();
     draw_kinds_at(fixture, page, engine, pitch)
@@ -438,8 +366,7 @@ fn tucked_draw_kinds(fixture: &Fixture, page: &mut LibraryScreen, engine: &Focus
 fn draw_kinds_at(fixture: &Fixture, page: &mut LibraryScreen, engine: &FocusEngine<u32>, scroll: f32) -> Vec<(String, [f32; 4])> {
     page.scroll.jump(scroll);
     page.scroll_target = scroll;
-    let worn = page.capsule_wanted();
-    page.handoff.step(0.0, scroll, scroll, page.layout.grid_pitch(), worn);
+    page.handoff.step(0.0, scroll, scroll, page.layout.grid_pitch());
     draw_kinds_now(fixture, page, engine)
 }
 
@@ -464,55 +391,12 @@ fn a_scrolled_page_keeps_the_plain_top_fade_and_wears_no_capsule() {
     for libraries in [1, 2] {
         let (fixture, mut page, engine) = grid_page(libraries);
         let kinds = tucked_draw_kinds(&fixture, &mut page, &engine);
-        assert!(kinds.iter().any(|(k, r)| k == "rect" && r[0] == 0.0 && r[1] == 0.0 && r[3] == plx_ui::scroll_capsule::FADE_STEP),
+        assert!(kinds.iter().any(|(k, r)| k == "rect" && r[0] == 0.0 && r[1] == 0.0 && r[3] == plx_ui::top_fade::FADE_STEP),
             "{libraries} libraries: the top fade stays");
         assert!(kinds.iter().all(|(k, _)| k != "glass" && k != "glass_frozen"), "{libraries} libraries: no capsule");
-        assert_eq!(kinds.iter().filter(|(k, r)| k == "rect" && r[0] == 0.0 && r[3] == plx_ui::scroll_capsule::FADE_STEP && r[1] < 200.0)
-            .map(|(_, r)| r[1] + r[3]).fold(0.0f32, f32::max), plx_ui::scroll_capsule::FADE_H, "{libraries} libraries: and the fade stays the plain 72 deep");
+        assert_eq!(kinds.iter().filter(|(k, r)| k == "rect" && r[0] == 0.0 && r[3] == plx_ui::top_fade::FADE_STEP && r[1] < 200.0)
+            .map(|(_, r)| r[1] + r[3]).fold(0.0f32, f32::max), plx_ui::top_fade::FADE_H, "{libraries} libraries: and the fade stays the plain 72 deep");
     }
-}
-
-/// **A two-library page declares no live glass while its chrome is still on screen, either way.**
-/// The chrome band (the nav pill's live glass) and the capsule are two live glasses whose blur
-/// footprints meet; sharing a frame makes the band capture inline in the visible pass, +1.4M GPU
-/// cycles per frame and a quarter of the ramp's frames late on the television. So the page's
-/// handoff (`scroll_chrome::Handoff`, stepped by the page's own `Tick`) sequences them: going down
-/// the chrome leaves and only then does the capsule arrive; coming up the capsule leaves and only
-/// then does the chrome return. Driven through real ticks and real draws: on every frame the page
-/// declares the capsule only when the chrome it tells the dispatcher to draw is gone, and a page
-/// that has fully tucked declares exactly one live glass, at the capsule's place.
-#[test]
-fn a_two_library_page_declares_no_live_glass_while_its_chrome_is_still_on_screen() {
-    let _guard = plx_base::testlock::serial();
-    let (fixture, mut page, mut engine) = grid_page(2);
-    let pitch = page.layout.grid_pitch();
-    let mut ms = 0;
-    let mut run = |page: &mut LibraryScreen, engine: &mut FocusEngine<u32>, target: f32| {
-        page.scroll_target = target;
-        let (mut chrome_frames, mut glass_frames) = (0, 0);
-        for _ in 0..90 {
-            ms += 16;
-            fixture.step(page, engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_667 }));
-            let glass = draw_kinds_now(&fixture, page, engine).iter().filter(|(k, _)| k == "glass").count();
-            let tuck = <LibraryScreen as plx_ui::screen::Screen<TestHost>>::chrome_tuck(page);
-            if tuck < 1.0 {
-                chrome_frames += 1;
-                assert_eq!(glass, 0, "scroll {} -> {target}: the chrome is at tuck {tuck}, still on screen, so the capsule is not", page.scroll.pos);
-            } else if glass > 0 {
-                glass_frames += 1;
-            }
-        }
-        (chrome_frames, glass_frames)
-    };
-    let (leaving, arriving) = run(&mut page, &mut engine, pitch);
-    assert!(leaving >= 4 && arriving >= 4, "premise: Down has frames of each half ({leaving} with the chrome up, {arriving} with the capsule)");
-    let kinds = draw_kinds_now(&fixture, &mut page, &engine);
-    let capsules: Vec<_> = kinds.iter().filter(|(k, _)| k == "glass").collect();
-    assert_eq!(capsules.len(), 1, "fully tucked: exactly one live glass");
-    assert_eq!(capsules[0].1[1], plx_ui::scroll_capsule::Y, "and it is the capsule");
-    let (returning, leaving) = run(&mut page, &mut engine, 0.0);
-    assert!(leaving >= 4 && returning >= 4, "premise: Up has frames of each half ({leaving} with the capsule going, {returning} with the chrome coming back)");
-    assert!(draw_kinds_now(&fixture, &mut page, &engine).iter().all(|(k, _)| k != "glass"), "back at the top: no capsule");
 }
 
 /// One frame of the page: its `Tick`, then the header drawn at that moment, as its rounded rects.
@@ -559,60 +443,6 @@ fn the_header_focus_pill_travels_to_the_next_control_instead_of_jumping() {
     assert!(path.iter().any(|x| *x > from + 4.0 && *x < to - 4.0),
         "some frame draws the pill between the two controls (it jumped): {path:?}");
     assert!((path.last().unwrap() - to).abs() < 1.0, "it comes to rest on the new control: {path:?}");
-}
-
-/// **Switching library keeps the row's motion** (owner: "pills have no transitions"; the screen
-/// holds the capsules, never the built row). OK on the name the pill sits on switches the library:
-/// the selection plate travels to the pill (it is never cut onto it), and the pill neither restarts
-/// from the left, nor fades, nor moves; the row is rebuilt for the new library and its motion state is not.
-#[test]
-fn a_library_switch_keeps_the_rows_pill_and_travels_the_plate_to_the_picked_name() {
-    let _guard = plx_base::testlock::serial();
-    let (fixture, mut page, mut engine) = grid_page(3);
-    let current = page.view_section(&fixture.cx(&engine));
-    let other = page.libraries.iter().find(|(_, index)| Some(*index) != current).unwrap().0;
-    let (from, to) = (None, page.key(other));
-    engine.set(OWNER, to, Some(LIBRARY_GROUP), By::Dir);
-    fixture.step(&mut page, &mut engine, ScreenEvent::FocusMoved { from, to, by: By::Dir });
-    let mut ms = 0;
-    let mut rest = None;
-    for _ in 0..90 { ms += 16; rest = pill_centre_after_a_frame(&fixture, &mut page, &mut engine, ms); }
-    let rest = rest.expect("a focused name wears the pill");
-    let plate = page.header.row().unwrap().plate(other).unwrap();
-    assert!((rest - plate.cx()).abs() < 0.5, "settled under the name that will be picked");
-    let selected_under = |rects: &[plx_ui::Rect]| rects.iter().any(|r| (r.h - plx_ui::page_header::HEIGHT).abs() < 0.01 && (r.cx() - plate.cx()).abs() < 1.0);
-    let plate_cx = |rects: &[plx_ui::Rect]| rects.iter().find(|r| (r.h - plx_ui::page_header::HEIGHT).abs() < 0.01).map(|r| r.cx());
-    let before_rects = header_rrects_after_a_frame(&fixture, &mut page, &mut engine, ms + 16);
-    assert!(!selected_under(&before_rects), "premise: the old library wears the plate");
-    let old_cx = plate_cx(&before_rects).expect("premise: the old library's plate is drawn");
-
-    let motion = |page: &LibraryScreen| {
-        let mut canon = plx_machine::machine::Canon::new();
-        page.header_capsules.write_motion(&mut canon);
-        page.header_pop.write_motion(&mut canon);
-        canon.finish()
-    };
-    let before = motion(&page);
-    fixture.step(&mut page, &mut engine, ScreenEvent::Activate(other));
-    assert!(page.switched, "OK switched the library");
-    assert_eq!(motion(&page), before, "the switch itself touches no motion state: the row is rebuilt, its capsules are not");
-    for frame in 1..=30 {
-        let rects = header_rrects_after_a_frame(&fixture, &mut page, &mut engine, ms + 16 * (frame + 1));
-        let pill = rects.iter().filter(|r| r.h > plx_ui::page_header::HEIGHT + 1.0).map(|r| r.cx()).collect::<Vec<_>>();
-        assert_eq!(pill.len(), 1, "frame {frame}: the pill stays drawn through the switch: {rects:?}");
-        assert!((pill[0] - rest).abs() < 0.5, "frame {frame}: and stays where it was ({} vs {rest})", pill[0]);
-        // Frame 5 is where `flush` hands the pick to the store and `pending` is consumed. The
-        // fixture has no store behind it to move the directory's current library, so the page then
-        // reads the old library again; while the switch is pending, the plate TRAVELS to the name
-        // (design review S5: it is never cut onto it): on its way on the first frame, nearer
-        // the name every frame, on it when it arrives.
-        if frame <= 4 {
-            let at = plate_cx(&rects).expect("the plate stays drawn through the switch");
-            let left = (at - plate.cx()).abs();
-            assert!(left < (old_cx - plate.cx()).abs() - 0.5, "frame {frame}: the plate has left the old library ({at} from {old_cx})");
-            assert!(frame > 1 || left > 1.0, "the plate is on its way on the first frame, not cut onto the name ({at} vs {})", plate.cx());
-        }
-    }
 }
 
 /// **While the Sort & Filter menu is up, the control's accent pill is not under its panel.** The

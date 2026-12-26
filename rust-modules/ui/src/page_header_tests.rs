@@ -16,7 +16,6 @@ fn item(label: &str, value: Option<&str>) -> HeaderItem {
 fn header(value: &str) -> PageHeader {
     let spec = PageHeaderSpec {
         left: vec![item("Films", None), item("Shows", None)],
-        overflow: 2,
         right: vec![item("Collections", Some("12")), item("Recommended", None), HeaderItem { fold_glyph: true, ..item("Sort", Some(value)) }],
         ..Default::default()
     };
@@ -41,7 +40,6 @@ fn right_cluster_width_does_not_change_with_the_value() {
     let a = header("Title").layout(1920.0, &Fixed);
     let b = header("Date added").layout(1920.0, &Fixed);
     assert_eq!(a.cluster_w, b.cluster_w);
-    assert_eq!(a.left_budget, b.left_budget);
 }
 
 /// The focusable items' slots in focus order: the stops [`HeaderFocus`] seats, read off the layout
@@ -51,11 +49,11 @@ fn stops(layout: &HeaderLayout) -> Vec<Slot> {
 }
 
 #[test]
-fn overflow_is_an_item_between_the_names_and_the_controls_and_read_outs_take_no_focus() {
+fn the_controls_follow_the_left_items_and_read_outs_take_no_focus() {
     let h = header("Title");
     let l = h.layout(1920.0, &Fixed);
-    assert_eq!(l.items[2].slot, Slot::Overflow);
-    assert_eq!(l.items[3].slot, Slot::Right(0));
+    assert_eq!(l.items[1].slot, Slot::Left(1));
+    assert_eq!(l.items[2].slot, Slot::Right(0));
     let mut spec = h.spec().clone();
     spec.right.insert(0, HeaderItem { focusable: false, ..item("312 of 1,284", None) });
     let l = PageHeader::new(spec, &[], &Fixed).layout(1920.0, &Fixed);
@@ -115,7 +113,6 @@ fn a_focused_pill_leaves_sm_of_air_before_its_neighbours_plate() {
     let m = ShippedMeasure;
     let spec = PageHeaderSpec {
         left: vec![real("Movies", true), real("LDN Films bamx23", false), real("A Very Long Library Name Indeed", false)],
-        overflow: 3,
         right: vec![item("Collections", Some("12")), item("Recommended", None),
             HeaderItem { fold_glyph: true, ..item("Sort & Filter", Some("Date added")) }],
         ..Default::default()
@@ -525,7 +522,7 @@ fn row_with(value: Option<&str>) -> HeaderRow {
 
 /// **A slotted control is placed by what it DRAWS, so the row has one gap** (the owner's photo: a
 /// wide gap before "Recommended" and a narrow one after it). The slot is the widest the count ever
-/// is and sizes the cluster's BUDGET (`cluster_w`, `left_budget`: the room the names may use never
+/// is and sizes the cluster's BUDGET (`cluster_w`, which never
 /// changes with the count); it is no air inside the row. Whatever the control holds, the next item
 /// stands exactly one [`GAP`] from the ink, the cluster ends at [`TEXT_X1`], the items after the
 /// control do not move (the cluster is anchored at its right edge), and the plate hugs the text.
@@ -541,8 +538,7 @@ fn a_slotted_control_is_placed_by_what_it_draws_so_the_row_has_one_gap() {
         assert_eq!(recommended.text, rows[0].layout.items[1].text, "everything after the control stands where it stood");
         assert_eq!(collections.plate.w, collections.text.w + 2.0 * OVERHANG, "the plate hugs the text drawn");
         assert!((recommended.text.x + recommended.text.w - TEXT_X1).abs() < 0.01, "and the cluster still ends at the right text edge");
-        assert_eq!((row.layout.cluster_w, row.layout.left_budget), (rows[0].layout.cluster_w, rows[0].layout.left_budget),
-            "the budget the names pack into is the widest case's, whatever the count is");
+        assert_eq!(row.layout.cluster_w, rows[0].layout.cluster_w, "the budget is the widest case's, whatever the count is");
     }
     let x = |at: usize| rows[at].layout.items[0].text.x;
     assert_eq!(x(0) - x(1), 8.0, "one more digit moves the label one digit's width left (Fixed: 8 px a glyph)");

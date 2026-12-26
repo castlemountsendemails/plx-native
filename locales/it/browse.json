@@ -65,8 +65,6 @@
   "browse.library.genre": "Genere",
   "browse.library.all": "Tutti",
   "browse.library.all_genres": "Tutti i generi",
-  "browse.library.libraries": "Librerie",
-  "browse.library.check_shares": "Controlla nuove condivisioni",
   "browse.library.not_shared": "{name} non è condivisa con te in questo momento",
   "browse.library.access_refused": "{name} potrebbe aver cambiato il tuo accesso.",
   "browse.library.name": "Libreria",

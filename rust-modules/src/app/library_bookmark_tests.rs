@@ -151,54 +151,11 @@ fn retired_library_entry_seeds_its_previous_section_card_and_viewport() {
         frame(&mut d, &mut rig, AppArg::Library, tick(i), vec![]);
     }
     let old_entry = d.nav.top_page().unwrap().id;
-    let (item, opener) = rig.library_selection(&d, old_entry, d.focus()).unwrap();
-    let before = opener.rect.unwrap();
-    let select = |d: &mut Dispatcher<AppHost>, rig: &Bridge, index: usize| {
-        let view = rig.directory.view();
-        let section = &view.sections()[index];
-        let target = plx_data::stores::browse::SectionAddress {
-            epoch: view.epoch().unwrap(),
-            sid: section.sid.unwrap(),
-            section: section.key,
-        };
-        let instance = d.nav.top_page().unwrap().inst.as_ref().unwrap().id;
-        d.emit(
-            MachineId::Nav,
-            Fx::Deliver(
-                MachineId::Instance(instance),
-                Delivery::Screen(ScreenEvent::App(AppMsg::LibrarySelect(target))),
-            ),
-        );
-    };
-    // Menu selection addresses a covered host: its Cx must read that host entry's
-    // engine memory, never the menu's current row or its unrelated remembered groups.
-    let listing_id = rig.listing.view().id().unwrap();
-    d.nav.next_style = plx_ui::containers::modal::Style::Compact;
-    d.request(
-        MachineId::Nav,
-        NavOp::Present(AppArg::LibraryMenu(
-            plx_screens::registry::LibraryMenuArg {
-                host: d.nav.top_page().unwrap().inst.as_ref().unwrap().id,
-                kind: plx_screens::registry::LibraryMenuKind::Filter,
-                anchor: [0; 4],
-                folded: Vec::new(),
-                opener: None,
-                target: plx_data::stores::browse::SectionAddress {
-                    epoch: listing_id.epoch,
-                    sid: listing_id.sid,
-                    section: listing_id.section,
-                },
-            },
-        )),
-    );
-    frame(&mut d, &mut rig, AppArg::Library, tick(80), vec![]);
-    let InputOwner::Entry(menu_entry) = d.nav.input_owner().unwrap() else {
-        unreachable!()
-    };
-    assert_ne!(menu_entry, old_entry);
-    select(&mut d, &rig, 2);
+    let (item, _) = rig.library_selection(&d, old_entry, d.focus()).unwrap();
+    // OK on the rail item of the shared server's library.
+    nav_tab(&mut d, &mut rig, HomeTab::Library(2), None, None);
     let mut saves = Saves::default();
-    for i in 81..120 {
+    for i in 80..120 {
         frame_with_tap(
             &mut d,
             &mut rig,
@@ -214,9 +171,8 @@ fn retired_library_entry_seeds_its_previous_section_card_and_viewport() {
     assert_eq!(
         rig.directory.view().current(),
         Some(2),
-        "the actual deferred transaction enters section B"
+        "the rail's choice enters section B"
     );
-    d.request(MachineId::Nav, NavOp::Dismiss(menu_entry));
     rig.stores.browse.borrow_mut().seed_items_for_test(120);
     // B's shelves answer too (none): a section reveal, and a bookmark's re-entry seat, wait on
     // them rather than on the listing alone.
@@ -265,21 +221,16 @@ fn retired_library_entry_seeds_its_previous_section_card_and_viewport() {
         (returned_b.sid, returned_b.rk.as_str()),
         (b_item.sid, b_item.rk.as_str())
     );
-    select(&mut d, &rig, 0);
+    nav_tab(&mut d, &mut rig, HomeTab::Library(0), None, None);
+    rig.stores.browse.borrow_mut().seed_items_for_test(120);
+    rig.stores.browse.borrow_mut().seed_shelves_for_test(0, &[], 4);
     for i in 290..370 {
         frame(&mut d, &mut rig, AppArg::Library, tick(i), vec![]);
     }
     assert_eq!(rig.directory.view().current(), Some(0));
-    // A switch leaves focus on the library name and the page at the top (the header stays on
-    // screen); the Down that enters the grid lands on the tile this library was left at.
-    frame(&mut d, &mut rig, AppArg::Library, tick(370), script_key(Key::Down, tick(370)));
-    for i in 371..400 {
-        frame(&mut d, &mut rig, AppArg::Library, tick(i), vec![]);
-    }
     let (returned, _) = rig
         .library_selection(&d, entry, d.focus())
-        .expect("the switched-to grid takes focus on Down");
+        .expect("the switched-to grid takes focus");
     assert_eq!(returned.sid, item.sid, "the grid is the library that was switched to");
-    assert_eq!(returned.rk, item.rk, "Down lands on the tile the library was left at (slot 52, not the first row)");
-    let _ = before;
+    assert_eq!(returned.rk, item.rk, "it opens on the tile the library was left at (slot 52, not the first row)");
 }

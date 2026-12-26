@@ -1864,13 +1864,13 @@ impl Rig<AppHost> for Bridge {
         self.rail_hint.draw(p, &self.measure);
     }
     /// A rail item's DRAWN rect: where the account menu grows from and shrinks back into.
-    fn bar_member_rect(&self, elem: u32, _presented: plx_ui::screen::NavPresentation) -> Option<plx_ui::Rect> {
+    fn bar_member_rect(&self, elem: u32) -> Option<plx_ui::Rect> {
         self.rail.item_rect_of(self.chrome.items(), elem)
     }
     /// The account menu's opener lift (the dispatcher's `Z::OPENER` pass): the Profile item drawn
     /// again, lit, above the dim, on the chrome pass's own alpha.
     fn lift_bar_member(&mut self, elem: u32, presented: plx_ui::screen::NavPresentation,
-        _material: Option<plx_gfx::gfx::GlassFace>, _ground: &plx_ui::underlay::UnderlayField) {
+        _ground: &plx_ui::underlay::UnderlayField) {
         let p = plx_ui::Painter::root().alpha(presented.chrome_alpha);
         self.rail.draw_item(p, self.chrome.items(), elem, None, Some(elem), None);
     }
@@ -1884,7 +1884,6 @@ impl Rig<AppHost> for Bridge {
             chrome_alpha: plx_ui::nav::chrome_alpha(),
             view_tab: u32::try_from(plx_ui::nav::view_tab(-1)).ok(),
             blur_amount: plx_ui::nav::blur_amount(),
-            chrome_lift: 0.0,
         }
     }
     fn surface_scope(&mut self) -> Option<plx_ui::popover::host::Live> {
@@ -2562,13 +2561,12 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             let _ = write!(out, "{} rk=", item.sid.raw());
             crate::focusprobe::push_rk(&mut out, &item.rk);
         } else { out.push_str("- rk=-"); }
-        // `plxnative-focusx`: the handoff's two drawn alphas (chrome, capsule) -- off by default, so
+        // `plxnative-focusx`: the handoff's drawn chrome alpha -- off by default, so
         // the fingerprint grammar the replay recordings pin does not change.
         #[cfg(feature = "devtriggers")]
         if plx_base::devtrig::flag("focusx") {
             if let Some(library) = library {
-                let (chrome, capsule) = library.probe_handoff();
-                let _ = write!(out, " hand={chrome:.3},{capsule:.3}");
+                let _ = write!(out, " hand={:.3}", library.probe_handoff());
             }
         }
         return out;
@@ -2939,7 +2937,7 @@ pub(crate) fn open_item_menu(d: &mut Dispatcher<AppHost>, arg: plx_screens::regi
     d.request(MachineId::Nav, NavOp::Present(AppArg::ItemMenu(arg)));
 }
 
-/// Is a Library Sort/Filter/Sources menu up (any phase)?
+/// Is a Library Sort/Filter menu up (any phase)?
 pub(crate) fn library_menu_up(d: &Dispatcher<AppHost>) -> bool {
     surface_up(d, |a| matches!(a, AppArg::LibraryMenu(_)))
 }

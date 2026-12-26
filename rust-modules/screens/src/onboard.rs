@@ -25,7 +25,7 @@ use plx_ui::route_screen::RouteLayout;
 use plx_ui::route_screen::RouteGround;
 use plx_ui::screen::{DrawFrame, Enter, FocusSource, FocusTarget, HitSource, Part, RenderStrategy, Screen, ScreenEvent};
 use plx_ui::form::{FormTable, RowKey};
-use plx_appkit::source_list::{self, Level, SrcTarget, Tail};
+use plx_appkit::source_list::{self, SrcTarget};
 use plx_ui::table_screen::{BandPart, Header, TableScreen};
 use plx_ui::widgets::{CtlPop, Spinner, StatusKind, StatusOverlay};
 use plx_ui::{theme, Env, Painter, View};
@@ -284,7 +284,7 @@ impl OnboardScreen {
         let gen = directory.source_list_gen();
         let groups: Vec<_> = directory.sources().iter().map(|(_, group)| group.clone()).collect();
         let rows = self.draft_rows(directory);
-        let form = source_list::form(Level::OnHome, &groups, &rows, Tail::None);
+        let form = source_list::form(&groups, &rows);
         self.table_gen = gen;
         self.form.table.compact = false;
         if keep {

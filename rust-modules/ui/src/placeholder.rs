@@ -132,8 +132,6 @@ pub enum Reason {
     CardGround,
     /// The playing item's still on the player's info panel (`appkit::info_panel`).
     InfoPanelStill,
-    /// The profile chip's avatar whose picture has not arrived (`widgets::profile_chip`).
-    ProfileChip,
     /// One line of text that has not arrived (`widgets::skeleton_bar`, the Person page header).
     SkeletonBar,
     /// Artwork that has not arrived, as a swept sheet (`widgets::skeleton_sheet`).
@@ -174,7 +172,6 @@ impl Reason {
             Reason::CardSkeleton => "card-skeleton",
             Reason::CardGround => "card-ground",
             Reason::InfoPanelStill => "info-panel-still",
-            Reason::ProfileChip => "profile-chip",
             Reason::SkeletonBar => "skeleton-bar",
             Reason::SkeletonSheet => "skeleton-sheet",
             Reason::DetailSpinner => "detail-spinner",
@@ -213,7 +210,6 @@ impl Reason {
             Reason::CardSkeleton
             | Reason::CardGround
             | Reason::InfoPanelStill
-            | Reason::ProfileChip
             | Reason::PageSpinner
             | Reason::HeroLogoText
             | Reason::HeroLogoAbsent
@@ -654,7 +650,7 @@ mod tests {
             skeleton(Painter::root(), Reason::CardSkeleton, "/library/metadata/1/thumb", rect(), 8.0);
             ground(Painter::root(), Reason::CardGround, "/p", rect(), 8.0);
             flat(Painter::root(), Reason::InfoPanelStill, "", rect(), 8.0);
-            face(Painter::root(), Reason::ProfileChip, "/a", rect(), 8.0, theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
+            face(Painter::root(), Reason::SkeletonBar, "/a", rect(), 8.0, theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
         });
         assert_eq!(f.count, 4);
         assert_eq!(
@@ -663,7 +659,7 @@ mod tests {
                 (Reason::CardSkeleton, "/library/metadata/1/thumb"),
                 (Reason::CardGround, "/p"),
                 (Reason::InfoPanelStill, ""),
-                (Reason::ProfileChip, "/a"),
+                (Reason::SkeletonBar, "/a"),
             ]
         );
     }
