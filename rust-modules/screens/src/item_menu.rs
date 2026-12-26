@@ -419,7 +419,7 @@ fn build_card(
     // ---- and, only on a Continue Watching card, the row that takes it off the deck ----
     // Gated on the SHELF, not on the item: the action is meaningless anywhere else (nothing to
     // remove it from), and offering it on a Recently Added card would be a row that silently did
-    // nothing. `pms::hub_is_continue` is what the caller passes in.
+    // nothing.
     //
     // Last, after the watched toggle, because it is the only row here that removes something from
     // view — the destructive-ish end of the group, where a mis-hit is least likely.

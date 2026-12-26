@@ -303,8 +303,9 @@ fn publish_visible_commits_cw_when_the_focus_is_not_in_a_row() {
 #[test]
 fn publish_visible_holds_structural() {
     let _g = plx_base::testlock::serial();
-    for (first, staged) in [(first_build as fn(u16) -> SourceBuild, no_cards as fn(u16) -> SourceBuild),
-        (no_cards, first_build)] {
+    type Answer = fn(u16) -> SourceBuild;
+    let turns: [(Answer, Answer); 2] = [(first_build, no_cards), (no_cards, first_build)];
+    for (first, staged) in turns {
         let mut r = rig_of(vec![Box::new(first)]);
         r.stage(0, staged(r.slots[0]));
         let (gen, published) = (r.o.state.catalog_gen, r.rows());

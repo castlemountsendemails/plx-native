@@ -1448,8 +1448,7 @@ fn is_episode_shelf(items: &[PmsMovie]) -> bool {
 
 /// Is this the section's own Continue Watching row?
 ///
-/// **It is not `home.continue`**, and that is the whole reason this function exists rather than a
-/// call to `pms::hub_is_continue`: that id is the WHOLE-SERVER hub's and does not appear on this
+/// **It is not `home.continue`**: that id is the WHOLE-SERVER hub's and does not appear on this
 /// route at all. A per-section deck is `movie.inprogress.N` / `tv.inprogress.N`, or its
 /// `key=/hubs/sections/N/continueWatching/items` (§3a). Both are matched, because the id is the
 /// part a server could plausibly spell differently and the key is the route it must answer at.

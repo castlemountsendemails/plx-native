@@ -156,7 +156,7 @@ fn apply(
                 Some(stores.browse_run(command))
             }
             Fx::App(AppFx::Store(_, StoreCmd::Hubs(command))) => {
-                Some(stores.hubs.run_with_directory(command, directory).changed)
+                Some(stores.hubs.run(command).changed)
             }
             Fx::App(AppFx::Store(_, StoreCmd::Metadata(command))) => {
                 Some(stores.metadata.run(command))
