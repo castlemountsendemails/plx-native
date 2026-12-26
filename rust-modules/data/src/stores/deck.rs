@@ -619,7 +619,7 @@ mod tests {
         fn lane(&self) -> Lane {
             let mc = self.list(0, PAGE).unwrap();
             let rows: Vec<CwItem> = mc.metadata.iter().enumerate()
-                .filter_map(|(i, item)| row(sid(self.slot), item, i, &[])).collect();
+                .filter_map(|(i, item)| row(sid(self.slot), item, i)).collect();
             let key = |item: Option<&Metadata>| item.map_or_else(String::new, |item| clean(&item.rating_key));
             let more = mc.metadata.len() >= PAGE || mc.total_size as usize > mc.metadata.len();
             let mut lane = Lane::preview(&key(mc.metadata.first()), &key(mc.metadata.last()),
