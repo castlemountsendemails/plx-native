@@ -152,18 +152,21 @@ fn retired_library_entry_seeds_its_previous_section_card_and_viewport() {
     }
     let old_entry = d.nav.top_page().unwrap().id;
     let (item, _) = rig.library_selection(&d, old_entry, d.focus()).unwrap();
-    // OK on the rail item of the shared server's library.
-    nav_tab(&mut d, &mut rig, HomeTab::Library(2), None, None);
+    // OK on the shared server's library, in More's list on the rail.
+    rig.chrome.set_more_open(true);
+    reseat_top(&mut d, plx_ui::widgets::tab_key_more_row(2));
     let mut saves = Saves::default();
     for i in 80..120 {
+        let inputs = if i == 82 { script_key(Key::Ok, tick(i)) } else { vec![] };
         frame_with_tap(
             &mut d,
             &mut rig,
             AppArg::Library,
             tick(i),
-            vec![],
+            inputs,
             &mut saves,
         );
+        pump_navigation(&mut d, &mut rig);
     }
     assert!(saves.0.iter().any(|(target, cursor)| target.sid == item.sid
         && matches!(&cursor.at, plx_data::stores::browse::CursorAt::ItemKey { sid, rk, slot: 52 } if *sid == item.sid && rk == &item.rk)),
