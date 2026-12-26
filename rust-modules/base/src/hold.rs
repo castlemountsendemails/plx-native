@@ -12,18 +12,10 @@
 //! the band (`ui`) must apply the same one to know what is held, and neither may name the other
 //! (the same reason as [`tile`](crate::tile)). Both call this function, so there is one cut.
 
-/// Rows of a Library section's Recommended page that hold cards at once: the rows in
-/// view plus a margin. Every other row keeps its descriptor (identity, title, key, total, window
-/// offset, ledger, the count of cards it last showed) and publishes that many placeholder slots, so
-/// every row stays reachable and nothing is left off.
-///
-/// Bound on held cards: `HOLD_ROWS` x `MAX_SHELF_ITEMS` = 16 x 24 = 384,
-/// however many rows the server offers. Descriptors are a few hundred
-/// bytes each; they are the directory.
-///
-/// **The rule a screen's band has to keep:** the rows in view plus `2 * (HOLD_MARGIN + HOLD_SLACK)`
-/// (`ui::cards`) fit in `HOLD_ROWS`, or the store keeps less than the view needs.
-/// `ui::cards` states it as a compile-time assertion against this constant.
+/// Rows of a Library section's Recommended page that hold cards at once. Every other row keeps its
+/// descriptor and publishes placeholder slots, so all rows stay reachable. Held cards are bounded by
+/// `HOLD_ROWS` x `MAX_SHELF_ITEMS` = 16 x 24 = 384. The rows in view plus `2 * (HOLD_MARGIN + HOLD_SLACK)`
+/// (`ui::cards`) must fit in `HOLD_ROWS`, or the store keeps less than the view needs.
 pub const HOLD_ROWS: usize = 16;
 
 /// The held range as the store keeps it: at most [`HOLD_ROWS`] rows, centred on what the screen

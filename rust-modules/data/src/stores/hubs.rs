@@ -31,13 +31,11 @@ pub enum HubsCmd {
     /// not run out) is kept and made by a later tick; a failed quiet read backs off and asks no
     /// rediscovery. A sender need not gate it.
     RefetchSourceQuiet { sid: plx_plex::plex::ServerId },
-    /// Sent every frame by the application: may what is staged land now? Nothing staged does
-    /// nothing. `home_top_visible` is "Home is the page the person is looking at"; `focused_hub`
-    /// is the catalog row (the index `HubsView::hub` takes) the focus is in, if it is in a row;
-    /// `press_live` is "a press is armed". While Home is hidden the staged answer lands at once.
-    /// While it is visible it lands only if nothing the person is pointing at moves: the row
-    /// neither appears nor disappears, and its cards change only with the focus elsewhere and no
-    /// press armed.
+    /// Sent every frame: may what is staged land now? Nothing staged does nothing. `home_top_visible`
+    /// is whether Home is the page shown, `focused_hub` the catalog row the focus is in, and
+    /// `press_live` whether a press is armed. While Home is hidden the staged answer lands at once;
+    /// while visible it lands only if the row neither appears nor disappears and its cards change
+    /// only with the focus elsewhere and no press armed.
     Publish { home_top_visible: bool, focused_hub: Option<usize>, press_live: bool },
 }
 

@@ -187,9 +187,8 @@ fn a_same_slot_repoint_drops_the_old_flight_and_rearms_home() {
     plx_plex::plex::reset_servers_for_test();
 }
 
-/// The bug the fetch state machine exists for: a failed fetch used to commit an EMPTY catalog,
-/// so one unreachable moment blanked a populated Home for good. A failure must leave every one
-/// of the published cards exactly as it found them.
+/// A failed fetch must leave every published card exactly as it found them: committing an empty
+/// catalog would let one unreachable moment blank a populated Home.
 #[test]
 fn a_failed_landing_never_blanks_a_populated_home() {
     let _g = plx_base::testlock::serial();

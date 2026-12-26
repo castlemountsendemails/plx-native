@@ -1,4 +1,4 @@
-//! Plex library fetch/parse into the private catalog (was src/pms.c), read by the UI
+//! Plex library fetch/parse into the private catalog, read by the UI
 //! via the retained publication (`hubs_snapshot()` → `HubsView`) and movie()/hub_item().
 //! The fetch + JSON parse go through the typed `plx_plex::plex` client (serde DTOs) — no
 //! hand-built paths or `Value` scraping here.
@@ -34,13 +34,10 @@ use std::sync::{Arc, LazyLock, Mutex};
 pub mod record;
 pub mod initial;
 
-/// Cards one shelf holds at once: the size of a WINDOW over the row's listing, which the grid can
-/// address (the owned Home's `MAX_ITEMS` is this constant). It is not a limit on the row: past it
-/// the rest is reached by sliding the window (`stores::deck`).
-///
-/// The MERGED deck's window reaches it: three sources' Continue Watching is up to 36 cards. The home grid's focus ring and its OK dispatch clamp differently past this
-/// number — the ring stops at the last addressable card while the press opens whatever column the
-/// raw index names. Holding the window to this size keeps the two from ever disagreeing.
+/// Cards one shelf holds at once: the size of a WINDOW over the row's listing. The rest is reached by
+/// sliding the window (`stores::deck`). Three sources' merged Continue Watching can reach 36 cards. The
+/// focus ring stops at the last addressable card while OK opens the raw index, and the two clamp
+/// differently past this count, so the window is held to it.
 pub const MAX_SHELF_ITEMS: usize = 24;
 
 pub const KIND_COLLECTION: c_int = 4;
@@ -678,15 +675,10 @@ fn request_refetch_hubs(state: &mut PmsState, adapter: &Arc<PmsAdapter>,
     endpoints
 }
 
-/// Apply `edit` ([`ViewEdit`]) to every Continue Watching card `at` covers and re-commit Home. Returns
-/// whether anything matched. **MAIN THREAD** — it rebuilds the catalog the UI holds `&'static` rows
-/// out of.
-///
-/// It edits each source's own last PROJECTION and re-runs the pure [`merge`], rather than splicing
-/// the committed catalog, so the lanes and the published row cannot disagree.
-///
-/// This is one half of a pair and is useless alone: it is what the user SEES, and the refetch the
-/// write's landing kicks is what the server SAYS. Where they disagree the refetch wins, silently.
+/// Apply `edit` to every Continue Watching card `at` covers and re-commit Home. Returns whether
+/// anything matched. **MAIN THREAD**: it rebuilds the catalog the UI holds `&'static` rows out of.
+/// It edits each source's last projection and re-merges, so the lanes and the published row agree.
+/// The refetch the write kicks off is what the server says, and it wins silently where they differ.
 fn edit_item(state: &mut PmsState, at: &ViewAt, edit: ViewEdit) -> bool {
     // Same test-only catalog guard as `request_refetch_hubs` — the catalog is `PmsState`, a
     // field of the per-`Bridge` `HubsStore`, not a crate-global; see `lib.rs::testlock` and D5.
@@ -1041,11 +1033,9 @@ fn shift(old: &HomeCatalog, new: &HubBuild) -> Shift {
 }
 
 /// `HubsCmd::Publish`: lands what quiet reads staged when nothing the person is looking at moves.
-/// Home covered: everything lands at once. Home showing: the row appearing or disappearing waits,
-/// and changed cards wait while the focus is on the row or a press is live; anything else lands. The
-/// decision is made on the catalog the staged answers would build, so it is data here and not a
-/// rule each screen repeats. A verdict to wait is remembered against what it judged and not made
-/// again until one of those moves.
+/// Home covered lands everything at once. Home showing, the row appearing or disappearing waits, and
+/// changed cards wait while the focus is on the row or a press is live. The verdict is made on the
+/// catalog the staged answers would build, and a verdict to wait is remembered until its inputs move.
 fn publish_staged(state: &mut PmsState, home_top_visible: bool,
     focused_hub: Option<usize>, press_live: bool) {
     if !has_staged(state) { return; }
@@ -1115,16 +1105,11 @@ fn with_lookahead(build: &mut SourceBuild, sid: ServerId,
     let _ = deck::read_ahead(sid, &mut build.lane, MAX_SHELF_ITEMS, list);
 }
 
-/// **A card a hub row can show: a type the product lists, with a poster.** The ONE rule every place
-/// a hub row becomes a card reads (Home's deck, the Library's Recommended shelves and the sliding
-/// window's two reads), so they cannot disagree about which item is a card.
-///
-/// **A title is not on the list.** A real PMS can send an empty `title` (a season 0 nobody named),
-/// and an item the server left unnamed is still an item a household can open: a caption names a
-/// tile by what it IS when the server gave it nothing else (`caption_policy::identity_line`: a
-/// season "Specials" or "Season N", an episode its address or "Episode", a movie "Movie"). Dropping
-/// the row for want of a title made an untitled season vanish from "Recently Added Seasons" and
-/// reappear the moment it was titled.
+/// **A card a hub row can show: a type the product lists, with a poster.** Every place a hub row
+/// becomes a card (Home's deck, the Library's Recommended shelves, the sliding window's reads) uses
+/// this rule, so they agree on which item is a card.
+/// **A title is not required.** A PMS can send an empty `title`, and the caption then names the item
+/// by identity (`caption_policy::identity_line`), so an untitled season stays on its shelf.
 pub(crate) fn shelf_card(it: &plx_plex::plex::Metadata, sid: ServerId) -> Option<PmsMovie> {
     if !listable(&it.kind) { return None; }
     let m = parse_item(it, sid);
@@ -1133,15 +1118,10 @@ pub(crate) fn shelf_card(it: &plx_plex::plex::Metadata, sid: ServerId) -> Option
 
 /// The Continue Watching deck of `out`, from the dedicated hub.
 fn project_deck(out: &mut SourceBuild, cw: &plx_plex::plex::MediaContainer, sid: ServerId) {
-    // Continue Watching comes from the **dedicated** `/hubs/continueWatching` hub, not from
-    // `/hubs`'s `home.continue` / `home.ondeck` pair: the dedicated hub already IS the row the
-    // official app shows, which the pair would have to be merged by hand to reproduce.
-    //
-    // The reason it has to be the dedicated one, though, is `removeFromContinueWatching`: measured on
-    // PMS 1.43.3, that action hides an item from `/hubs/continueWatching` and from `home.ondeck` but
-    // **NOT** from `home.continue` (see `plex::Client::remove_from_continue_watching`). Built from the
-    // pair, this shelf would keep drawing a card the server had been told to hide, and the context
-    // menu's Remove row would look broken while the server had done exactly as asked.
+    // Continue Watching is the dedicated `/hubs/continueWatching` hub, the row the official app shows,
+    // not the `home.continue` / `home.ondeck` pair of `/hubs`. On PMS 1.43.3 `removeFromContinueWatching`
+    // hides an item from the dedicated hub and `home.ondeck` but not `home.continue` (measured; see
+    // `plex::Client::remove_from_continue_watching`), so the pair would keep drawing a removed card.
     for hub in cw.hub.iter() {
         out.cw = hub
             .metadata
@@ -1204,18 +1184,11 @@ pub fn allot(budget: usize, want: &[usize]) -> Vec<usize> {
     out
 }
 
-/// Merge every source's last good projection into the one catalog/hubs pair the UI reads.
-/// PURE — no statics, no I/O — which is what makes the ordering gradeable on the host.
-///
-/// Home is **Continue Watching**, merged across every source and sorted by `lastViewedAt`
-/// descending, so a borrowed item holds first position exactly when the owner watched it last. It
-/// carries no annotation. This is the official client's own shape: the owner's screenshots show a
-/// friend's two films sitting BETWEEN their own three, in one row.
-///
-/// A source that has never answered contributes nothing at all. One that answered and has since
-/// failed keeps the cards it last had, which is the other half of the same rule — a transient
-/// failure must not blank a populated Home, and a source that is really gone leaves the ROSTER,
-/// which is what drops its cards.
+/// Merge every source's last good projection into the one catalog/hubs pair the UI reads. PURE: no
+/// statics, no I/O, which is what makes the ordering gradeable on the host. Home is **Continue
+/// Watching**, merged across every source by `lastViewedAt` descending, with no annotation, as the
+/// official client does. A source that never answered contributes nothing. One that failed keeps its
+/// last cards, so a transient failure cannot blank Home, and a source that leaves the roster takes its cards with it.
 fn merge(srcs: &[Src]) -> HubBuild {
     let live: Vec<&SourceBuild> = srcs.iter().filter_map(|s| s.last.as_ref()).collect();
     // Once the deck is placed it is the merge of every server's lane window (`stores::deck`); before
@@ -1294,13 +1267,10 @@ struct Src {
     /// pointer and credential generation are part of the source identity too.
     client: Option<&'static plx_plex::plex::Client>,
     token_gen: u32,
-    /// **The CREDIT** for this source — `plex::servers::owner_credit`'s answer. `"friend"` for a
-    /// borrowed server; **empty when there is nobody to credit**, which is our own server, the
-    /// household's own server whichever Plex Home profile is watching, and a share plex.tv never
-    /// named. Read from the registry at [`sync_roster`] time, never inside a worker.
-    ///
-    /// [`roster`] groups the uncredited ones first, so an empty string also orders Home: at a tie
-    /// our own card leads.
+    /// The credit for this source, from `plex::servers::owner_credit`: `"friend"` for a borrowed
+    /// server, empty when there is nobody to credit (our own server whichever Plex Home profile is
+    /// watching, or a share plex.tv never named). Read at [`sync_roster`] time, never in a worker.
+    /// [`roster`] groups uncredited sources first, so an empty credit also orders Home: at a tie our own card leads.
     handle: String,
     state: HubState,
     /// Single flight, PER SOURCE. Cleared only where a landing is taken, where the spawn was
@@ -1451,9 +1421,8 @@ fn refresh_src_lifecycle(s: &mut Src) -> bool {
     true
 }
 
-// The source table and the roster fingerprint (SRCS/SEEN/SEEN_FACTS) live as `PmsState` fields
-// now — `state.srcs`/`state.seen`/`state.seen_facts` — rebuilt from the roster by `sync_roster`;
-// main-thread only, so no lock is needed.
+// The source table and roster fingerprint are `PmsState` fields (`srcs`, `seen`, `seen_facts`),
+// rebuilt by `sync_roster` on the main thread, so no lock is needed.
 
 /// One adapter resource and the logical identity under which this arrival knows it.
 #[derive(Clone, Copy)]
@@ -1589,10 +1558,8 @@ fn roster() -> Vec<(ServerId, String)> {
 }
 
 /// A cheap fingerprint of what [`roster`] would return, so [`sync_roster`] can skip the rebuild on
-/// the frames — almost all of them — where nothing has changed.
-///
-/// The registry's exact roster generation. Count was insufficient: replacing active slot 1 with
-/// slot 2 leaves the same number and otherwise aliases the old roster forever.
+/// most frames. It is the registry's exact roster generation, since a count cannot tell rosters
+/// apart: replacing active slot 1 with slot 2 leaves the count the same.
 fn roster_key() -> u64 {
     u64::from(plx_plex::plex::server_roster_gen())
 }
@@ -1673,23 +1640,11 @@ fn sync_roster(state: &mut PmsState) {
     }
 }
 
-/// Install a finished merge — the whole post-mutation ritual, not just the stores.
-///
-/// Catalog and hub row publish as one immutable snapshot. The generation moves on EVERY
-/// publication, including optimistic edits and roster changes, so retained views can refresh.
-/// Home's legacy focus self-clamps at its read accessors, and
-/// `idle::invalidate` repaints a screen that may have settled — a shelf gaining or losing a card
-/// has no spring behind it, so nothing else would report the change to the frame gate.
-///
-/// Those two used to be the CALLER's to remember, and the five commit sites did not agree: three
-/// performed the pair, one legacy synchronous hub path reconciled only through a wrapper its other
-/// caller bypassed, and [`reset`] did neither. What kept that last omission from being visible is that
-/// `reset`'s one production caller routes away from the detail page first — not any property of
-/// `reset`. A ritual every caller must repeat is the defect class, so it lives here, where a new
-/// commit site cannot forget it and no site has to be checked against the others.
-///
-/// MAIN THREAD, and callers release the [`SRCS`] guard first: the re-selection re-enters this
-/// module ([`index_of_rk`]) to walk the catalog just replaced.
+/// Install a finished merge: the whole post-mutation ritual, not just the stores. The catalog and hub
+/// row publish as one immutable snapshot, and the generation moves on every publication, including
+/// optimistic edits and roster changes. `idle::invalidate` also repaints a screen that may have settled:
+/// a shelf gaining or losing a card has no spring to report it to the frame gate. MAIN THREAD. The
+/// re-selection re-enters this module ([`index_of_rk`]) to walk the catalog just replaced.
 fn commit(state: &mut PmsState, build: HubBuild) -> c_int {
     let (items, hubs) = build;
     let n = items.len();
@@ -2207,8 +2162,8 @@ fn edit_every_test_deck(state: &mut PmsState, edit: impl Fn(&mut Vec<Arc<PmsMovi
     commit(state, build);
 }
 
-/// Test hook: put the store in a known place — one source in `state`, having answered with `items`
-/// rows. Home's read-out is a pure projection of that pair, and the states a host test
+/// Test hook: seats one source in `state` as having answered with `items` rows. Home's read-out is a
+/// pure projection of that pair.
 #[cfg(any(test, feature = "test-support"))]
 pub fn seed_for_test(state: &mut PmsState, adapter: &Arc<PmsAdapter>, items: usize, hub_state: HubState) {
     plx_base::testlock::assert_held("the pms hub catalog (seed_for_test)");

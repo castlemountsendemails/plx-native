@@ -1,5 +1,4 @@
-//! `held_keys`: the cards Home shows (layer-2 L2-5), which a re-read of the page asks the server
-//! about.
+//! `held_keys`: the cards Home shows, which a re-read of the page asks the server about.
 
 use super::*;
 use crate::stores::HeldKeys;

@@ -39,26 +39,11 @@ impl Client {
         self.get_json(&hub_page_path(key, start, size))
     }
 
-    /// GET /hubs/sections/{sectionId}?count=… — **one LIBRARY's own shelves**, in the order the
-    /// server's owner arranged them in *Plex Web → Manage → Libraries → Library Recommended*.
-    ///
-    /// Scoped to a section, it quotes the owner's own table. Verified live against PMS 1.43.3 on 2026-09-05 — `docs/pms-api.md` §3a is the record,
-    /// and five of its findings contradict `docs/plex-openapi.json`. The three that decide code
-    /// here:
-    ///
-    /// * **Items are EMBEDDED** in each hub's `Metadata[]`. The spec's own example shows a nonzero
-    ///   `size` with an empty array, which would have meant a second request per shelf; that is an
-    ///   artifact of the example.
-    /// * **Empty hubs are still returned**, with `size: 0`, and on a sparse library that is most of
-    ///   them — one movie section answered with 6 hubs of which 5 were empty. A caller that draws
-    ///   what it is given draws five headings over nothing, so dropping them is required.
-    /// * **`onlyTransient` is a no-op on this server**, so it is not sent. `count` is
-    ///   items-per-hub (default 6) and never changes how many hubs come back.
-    ///
-    /// **And two hubs change identity between requests** — the genre and actor/director shelves
-    /// rotate their subject on every call, sometimes answering empty and vanishing from the drawn
-    /// set. A refetch legitimately returns a different shelf count and different ids with nothing
-    /// changed on the server, which is a fact about this endpoint rather than about any caller.
+    /// GET /hubs/sections/{sectionId}: one library's own shelves, in the owner's Library Recommended
+    /// order (verified live against PMS 1.43.3; `docs/pms-api.md` §3a). Items are embedded in each
+    /// hub's `Metadata[]`. Empty hubs come back with `size: 0` and callers must drop them. `onlyTransient`
+    /// is a no-op here and is not sent; `count` is items per hub. The genre and actor/director shelves
+    /// rotate their subject per call, so a refetch can return a different shelf count.
     pub fn library_hubs(&self, section_key: i64, count: i64) -> Option<MediaContainer> {
         self.get_json(&library_hubs_path(section_key, count))
     }

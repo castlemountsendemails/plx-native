@@ -152,26 +152,11 @@ pub fn hold_band((lo, hi): (usize, usize), len: usize) -> (usize, usize) {
     (lo.saturating_sub(HOLD_MARGIN), (hi + HOLD_MARGIN).min(len - 1))
 }
 
-/// The hold band a screen sends its store (`LibraryWork::HubHold`), with
-/// hysteresis. The store gives the cards of every row outside the band up and reads the ones that
-/// enter it again, so a band that follows the view row by row costs a release, a rebuild of the
-/// catalog and a read per press. This one speaks only when the rows the store KEPT of the band it
-/// last sent no longer cover [`hold_band`] of the rows in view, and then asks for [`HOLD_SLACK`]
-/// rows more each side, so a walk down a long page sends one band per [`HOLD_SLACK`] rows. The rows
-/// in view have [`HOLD_MARGIN`] held beyond them whenever they fit the store's bound (the rule
-/// asserted above); the slack is on top of that, which is what keeps this from being a cap: the
-/// band moves with the view and every row stays reachable.
-///
-/// **What the store kept, not what was asked.** A store keeps at most [`plx_base::hold::HOLD_ROWS`]
-/// rows of a band, cut by [`plx_base::hold::clamp_hold`] (the very function the store applies, so
-/// there is one cut for every caller). Coverage is judged against that cut: a screen whose focus is
-/// far from the rows on screen (BACK to the top while the view glides up from row 20, the focused
-/// row folded into `seen`) asks for more rows than are kept, the store keeps the middle of them,
-/// and the rows beyond stay released. Judged against the ask, the band would call them covered and
-/// say nothing more; judged against the cut, it asks again as the glide shortens the span until the
-/// rows in view are held. It is not asked again for a band the store would keep exactly as it keeps
-/// the one it has (a span too tall for any band), which would flood the store with the same cut.
-///
+/// The hold band a screen sends its store (`LibraryWork::HubHold`), with hysteresis. It speaks only when
+/// the rows the store kept of its last band stop covering [`hold_band`] of the rows in view, and then
+/// asks for [`HOLD_SLACK`] rows more each side. Coverage is judged against the cut the store made
+/// (`plx_base::hold::clamp_hold`), not the ask, so a far-off focus keeps asking until the rows in view
+/// are held. A band the store would cut to the one it already holds is not sent again.
 /// **What a band costs the store.** A walk down a page sends one band per `HOLD_SLACK + 1` rows (the
 /// band reaches `HOLD_MARGIN + HOLD_SLACK` past the view and is sent again once the view uses up
 /// the slack). The store takes a changed band as its signal to ask again for rows whose reload

@@ -521,16 +521,11 @@ else
   fail "search-owner: retired Search compatibility surface returned"
 fi
 
-# hubs-owner: Home's hub catalog model (`PmsState`) and its rotated worker mailbox/minter
-# (`Arc<PmsAdapter>`) belong to one `HubsStore` per Bridge (`app/bridge.rs`'s `hubs_run`/
-# `hubs_snapshot`, `app/bootstrap.rs`'s `HomeIo::hubs`). Zero tolerance, no
-# allowlist: any free process-wide selector or module-level dispatcher reconnects those owners and
-# lets an unaddressed reset or landing cross the Bridge boundary — exactly the pre-port shape
-# `crate::stores::hubs::apply`/`apply_with_directory`/`controlled`/`controlled_with_directory` had,
-# each a free function reading/writing process-wide `pms.rs` statics instead of one owner's
-# `PmsState`/`Arc<PmsAdapter>` pair. `hubs_snapshot`/`run`/`land`/`tick`/
-# `controlled_work` are deliberately NOT listed: `pms.rs` keeps the current explicit-parameter architecture, taking
-# `state`/`adapter` in, exactly like search's own `reset(state, adapter)`.
+# hubs-owner: `PmsState` and `Arc<PmsAdapter>` belong to one `HubsStore` per Bridge. Zero tolerance,
+# no allowlist: a free process-wide selector or dispatcher (the pre-port `stores::hubs::apply`/
+# `controlled` shape) lets an unaddressed reset or landing cross the Bridge boundary.
+# `hubs_snapshot`/`run`/`land`/`tick`/`controlled_work` are not listed: they take `state`/`adapter`
+# as explicit parameters, as search's `reset(state, adapter)` does.
 hubs_facades='apply|apply_with_directory|controlled|controlled_with_directory'
 hubs_selectors='RESULTS|NEXT_REQUEST|HUB_GEN|CATALOG_GEN|LAST_SECTIONS_GEN|ACTIVE|OWNER|LEGACY_ADAPTER'
 hubs_owner_matches=$({
@@ -649,29 +644,11 @@ while IFS= read -r f; do
 done < <(grep -rlE --include='*.rs' "$MUTATORS" "$SRC_UI" "$SRC_MACHINE" "$SRC_APPKIT" "$SRC_SCREENS" "$SRC/app" "$SRC_MEDIA/route" "$SRC_MEDIA/player" "$SRC/dev" 2>/dev/null | sort)
 if [ "$mut_bad" -eq 0 ]; then ok "mutators"; else fail "mutators: $mut_bad line(s) call a store mutator directly (use the owner's run/step method, e.g. Bridge::<store>_run)"; fi
 
-# mutators-visibility (D3): the call-site rule above can only ever prove "nobody currently calls
-# this directly" — it says nothing about whether they COULD. This reads the DECLARATION line of
-# every real mutator in its OWNING legacy module (one file, not a tree-wide name search: `open`,
-# `close`, `clear`, `reset`, `request` are common enough method names elsewhere in the crate that
-# a name-only tree scan would drown in unrelated `impl` methods) and fails if it is anything
-# looser than private. `browse::section_hubs`'s five are `pub(super)`, genuinely tighter than
-# private-to-crate-root since its parent is `browse`, a real module — the regex below only matches
-# a bare `pub`/`pub(crate)`, so a `pub(super)` declaration is correctly invisible to it.
-#
-# Deliberately EXCLUDED, both documented here rather than silently absent:
-#   - PUMP/landing doors (`pump`, `tick`, `land`, `discover_pump`, `take_landed_views`/`take_landed`) stay
-#     `pub(crate)` BY DESIGN — the sanctioned door between a store and the module `stores::<store>`
-#     wraps, not a mutator a screen has any business calling (`docs/stores-as-machines.md`).
-#   - `metadata::alt_stand_in` — the census flagged it as "MUTATOR-adjacent" by name alone; it
-#     touches no crate-global state at all, a pure `Vec<AltCopy>` builder
-#     `screens/alt_sources_tests.rs` calls directly to grade its own shape.
-# No other exceptions: `pms::reset` (once tracked as an open item — `app/bridge.rs` and
-# `app/recorder.rs` still called it directly from their own `#[cfg(test)] mod`s) is closed, routed
-# through `HubsStore::run` (the variant and `pms::run`'s arm both already
-# existed) and narrowed to private like every other `pms.rs` mutator.
-# One "<file>|<space-separated fn list>" entry per store — a plain array, not `declare -A`: the
-# script's own shebang is `env bash` and the dev Mac's `/bin/bash` is 3.2 (Apple ships nothing
-# newer over the GPLv3 boundary), which has no associative arrays at all.
+# mutators-visibility (D3): reads each real mutator's declaration in its owning module and fails if it
+# is looser than private. Excluded by design: the pump/landing doors (`pump`, `tick`, `land`, ...)
+# stay `pub(crate)`, `metadata::alt_stand_in` touches no global state, and `pms::reset` is private,
+# reached through `HubsStore::run`. `browse::section_hubs`'s `pub(super)` items are invisible to the regex.
+# One "<file>|<fn list>" entry per store; a plain array, since macOS `/bin/bash` 3.2 has no `declare -A`.
 MUT_FNS_TABLE=(
   "browse/mod.rs|set_cur note_library_choice kick_letters kick_genres want save_cursor set_sort_by_key set_sort set_unwatched set_genre_by_id set_genre retry_cur_source retry_source recheck_shares apply_pins toggle_pin record_pins retry_discovery reset set_watched_local"
   "browse/section_hubs.rs|kick commit_staged invalidate_all invalidate set_watched_local left_the_deck"

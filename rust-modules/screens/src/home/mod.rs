@@ -513,12 +513,10 @@ impl HomeScreen {
         self.items[index].elem
     }
 
-    /// Project the published catalog onto the page's rows, keys and shelves. **The cost follows the
-    /// change, not the catalog**: a row whose identity, title and cards are the ones it was
-    /// projected from keeps its projection, its shelf and its entries in `elem_at` untouched, so a
-    /// landing that changes two of 170 rows registers and maps two rows. A row inserted or removed
-    /// above the rest moves them, and then every row from there on is projected again (`last_row`
-    /// is where a card's key remembers it sat).
+    /// Project the published catalog onto the page's rows, keys and shelves. The cost follows the
+    /// change: a row whose identity, title and cards are unchanged keeps its projection, shelf and
+    /// `elem_at` entries, so a landing that changes two of 170 rows touches two rows. A row inserted
+    /// or removed above the rest moves them, and every row from there on is projected again.
     fn sync_catalog<H: HomeLike>(&mut self, cx: &Cx<'_, H>) {
         let view = H::hubs(cx);
         if self.projected_generation == Some(view.generation) {

@@ -416,16 +416,10 @@ fn build_card(
         &m.title,
     );
 
-    // ---- and, only on a Continue Watching card, the row that takes it off the deck ----
-    // Gated on the SHELF, not on the item: the action is meaningless anywhere else (nothing to
-    // remove it from), and offering it on a Recently Added card would be a row that silently did
-    // nothing.
-    //
-    // Last, after the watched toggle, because it is the only row here that removes something from
-    // view — the destructive-ish end of the group, where a mis-hit is least likely.
-    //
-    // This hides the item from the deck and leaves its resume point intact. Panel sizing follows
-    // the translated action, so the destination remains readable before confirming.
+    // ---- Continue Watching card only: the row that removes it from the deck ----
+    // Gated on the shelf, since only the deck has something to remove it from. Placed last, after the
+    // watched toggle, as the only row here that takes the item out of view.
+    // It hides the item from the deck and keeps its resume point.
     sec = sec.item_if(
         from_deck,
         ItemRow::RemoveFromDeck,

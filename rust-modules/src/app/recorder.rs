@@ -2365,12 +2365,10 @@ mod tests {
         // moving main's census (0x4687_2768_0762_9a4d, above; 0x3b46_89f3_2380_2be7 before the
         // collections member count) to 0xa1e4_897f_3373_3a4e.
         //
-        // **A collection shelf's total moved it to 0x68eb_d05d_f046_ba72.** A Home shelf and a hub
-        // row carried the hub's `totalSize` (the linked heading's "· N"), in both the hubs record
-        // and the hubs initial state.
+        // **A collection shelf's total moved it to 0x68eb_d05d_f046_ba72**: a Home shelf and a hub row
+        // carried the hub's `totalSize` in the hubs record and the hubs initial state.
         //
-        // **Home keeping only Continue Watching moves it to this value.** The hubs record, the
-        // hubs initial state and a page admission no longer carry the other rows.
+        // **Home keeping only Continue Watching moves it to this value**: neither record carries the other rows.
         assert_eq!(plx_ui::rec::state_fp(APP_SHAPES), 0xba6f_6c90_28b6_450c);
     }
 

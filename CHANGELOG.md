@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.3] - 2026-12-25
+
+### Removed
+- Home no longer downloads the rows it stopped showing (the banner and every row but Continue Watching), so it asks your server for less. Nothing should look different. Not yet tried on a device. Shared code: the LG app gets the same.
+
 ## [1.3.2] - 2026-12-25
 
 ### Updated
