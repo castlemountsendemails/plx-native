@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.1] - 2026-12-25
+
+### Removed
+- Home's empty, error and loading screens no longer have the old banner's dark gradient behind them. Not yet tried on a device. Shared code: the LG app gets the same.
+
 ## [0.2.50] - 2026-12-25
 
 ### Fixed
