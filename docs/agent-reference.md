@@ -2414,8 +2414,7 @@ path. Never run only this one before a release. `tests/README.md` has the tier t
   (`flat:<L*>`, `ramp`, `edge`, `checker:<px>`, `lines:<px>`, `hbars:<px>`, `hue[:L*]`, `rainbow[:L*]`,
   `solid:<deg>[:L*]`), drawn as page content so it is exactly what the tab track samples and what
   the backdrop blur sources. The remote token **`pat:<spec>`** changes it live, which is what makes a
-  graded ladder one scripted run instead of a dozen launches that each land on a different hero;
-  `tools/glass-patterns.py` drives that ladder and assembles the contact sheets. It exists because
+  graded ladder one scripted run instead of a dozen launches that each land on a different hero. It exists because
   judging a glass material against whatever poster the hero happened to be showing is not
   repeatable — the hero advances on its own clock and two simulators launched together drift apart
   within seconds — and two comparisons were silently mis-paired that way before it did.

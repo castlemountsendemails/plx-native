@@ -3975,9 +3975,8 @@ impl GlassRim {
 ///
 /// So this exists because the values are a judgement about a picture, and a judgement about a picture is made by
 /// putting the ladder side by side. Absent, the returned params are byte-identical to the variant's
-/// own. Read once per process, so a simulator instance is one capture of one rung —
-/// `tools/glass-patterns.py --lens "off:2,0,0 b:12,12,0 c:12,24,0"` launches one per rung and
-/// drives them in lockstep over the same grounds, which is how 12/24 was picked — over
+/// own. Read once per process, so a simulator instance is one capture of one rung.
+/// 12/24 was picked from rungs driven in lockstep over the same grounds —
 /// `checker:96`, `hbars:64` and `edge`, the three grounds coarse enough to survive the blur.
 #[cfg(feature = "devtriggers")]
 fn swept() -> Option<(f32, f32, [f32; 4], Option<f32>, Option<f32>)> {
