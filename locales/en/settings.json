@@ -153,13 +153,13 @@
     "description": "Settings, account, onboarding or privacy UI: settings.onboard.failed_reason"
   },
   "settings.onboard.copy": {
-    "value": "Choose the libraries this television shows. Your favorites fill Home's shelves and the Library's own tabs; Settings lists every one you have.",
+    "value": "Choose the libraries this television shows. Your favorites appear in the side menu; Continue Watching on Home includes every library. Settings lists every one you have.",
     "description": "Settings, account, onboarding or privacy UI: settings.onboard.copy"
   },
   "settings.onboard.shared": {
     "value": {
-      "one": "{names} has shared libraries with you. Pick your favorites — they are what Home and the Library show, and you can change them in Settings whenever you like.",
-      "other": "{names} have shared libraries with you. Pick your favorites — they are what Home and the Library show, and you can change them in Settings whenever you like."
+      "one": "{names} has shared libraries with you. Pick your favorites — they are what the side menu shows, and you can change them in Settings whenever you like.",
+      "other": "{names} have shared libraries with you. Pick your favorites — they are what the side menu shows, and you can change them in Settings whenever you like."
     },
     "description": "Settings, account, onboarding or privacy UI: settings.onboard.shared",
     "args": {

@@ -39,11 +39,11 @@
   "settings.retry": "Riprova",
   "settings.onboard.failed": "Impossibile caricare le librerie",
   "settings.onboard.failed_reason": "Controlla la connessione e riprova.",
-  "settings.onboard.copy": "Scegli le librerie mostrate da questo televisore. Le tue preferite riempiono gli scaffali della Home e le schede della Libreria; Impostazioni le elenca tutte.",
+  "settings.onboard.copy": "Scegli le librerie mostrate da questo televisore. Le tue preferite compaiono nel menu laterale; «Continua a guardare» nella Home include tutte le librerie. Impostazioni le elenca tutte.",
   "settings.onboard.shared": {
-    "one": "{names} ha condiviso delle librerie con te. Scegli le tue preferite: sono ciò che Home e la Libreria mostrano, e potrai modificarle in Impostazioni quando vuoi.",
-    "many": "{names} hanno condiviso delle librerie con te. Scegli le tue preferite: sono ciò che Home e la Libreria mostrano, e potrai modificarle in Impostazioni quando vuoi.",
-    "other": "{names} hanno condiviso delle librerie con te. Scegli le tue preferite: sono ciò che Home e la Libreria mostrano, e potrai modificarle in Impostazioni quando vuoi."
+    "one": "{names} ha condiviso delle librerie con te. Scegli le tue preferite: sono ciò che il menu laterale mostra, e potrai modificarle in Impostazioni quando vuoi.",
+    "many": "{names} hanno condiviso delle librerie con te. Scegli le tue preferite: sono ciò che il menu laterale mostra, e potrai modificarle in Impostazioni quando vuoi.",
+    "other": "{names} hanno condiviso delle librerie con te. Scegli le tue preferite: sono ciò che il menu laterale mostra, e potrai modificarle in Impostazioni quando vuoi."
   },
   "settings.onboard.names": "{names} e {last}",
   "settings.language.title": "Lingua",

@@ -39,11 +39,11 @@
   "settings.retry": "Tentar novamente",
   "settings.onboard.failed": "Não foi possível carregar as bibliotecas",
   "settings.onboard.failed_reason": "Verifique a ligação e tente novamente.",
-  "settings.onboard.copy": "Escolha as bibliotecas que este televisor mostra. As suas favoritas preenchem as prateleiras do Início e os separadores da Biblioteca; as Definições listam todas as que tem.",
+  "settings.onboard.copy": "Escolha as bibliotecas que este televisor mostra. As suas favoritas aparecem no menu lateral; «Continuar a ver» no Início inclui todas as bibliotecas. As Definições listam todas as que tem.",
   "settings.onboard.shared": {
-    "one": "{names} partilhou bibliotecas consigo. Escolha as suas favoritas — são as que o Início e a Biblioteca mostram, e pode alterá-las nas Definições sempre que quiser.",
-    "many": "{names} partilharam bibliotecas consigo. Escolha as suas favoritas — são as que o Início e a Biblioteca mostram, e pode alterá-las nas Definições sempre que quiser.",
-    "other": "{names} partilharam bibliotecas consigo. Escolha as suas favoritas — são as que o Início e a Biblioteca mostram, e pode alterá-las nas Definições sempre que quiser."
+    "one": "{names} partilhou bibliotecas consigo. Escolha as suas favoritas — são as que o menu lateral mostra, e pode alterá-las nas Definições sempre que quiser.",
+    "many": "{names} partilharam bibliotecas consigo. Escolha as suas favoritas — são as que o menu lateral mostra, e pode alterá-las nas Definições sempre que quiser.",
+    "other": "{names} partilharam bibliotecas consigo. Escolha as suas favoritas — são as que o menu lateral mostra, e pode alterá-las nas Definições sempre que quiser."
   },
   "settings.onboard.names": "{names} e {last}",
   "settings.language.title": "Idioma",

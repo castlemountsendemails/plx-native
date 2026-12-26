@@ -38,10 +38,10 @@
   "settings.retry": "Erneut versuchen",
   "settings.onboard.failed": "Mediatheken konnten nicht geladen werden",
   "settings.onboard.failed_reason": "Prüfe die Verbindung und versuche es erneut.",
-  "settings.onboard.copy": "Wähle die Mediatheken, die dieser Fernseher zeigt. Deine Favoriten füllen die Regale auf der Startseite und die Tabs der Mediathek; in den Einstellungen findest du alle, die du hast.",
+  "settings.onboard.copy": "Wähle die Mediatheken, die dieser Fernseher zeigt. Deine Favoriten erscheinen im Seitenmenü; „Weiterschauen“ auf der Startseite umfasst alle Mediatheken. In den Einstellungen findest du alle, die du hast.",
   "settings.onboard.shared": {
-    "one": "{names} hat Mediatheken mit dir geteilt. Wähle deine Favoriten – sie bestimmen, was Startseite und Mediathek zeigen, und du kannst sie jederzeit in den Einstellungen ändern.",
-    "other": "{names} haben Mediatheken mit dir geteilt. Wähle deine Favoriten – sie bestimmen, was Startseite und Mediathek zeigen, und du kannst sie jederzeit in den Einstellungen ändern."
+    "one": "{names} hat Mediatheken mit dir geteilt. Wähle deine Favoriten – sie bestimmen, was das Seitenmenü zeigt, und du kannst sie jederzeit in den Einstellungen ändern.",
+    "other": "{names} haben Mediatheken mit dir geteilt. Wähle deine Favoriten – sie bestimmen, was das Seitenmenü zeigt, und du kannst sie jederzeit in den Einstellungen ändern."
   },
   "settings.onboard.names": "{names} und {last}",
   "settings.language.title": "Sprache",

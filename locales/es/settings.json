@@ -39,11 +39,11 @@
   "settings.retry": "Reintentar",
   "settings.onboard.failed": "No se pudieron cargar las bibliotecas",
   "settings.onboard.failed_reason": "Comprueba la conexión e inténtalo de nuevo.",
-  "settings.onboard.copy": "Elige las bibliotecas que muestra este televisor. Tus favoritas aparecen en Inicio y en las pestañas de Biblioteca; Ajustes muestra todas.",
+  "settings.onboard.copy": "Elige las bibliotecas que muestra este televisor. Tus favoritas aparecen en el menú lateral; «Continuar viendo» en Inicio incluye todas las bibliotecas. Ajustes muestra todas.",
   "settings.onboard.shared": {
-    "one": "{names} ha compartido bibliotecas contigo. Elige tus favoritas: aparecen en Inicio y Biblioteca y puedes cambiarlas en Ajustes cuando quieras.",
-    "many": "{names} han compartido bibliotecas contigo. Elige tus favoritas: aparecen en Inicio y Biblioteca y puedes cambiarlas en Ajustes cuando quieras.",
-    "other": "{names} han compartido bibliotecas contigo. Elige tus favoritas: aparecen en Inicio y Biblioteca y puedes cambiarlas en Ajustes cuando quieras."
+    "one": "{names} ha compartido bibliotecas contigo. Elige tus favoritas: aparecen en el menú lateral y puedes cambiarlas en Ajustes cuando quieras.",
+    "many": "{names} han compartido bibliotecas contigo. Elige tus favoritas: aparecen en el menú lateral y puedes cambiarlas en Ajustes cuando quieras.",
+    "other": "{names} han compartido bibliotecas contigo. Elige tus favoritas: aparecen en el menú lateral y puedes cambiarlas en Ajustes cuando quieras."
   },
   "settings.onboard.names": "{names} y {last}",
   "settings.language.title": "Idioma",
