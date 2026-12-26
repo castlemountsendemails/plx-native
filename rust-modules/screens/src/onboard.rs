@@ -1184,7 +1184,7 @@ mod tests {
         let copy = body_copy_for(&[]);
         assert_eq!(
             copy,
-            "Choose the libraries this television shows. Your favorites fill Home's shelves and the Library's own tabs; Settings lists every one you have."
+            "Choose the libraries this television shows. Your favorites appear in the side menu; Continue Watching on Home includes every library. Settings lists every one you have."
         );
         assert!(!copy.contains("More than one server"));
     }
