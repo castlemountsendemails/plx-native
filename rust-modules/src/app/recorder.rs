@@ -2665,7 +2665,8 @@ mod fixture_preflight_tests {
             let dir = root.join(name);
             let manifest = std::fs::read_to_string(dir.join("manifest.json")).unwrap();
             let segment = std::fs::read(dir.join("rec-0000.jsonl")).unwrap();
-            let mut recording = Recording::parse(&manifest, &[segment.as_slice()], state_fp()).unwrap();
+            let recorded_fp = serde_json::from_str::<Value>(&manifest).unwrap()["state_fp"].as_u64().unwrap();
+            let mut recording = Recording::parse(&manifest, &[segment.as_slice()], recorded_fp).unwrap();
             let initial = super::super::bootstrap::Initial::decode(recording.header.init_data.clone(), recording.header.init_hash)
                 .expect("recorded initial state must retain its canonical hash");
             // Host unit tests omit the simulator feature; this check covers the wire preflight.
