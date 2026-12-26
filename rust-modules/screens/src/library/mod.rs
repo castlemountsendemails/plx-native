@@ -62,7 +62,7 @@ use plx_ui::page_regions::{Arrival, BackStep, PageRegions};
 use plx_ui::{Rect, Spring};
 use plx_ui::xfade::Xfade;
 use identity::{KeyRegistry, KeyRegion, region_of_elem};
-use layout::{Layout, Block, CONTENT_TOP};
+use layout::{Layout, Block};
 use toolbar::{CollectionsControl, COLLECTIONS, CRUMB_ROOT, RECOMMENDED, SCAN, SORTFILTER};
 #[cfg(test)]
 use layout::COLS;

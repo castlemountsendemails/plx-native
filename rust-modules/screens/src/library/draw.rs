@@ -57,7 +57,7 @@ mod layer_tests {
         assert!(plx_gfx::gfx::culled(0.0, 0.0, 100.0, 100.0),
             "discovery suppresses GL draws without suppressing paint declarations");
         assert!(super::document_band_visible(plx_ui::Painter::root(),
-            super::CONTENT_TOP, plx_ui::page_header::HEIGHT, 1.0));
+            super::layout::CONTENT_TOP, plx_ui::page_header::HEIGHT, 1.0));
     }
 
     #[test]
