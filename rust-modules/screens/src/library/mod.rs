@@ -867,7 +867,12 @@ impl LibraryScreen {
         }
         let req = if elem == plx_ui::widgets::TAB_KEY_CHIP { Some(LibraryReq::Account) }
             else { HomeTab::of_rail_key(elem).map(LibraryReq::Tab) };
-        if let Some(req) = req { fx.push(Fx::App(AppFx::Library(req))); return Handled::Yes; }
+        if let Some(req) = req {
+            // The bridge moves the store to the chosen library before this page hears of it.
+            if matches!(req, LibraryReq::Tab(HomeTab::Library(_))) { self.save_cursor(cx, fx); }
+            fx.push(Fx::App(AppFx::Library(req)));
+            return Handled::Yes;
+        }
         if elem == RETRY && self.readout == Readout::Failed
             && super::plaintext_question::asks(self.plaintext.verdict())
         {
