@@ -417,7 +417,7 @@ mod contract_tests {
     }
 
     #[test]
-    fn controlled_hubs_uses_the_supplied_directory() {
+    fn controlled_hubs_reads_a_server_whose_libraries_are_all_switched_off() {
         let _guard = plx_base::testlock::serial();
         plx_plex::plex::reset_servers_for_test();
         let own = plx_plex::plex::register_for_test(
@@ -437,8 +437,7 @@ mod contract_tests {
                 false
             });
 
-        assert_eq!(launched, [own.raw()],
-            "the retained pin table excludes the unpinned source");
+        assert_eq!(launched, [own.raw(), hidden.raw()]);
         let _ = store.controlled_with_directory(Some(HubsCmd::Reset), 0.0, directory.view(), &mut ignored);
         plx_plex::plex::reset_servers_for_test();
     }
