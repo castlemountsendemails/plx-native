@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.4] - 2026-12-26
+
+### Fixed
+- Choosing another library on the nav rail now keeps your place in the one you left, so you return to the same title. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
 ## [1.3.3] - 2026-12-25
 
 ### Removed
