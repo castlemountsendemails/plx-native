@@ -6,7 +6,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
-pub const SHAPE: &str = "HubsInitialV1{version:u32,generation:u32,next_request:u32,seen:u64,seen_facts:u32,sections_generation:u32,catalog_generation:u32,sources:[{sid:u16,client:Option<u32>,token_gen:u32,handle:str,state:u32,fetching:bool,seq:u32,retry_bits:u32,retry_n:u32,page:Option<{id:str,key:str,start:u64,before:bool,hidden:[i64]}>,last:Option<SourceBuild>}],catalog:{items:[PmsMovie],hubs:[{title:str,hub_id:str,key:str,source:str,total:u64,start:u64,len:u64,offset:u64,more:bool}],heroes:[{idx:u64,source:str}]}}";
+pub const SHAPE: &str = "HubsInitialV1{version:u32,generation:u32,next_request:u32,seen:u64,seen_facts:u32,sections_generation:u32,catalog_generation:u32,sources:[{sid:u16,client:Option<u32>,token_gen:u32,handle:str,state:u32,fetching:bool,seq:u32,retry_bits:u32,retry_n:u32,page:Option<{before:bool}>,last:Option<SourceBuild>}],catalog:{items:[PmsMovie],hubs:[{title:str,offset:u64,more:bool}]}}";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,6 +17,8 @@ pub struct Initial {
     next_request: u32,
     seen: u64,
     seen_facts: u32,
+    /// Always 0: Home no longer follows the libraries directory. Kept so committed recordings
+    /// decode and hash as they were made.
     sections_generation: u32,
     catalog_generation: u32,
     sources: Vec<Source>,
@@ -91,7 +93,6 @@ impl Initial {
     }
     pub fn validate_boot(&self) -> bool {
         self.sources.is_empty() && self.catalog.items.is_empty() && self.catalog.hubs.is_empty()
-            && self.catalog.heroes.is_empty()
     }
 
     /// Restore the validated pre-work inputs into a fresh owner, never a mid-flight checkpoint or
@@ -107,11 +108,9 @@ impl Initial {
             seen: self.seen,
             seen_facts: self.seen_facts,
             hub_gen: self.generation,
-            last_sections_gen: self.sections_generation,
             catalog_gen: self.catalog_generation,
             fanout: Default::default(),
             deck_ask: None,
-            hold: (0, super::HOLD_ROWS - 1),
             staged_gen: 0,
             publish_memo: None,
         };
@@ -125,7 +124,7 @@ impl Initial {
     #[cfg(any(test, feature = "test-support"))]
     pub fn capture(state: &PmsState, adapter: &PmsAdapter) -> Self {
         let sources = state.srcs.iter().map(|s| {
-            let Src { sid, client, token_gen, handle, state, fetching, seq, retry_s, retry_n, last, page, deferred: _, abandoned: _, adoptable: _, stalled: _, ledger: _, stamp: _, staged: _, quiet: _, quiet_owed: _, quiet_after: _, quiet_fails: _ } = s;
+            let Src { sid, client, token_gen, handle, state, fetching, seq, retry_s, retry_n, last, page, deferred: _, abandoned: _, ledger: _, stamp: _, staged: _, quiet: _, quiet_owed: _, quiet_after: _, quiet_fails: _ } = s;
             Source { sid: *sid, client: client.map(|c| c.instance_gen()), token_gen: *token_gen,
                 handle: handle.clone(), state: match state { HubState::Loading => 0, HubState::Ready => 1, HubState::Failed => 2 },
                 fetching: *fetching, seq: *seq, retry_bits: retry_s.to_bits(), retry_n: *retry_n, last: last.clone(), page: page.clone() }
@@ -133,7 +132,7 @@ impl Initial {
         Self { version: 1, generation: state.hub_gen,
             next_request: adapter.next_request.load(Ordering::Relaxed), seen: state.seen,
             seen_facts: state.seen_facts,
-            sections_generation: state.last_sections_gen,
+            sections_generation: 0,
             catalog_generation: state.catalog_gen, sources,
             catalog: published_home(state).as_ref().clone() }
     }
@@ -152,38 +151,25 @@ impl Initial {
             w.u32(*token_gen); w.text(handle); w.u32(*state); w.boolean(*fetching);
             for n in [seq, retry_bits, retry_n] { w.u32(*n); }
             w.boolean(page.is_some());
-            if let Some(page) = page { w.text(&page.id); w.text(&page.key); w.u64(page.start as u64); w.boolean(page.before);
-                w.u64(page.hidden.len() as u64); for section in &page.hidden { w.u64(*section as u64); } }
+            if let Some(page) = page { w.boolean(page.before); }
             w.boolean(last.is_some());
             if let Some(last) = last { source_build(last, w); }
         }
-        let HomeCatalog { items, hubs, heroes } = catalog;
+        let HomeCatalog { items, hubs } = catalog;
         movies(items, w);
         w.u64(hubs.len() as u64);
         for h in hubs {
-            let HubRow { title, hub_id, key, source, total, start, len, offset, more, epoch: _ } = h;
-            for text in [title, hub_id, key, source] { w.text(text); }
-            w.u64(*total as u64); w.u64(*start as u64); w.u64(*len as u64); w.u64(*offset as u64); w.boolean(*more);
+            let HubRow { title, offset, more } = h;
+            w.text(title); w.u64(*offset as u64); w.boolean(*more);
         }
-        w.u64(heroes.len() as u64);
-        for h in heroes { let HeroSlot { idx, source } = h; w.u64(*idx as u64); w.text(source); }
+        w.u64(0); // the hero count of the committed recordings, whose hashes stand
     }
 }
 
 fn source_build(b: &SourceBuild, w: &mut impl Sink) {
-    let SourceBuild { cw, shelves, .. } = b;
+    let SourceBuild { cw, .. } = b;
     w.u64(cw.len() as u64);
     for item in cw { let CwItem { last_viewed_at, m, .. } = item; w.u64(*last_viewed_at as u64); movie(m, w); }
-    w.u64(shelves.len() as u64);
-    for shelf in shelves {
-        // `row` is paging state a row only has after a user asked for more; a boot capture has none,
-        // so the canonical encoding (and every recorded hash) stays what it was.
-        let Shelf { title, hub_id, key, items, positions, total, offset, end, more, shown: _, row: _, epoch: _ } = shelf;
-        for text in [title, hub_id, key] { w.text(text); }
-        movies(items, w);
-        w.u64(positions.len() as u64); for position in positions { w.u64(*position as u64); }
-        w.u64(*total as u64); w.u64(*offset as u64); w.u64(*end as u64); w.boolean(*more);
-    }
 }
 
 fn movies(items: &[Arc<PmsMovie>], w: &mut impl Sink) {
@@ -243,7 +229,7 @@ mod tests {
         assert_eq!(words(&init), words(&decoded));
         assert_eq!(decoded.sources[0].retry_bits, (-0.0f32).to_bits());
         assert_eq!(decoded.catalog.items.len(), 3);
-        assert_eq!(decoded.sources[0].last.as_ref().unwrap().shelves[0].items.len(), 3);
+        assert_eq!(decoded.sources[0].last.as_ref().unwrap().cw.len(), 3);
         reset(&mut o.state, &o.adapter);
         assert_eq!(serde_json::to_value(&init).unwrap(), json, "reset cannot mutate a captured initial state");
         assert_ne!(words(&Initial::capture(&o.state, &o.adapter)), words(&init));

@@ -1,5 +1,5 @@
 //! The band of rows a paged store keeps cards for, and the one cut it applies to what a screen asks
-//! (Home's hub rows and a Library section's Recommended page).
+//! (a Library section's Recommended page).
 //!
 //! A screen tells its store which rows it wants held (`ui::cards::HoldBand` decides when to say
 //! so); the store gives the cards of every other row up and keeps a descriptor in their place.
@@ -12,14 +12,13 @@
 //! the band (`ui`) must apply the same one to know what is held, and neither may name the other
 //! (the same reason as [`tile`](crate::tile)). Both call this function, so there is one cut.
 
-/// Rows of Home (and of a Library section's Recommended page) that hold cards at once: the rows in
+/// Rows of a Library section's Recommended page that hold cards at once: the rows in
 /// view plus a margin. Every other row keeps its descriptor (identity, title, key, total, window
 /// offset, ledger, the count of cards it last showed) and publishes that many placeholder slots, so
 /// every row stays reachable and nothing is left off.
 ///
-/// Bound on held cards: `HOLD_ROWS` x `MAX_SHELF_ITEMS` = 16 x 24 = 384, plus the merged
-/// Continue Watching row (one window of the deck, at most `MAX_SHELF_ITEMS`) and at most
-/// `HERO_MAX` retained heroes, however many rows the servers offer. Descriptors are a few hundred
+/// Bound on held cards: `HOLD_ROWS` x `MAX_SHELF_ITEMS` = 16 x 24 = 384,
+/// however many rows the server offers. Descriptors are a few hundred
 /// bytes each; they are the directory.
 ///
 /// **The rule a screen's band has to keep:** the rows in view plus `2 * (HOLD_MARGIN + HOLD_SLACK)`

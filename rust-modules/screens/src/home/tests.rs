@@ -2204,7 +2204,7 @@ fn a_tick_on_the_view_from_before_the_frames_landing_does_not_move_the_landed_wi
     let focus = Some(FocusKey { entry: s.entry, elem: s.rows[0].elems[10] });
     let tick = ScreenEvent::Tick(Tick { ms: 16, dt_us: 0 });
     let asks: Vec<_> = step(&mut s, captured.view(), focus, &tick).1.into_iter().filter_map(|fx| match fx.fx {
-        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { before, seen, .. }))) => Some((before, seen)),
+        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { before, seen }))) => Some((before, seen)),
         _ => None,
     }).collect();
     let landed = plx_data::pms::hubs_snapshot(&state);
@@ -2255,10 +2255,10 @@ fn the_continue_watching_row_asks_for_a_page_at_its_trailing_edge() {
     let focus = Some(FocusKey { entry: s.entry, elem: s.rows[0].elems[10] });
     let tick = ScreenEvent::Tick(Tick { ms: 16, dt_us: 0 });
     let asks: Vec<_> = step(&mut s, snapshot.view(), focus, &tick).1.into_iter().filter_map(|fx| match fx.fx {
-        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { id, before, .. }))) => Some((id, before)),
+        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { before, .. }))) => Some(before),
         _ => None,
     }).collect();
-    assert_eq!(asks, vec![("home.continue".to_string(), false)]);
+    assert_eq!(asks, vec![false]);
 }
 
 #[test]
@@ -2337,7 +2337,7 @@ fn covering_home_cancels_its_page_even_after_focus_has_left_the_entry() {
     step(&mut s, snapshot.view(), Some(key), &ScreenEvent::Tick(Tick { ms: 0, dt_us: 16_667 }));
     let (_, out, _) = step(&mut s, snapshot.view(), None, &ScreenEvent::Cover);
     assert_eq!(out.iter().filter(|fx| matches!(fx.fx,
-        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::CancelPage { .. }))))).count(),1);
+        Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::CancelPage))))).count(),1);
     step(&mut s, snapshot.view(), Some(key), &ScreenEvent::Uncover);
     let (_, out, _) = step(&mut s, snapshot.view(), Some(key), &ScreenEvent::Tick(Tick { ms: 1000, dt_us: 16_667 }));
     assert_eq!(out.iter().filter(|fx| matches!(fx.fx,
@@ -2522,13 +2522,13 @@ fn no_landing_ever_leaves_the_focused_card_outside_the_window() {
             let (_, out, _) = step(&mut s, captured.view(), Some(key), &ScreenEvent::Tick(Tick { ms, dt_us: 16_667 }));
             for fx in &out {
                 match &fx.fx {
-                    Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { before, seen, .. }))) => {
+                    Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::Page { before, seen }))) => {
                         let current = plx_data::pms::hubs_snapshot(&state).view().generation;
                         if *seen == current && pending.is_none() {
                             pending = Some((frame + 1 + rng.below(300) as u32, *before));
                         }
                     }
-                    Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::CancelPage { .. }))) => pending = None,
+                    Fx::App(AppFx::Store(StoreId::Hubs, StoreCmd::Hubs(HubsCmd::CancelPage))) => pending = None,
                     _ => {}
                 }
             }
@@ -3115,17 +3115,16 @@ fn an_evicted_home_remounted_on_the_next_episode_keeps_the_remembered_tile() {
 }
 
 /// What a full projection of `view` over `s`'s key table would give, checked against what the
-/// incremental sync left: every row's elements are the keys of the cards it shows (a descriptor's
-/// are its slots), every shown card's key remembers the place it sits, and the element map is the
-/// first-wins map of the rows. A row the sync kept whole without projecting it again must agree
+/// incremental sync left: every row's elements are the keys of the cards it shows, every shown
+/// card's key remembers the place it sits, and the element map is the first-wins map of the rows. A row the sync kept whole without projecting it again must agree
 /// with all three, so this is the invariant the fast path has to keep after ANY edit of the key
 /// table: a publication, a remount's restore, an adopted show.
 fn assert_matches_a_full_projection(s: &HomeScreen, view: HubsView<'_>) {
     assert_eq!(s.rows.len(), view.hub_count(), "one projection per published row");
     for row in 0..view.hub_count() {
         let hub = view.hub(row).expect("a published row");
-        let identity = HomeScreen::hub_identity(view, row, hub);
-        for (col, item) in hub.items.iter().take(MAX_ITEMS).enumerate().filter(|(_, item)| !s.rows[row].placeholders && !item.rk.is_empty()) {
+        let identity = HomeHubIdentity::ContinueWatching;
+        for (col, item) in hub.items.iter().take(MAX_ITEMS).enumerate().filter(|(_, item)| !item.rk.is_empty()) {
             let at = s.item_slot(&identity, ItemRef::Item { sid: item.sid, rk: &item.rk }).unwrap_or_else(|| panic!("({row}, {col}) has no key"));
             let key = &s.items[at];
             assert_eq!((key.last_row, key.last_col), (row as u32, col as u32),
@@ -3143,7 +3142,7 @@ fn assert_element_map_is_the_rows(s: &HomeScreen, view: HubsView<'_>) {
     let mut expected: HashMap<u32, (u32, u32)> = HashMap::new();
     for row in 0..view.hub_count() {
         let hub = view.hub(row).expect("a published row");
-        let identity = HomeScreen::hub_identity(view, row, hub);
+        let identity = HomeHubIdentity::ContinueWatching;
         let projection = &s.rows[row];
         assert_eq!(projection.identity, identity, "row {row} is the row the catalog publishes there");
         assert_eq!(projection.elems.len(), hub.items.len().min(MAX_ITEMS), "row {row} has a tile per card");
@@ -3197,7 +3196,7 @@ impl History {
 
 /// One random change to the catalog the server publishes: the first (Continue Watching) shelf gains,
 /// loses, reorders or replaces a card, the next episode of a show arrives under another rating key,
-/// every shelf reorders its cards, or a plain republication with no change at all.
+/// the cards reorder, or a plain republication with no change at all.
 fn publish_something(state: &mut plx_data::pms::PmsState, rng: &mut History, fresh: &mut u32, log: &mut Vec<String>) {
     let shelf = plx_data::pms::hubs_snapshot(state);
     let cards: Vec<(String, String)> = shelf.view().hub(0).expect("a first row").items.iter()
@@ -3245,11 +3244,11 @@ fn publish_something(state: &mut plx_data::pms::PmsState, rng: &mut History, fre
             });
         }
         5 => {
-            log.push("every shelf reorders".into());
+            log.push("the cards reorder".into());
             plx_data::pms::rotate_test_shelves_right(state);
         }
         6 => {
-            log.push(format!("{} is answered again under {new_rk} on every shelf", cards[at].0));
+            log.push(format!("{} is answered again under {new_rk}", cards[at].0));
             let new_rk = new_rk.clone();
             plx_data::pms::edit_test_item(state, &cards[at].0, &move |card| card.rk = new_rk.clone());
         }
@@ -3274,10 +3273,7 @@ fn the_incremental_sync_equals_a_full_projection_over_random_histories() {
         let mut rng = History(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
         let mut state = plx_data::pms::PmsState::default();
         let adapter = std::sync::Arc::new(plx_data::pms::PmsAdapter::default());
-        plx_data::pms::seed_named_hubs_for_test(&mut state, &adapter, 6, &[
-            ("home.continue", "", "Continue Watching"), ("home.movies.recent", "/hubs/recent", "Recent"),
-            ("home.movies.genre", "/hubs/genre", "Genre"),
-        ]);
+        plx_data::pms::seed_for_test(&mut state, &adapter, 6, plx_data::pms::HubState::Ready);
         for rk in 1..=6 {
             plx_data::pms::edit_test_item(&mut state, &rk.to_string(), &|card| { card.kind = 3; card.show_rk = format!("show{}", card.rk); });
         }

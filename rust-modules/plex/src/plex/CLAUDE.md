@@ -347,9 +347,9 @@ The whole shared-source feature rests on keeping these apart:
   **per Plex Home PROFILE**. The user reads it as **Favorite libraries**; the identifier and the
   persisted `Session::home_pins` key keep their names on purpose (renaming the key would break
   rollback, not upgrade). It governed **Home alone** until 2026-09-05 and this paragraph said so;
-  the owner's direction was that the setting affects the whole app. What reads it: Home's shelves,
+  the owner's direction was that the setting affects the whole app. What reads it:
   the top tab STRIP (a type with no favourite library draws no pill), and the Library's Sources
-  picker. What does NOT: the browse grid, sort, the A–Z rail and the item pages, which are all
+  picker. What does NOT: Home (Continue Watching includes every library), the browse grid, sort, the A–Z rail and the item pages, which are all
   downstream of a library you already chose — and **Search**, which stays grant-scoped and only
   RANKS favourites first, because a browsing preference is not an authorization boundary and
   removing results would invent a false negative for a film the user owns and can play. The
@@ -389,33 +389,21 @@ a dead source is **absent** from Home and states itself in its own library secti
   publish: a stranger's `stopped` session would otherwise scrobble our other servers.
 
 - **A hub's `title` is PMS's own localized text — except for the standard hubs, which this app
-  now overrides client-side at BOTH scopes it draws hubs on.** `hubs.rs`/`models.rs`'s
-  `Hub::title` still carries whatever PMS sent, but neither `screens/home/mod.rs` nor a library's
-  own browse grid renders it verbatim: `plex::hub_title::localized_hub_title` is the ONE shared
-  table both `pms.rs::project` (Home's `/hubs` merge) and `browse::section_hubs::parse_hubs` (a
-  library's own `/hubs/sections/{id}`) call, so the two cannot drift apart, parameterized by a
-  `hub_title::Scope` (`Home` / `Section`) because PMS itself titles the "Recently Added" family
-  differently at the two endpoints. For a hubIdentifier the catalog recognizes it substitutes a
-  client-side string, **unconditionally**, the same way `home.continue`'s title never came from
-  PMS at all (`i18n::msg::browse_home_continue_watching()`, set where the dedicated
-  `/hubs/continueWatching` deck becomes a `HubRow`):
-  - Home: `home.ondeck`/`home.onDeck` → "On Deck", `home.playlists` → "Recent Playlists"; the 5
-    whole-server `home.*.recent` ids → a per-type string ("Recently Added Movies") when the id
-    names the household's ONLY hub of that type in the response (`pms.rs::project` counts
-    `hubIdentifier` occurrences before choosing — `hub_identifier_counts`), else (PMS minted more
-    than one, or the id is a numbered `movie.recentlyadded.<id>`/`show.recentlyadded.<id>`/
-    `tv.recentlyadded.<id>`) → "Recently Added in {library}" using the hub's own
-    `librarySectionTitle`.
-  - Section: the same `*.recentlyadded.<id>` family → plain "Recently Added", no library name —
-    the section page already is that library, and PMS itself drops the qualifier at this scope
-    (§3a). A per-section deck (`*.inprogress.<id>`) and every id this catalog has not specifically
-    enumerated keep PMS's title verbatim at this scope too.
+  now overrides client-side.** `hubs.rs`/`models.rs`'s
+  `Hub::title` still carries whatever PMS sent, but a library's Recommended page does not render it
+  verbatim: `plex::hub_title::localized_hub_title` is the table `browse::section_hubs::parse_hubs`
+  (a library's own `/hubs/sections/{id}`) calls. The `*.recentlyadded.<id>` family (and the
+  whole-server `home.*.recent` ids) becomes the client-side "Recently Added", **unconditionally**,
+  with no library name: the section page already is that library, and PMS itself drops the qualifier
+  there (§3a). A per-section deck (`*.inprogress.<id>`) and every id this catalog has not
+  specifically enumerated keep PMS's title verbatim. Home asks for no `/hubs` list: its one row's
+  title is the app's own (`i18n::msg::browse_home_continue_watching()`).
 
   `client.rs::headers`/`pms_headers` still send the literal selected UI tag
   (`identity::language()`) as `X-Plex-Language` on every PMS operation, hubs included, which the
   `pms_headers_carry_the_literal_selected_ui_language_be_included` test pins for `en`/`es`/`be` —
   that header behavior is unchanged, only what each screen does with the *response* changed. A
-  Home screen with SOME hub titles translated into the selected language and others not (issue
+  screen with SOME hub titles translated into the selected language and others not (issue
   #12, a Belarusian UI mixing `be` and ru/en titles) was PMS's own per-string translation coverage
   for that tag answering back on every shelf; it now answers back only on a hubIdentifier this
   catalog has never enumerated — a custom collection shelf (`custom.collection.*`), a rotating

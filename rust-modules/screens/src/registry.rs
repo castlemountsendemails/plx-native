@@ -908,20 +908,6 @@ pub enum HomeHubIdentity {
     Ephemeral { generation: u32, ordinal: u32 },
 }
 
-impl HomeHubIdentity {
-    /// The identity as the store publishes it, borrowed, to look a published row up by; `None` for an
-    /// ephemeral row, which the store gave no identity.
-    pub fn borrowed(&self) -> Option<plx_data::pms::HubIdentity<'_>> {
-        use plx_data::pms::HubIdentity;
-        match self {
-            Self::ContinueWatching => Some(HubIdentity::ContinueWatching),
-            Self::Identifier { sid, id, key } => Some(HubIdentity::Identifier { sid: *sid, id, key }),
-            Self::Key { sid, key } => Some(HubIdentity::Key { sid: *sid, key }),
-            Self::Ephemeral { .. } => None,
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HomeGroupKey {
     pub identity: HomeHubIdentity,
@@ -1847,7 +1833,7 @@ pub enum AppArg {
     /// **"Which libraries do you want?"** — the *Favorite libraries* screen, the third and last
     /// onboarding page and the only one that is not about credentials: which of the granted
     /// libraries this profile wants, asked of EVERY profile (the account holder and a managed one, on
-    /// one server or several) exactly once. Favourites fill Home's shelves, decide which type pills the top strip draws at
+    /// one server or several) exactly once. Favourites decide which type pills the top strip draws at
     /// all, and scope the Library's own Sources picker; the grant is untouched, and Search still
     /// reaches every granted library.
     Onboard,

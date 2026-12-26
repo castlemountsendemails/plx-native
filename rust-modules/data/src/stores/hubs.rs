@@ -8,16 +8,13 @@ use std::sync::Arc;
 pub enum HubsCmd {
     /// A refetch is owed (a view-state write landed, a profile settled).
     RefetchHubs,
-    /// Move one row's window a page. `seen` is the catalog generation of the view the ask was
+    /// Move the Continue Watching window a page. `seen` is the catalog generation of the view the ask was
     /// computed from (`HubsView::generation`): a frame captures its views before that frame's
     /// landings are delivered, so a tick can ask from a window the store has already moved, and
     /// such an ask is refused. The publication it missed re-arms the row, which asks again from
     /// the window that stands if the ask is still due.
-    Page { sid: plx_plex::plex::ServerId, id: String, key: String, before: bool, seen: u32 },
-    CancelPage { sid: plx_plex::plex::ServerId, id: String, key: String },
-    /// The screen holds cards for rows `lo..=hi` (catalog order); every other row keeps only its
-    /// descriptor. Sent when the range changes, from the tick that knows which rows are on screen.
-    Hold { lo: usize, hi: usize },
+    Page { before: bool, seen: u32 },
+    CancelPage,
     /// The read-out's Retry: clear the back-off and ask again.
     Retry,
     /// The profile/account switch.
@@ -37,16 +34,16 @@ pub enum HubsCmd {
     /// Sent every frame by the application: may what is staged land now? Nothing staged does
     /// nothing. `home_top_visible` is "Home is the page the person is looking at"; `focused_hub`
     /// is the catalog row (the index `HubsView::hub` takes) the focus is in, if it is in a row;
-    /// `press_live` is "a press is armed", which holds the Continue Watching rows only. While Home is hidden the staged answer lands at once.
-    /// While it is visible it lands only if nothing the person can see or is pointing at moves:
-    /// no row added, removed or reordered, and every row that changed is outside the held window
-    /// or is Continue Watching with the focus elsewhere.
+    /// `press_live` is "a press is armed". While Home is hidden the staged answer lands at once.
+    /// While it is visible it lands only if nothing the person is pointing at moves: the row
+    /// neither appears nor disappears, and its cards change only with the focus elsewhere and no
+    /// press armed.
     Publish { home_top_visible: bool, focused_hub: Option<usize>, press_live: bool },
 }
 
 impl HubsCmd {
     /// Page requests move a window, not the catalog, so they do not bump the notice generation.
-    pub fn is_paging(&self) -> bool { matches!(self, HubsCmd::Page { .. } | HubsCmd::CancelPage { .. }) }
+    pub fn is_paging(&self) -> bool { matches!(self, HubsCmd::Page { .. } | HubsCmd::CancelPage) }
 
     /// Commands the application sends on no one's behalf (a quiet read, the per-frame publish
     /// check): they raise the notice only through what they changed, never because they ran.
@@ -145,17 +142,16 @@ impl HubsStore {
         crate::pms::seed_for_test(&mut self.state, &adapter, items, hub_state);
     }
 
-    /// Test hook: a directory-scoped Hubs source — see `crate::pms::seed_for_directory_test`.
+    /// Test hook: a registered server's source — see `crate::pms::seed_source_for_test`.
     #[cfg(any(test, feature = "test-support"))]
-    pub fn seed_for_directory_test(
+    pub fn seed_source_for_test(
         &mut self,
         sid: plx_plex::plex::ServerId,
         items: usize,
         hub_state: crate::pms::HubState,
-        directory: crate::stores::browse::DirectoryView<'_>,
     ) {
         let adapter = self.adapter_for_test();
-        crate::pms::seed_for_directory_test(&mut self.state, &adapter, sid, items, hub_state, directory);
+        crate::pms::seed_source_for_test(&mut self.state, &adapter, sid, items, hub_state);
     }
 
     /// Test hook: the two-library Home fixture — see `crate::pms::seed_two_library_home_for_test`.
@@ -176,21 +172,6 @@ impl HubsStore {
         crate::pms::seed_deck_home_for_test(&mut self.state, &adapter, items);
     }
 
-    /// Test hook: Home as one server's `/hubs` answer makes it, projected as the refresh projects it
-    /// — see `crate::pms::seed_hubs_response_for_test`.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn seed_hubs_response_for_test(&mut self, mc: &plx_plex::plex::MediaContainer) {
-        let adapter = self.adapter_for_test();
-        crate::pms::seed_hubs_response_for_test(&mut self.state, &adapter, mc);
-    }
-
-    /// Test hook: a grid of `rows` shelves, `items` per shelf — see `crate::pms::seed_grid_for_test`.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn seed_grid_for_test(&mut self, rows: usize, items: usize) {
-        let adapter = self.adapter_for_test();
-        crate::pms::seed_grid_for_test(&mut self.state, &adapter, rows, items);
-    }
-
     /// Test hook: queue a landing straight into this owner's mailbox — see
     /// `crate::pms::queue_test_landing`.
     #[cfg(any(test, feature = "test-support"))]
@@ -198,16 +179,8 @@ impl HubsStore {
         crate::pms::queue_test_landing(&self.state, &self.adapter, items)
     }
 
-    /// Test hook: land the cards of every held row that waits for them — see
-    /// `crate::pms::land_kept_rows_for_test`.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn land_kept_rows_for_test(&mut self) -> bool { crate::pms::land_kept_rows_for_test(&mut self.state) }
-
     #[cfg(any(test, feature = "test-support"))]
     pub fn reverse_test_shelves(&mut self) { crate::pms::reverse_test_shelves(&mut self.state); }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn reverse_test_hubs(&mut self) { crate::pms::reverse_test_hubs(&mut self.state); }
 
     #[cfg(any(test, feature = "test-support"))]
     pub fn remove_test_item(&mut self, rk: &str) { crate::pms::remove_test_item(&mut self.state, rk); }
@@ -226,7 +199,7 @@ impl HubsStore {
     }
 
     /// A clone of this owner's current worker adapter, for a caller that must spawn its own
-    /// fetch (`crate::pms::spawn_fetch`) rather than go through `controlled_with_directory`'s
+    /// fetch (`crate::pms::spawn_fetch`) rather than go through `controlled`'s
     /// default launcher. Capture it BEFORE calling into this store again — see the module doc
     /// on why an old worker landing into a retired `Arc` is the whole point of rotation.
     pub fn adapter(&self) -> Arc<crate::pms::PmsAdapter> { Arc::clone(&self.adapter) }
@@ -242,7 +215,7 @@ impl HubsStore {
         crate::pms::owed(&self.adapter)
     }
 
-    /// The cards in the rows Home holds (`HubsCmd::Hold`), for the re-read of what they show.
+    /// The cards Home shows, for the re-read of what they show.
     pub fn held_keys(&self) -> super::HeldKeys { crate::pms::held_keys(&self.state) }
 
     /// Every source Home reads, in display order: what a re-read of the whole page asks one by one
@@ -265,32 +238,23 @@ impl HubsStore {
     #[cfg(any(test, feature = "test-support"))]
     pub fn owed_for_test(&self) -> u32 { crate::pms::owed_count_for_test(&self.adapter) }
 
-    pub fn land_with_directory(
-        &mut self,
-        result: &HubsResult,
-        directory: crate::stores::browse::DirectoryView<'_>,
-    ) -> super::StoreOutcome {
-        let outcome = crate::pms::land_with_directory(&mut self.state, &self.adapter, result, directory);
+    pub fn land(&mut self, result: &HubsResult) -> super::StoreOutcome {
+        let outcome = crate::pms::land(&mut self.state, &self.adapter, result);
         if outcome.changed { self.bump(); }
         outcome
     }
 
-    pub fn tick_with_directory(
-        &mut self,
-        dt: f32,
-        directory: crate::stores::browse::DirectoryView<'_>,
-    ) -> super::StoreOutcome {
+    pub fn tick(&mut self, dt: f32) -> super::StoreOutcome {
         let before = self.state.catalog_gen;
-        let endpoints = crate::pms::tick_with_directory(&mut self.state, &self.adapter, dt, directory);
+        let endpoints = crate::pms::tick(&mut self.state, &self.adapter, dt);
         let changed = self.state.catalog_gen != before;
         if changed { self.bump(); }
         super::StoreOutcome { changed, endpoints }
     }
 
-    /// Test-only standalone shape for bootstrap fixtures with no Browse directory.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn controlled(&mut self, cmd: Option<HubsCmd>, dt: f32,
         launch: &mut dyn FnMut(crate::pms::HubRequest) -> bool) -> super::StoreOutcome {
+        #[cfg(any(test, feature = "test-support"))]
         plx_base::testlock::assert_held("controlled hubs store");
         self.prepare_command(cmd.as_ref());
         let command = cmd.as_ref().is_some_and(HubsCmd::always_notifies);
@@ -299,42 +263,12 @@ impl HubsStore {
         outcome
     }
 
-    /// Controlled Home work scoped by the Bridge's retained Browse directory. The retained view is
-    /// the decision input for this frame.
-    pub fn controlled_with_directory(&mut self, cmd: Option<HubsCmd>, dt: f32,
-        directory: crate::stores::browse::DirectoryView<'_>,
-        launch: &mut dyn FnMut(crate::pms::HubRequest) -> bool) -> super::StoreOutcome {
-        #[cfg(any(test, feature = "test-support"))]
-        plx_base::testlock::assert_held("controlled hubs store with Browse owner");
-        self.prepare_command(cmd.as_ref());
-        let command = cmd.as_ref().is_some_and(HubsCmd::always_notifies);
-        let outcome = crate::pms::controlled_work_with_directory(&mut self.state, &self.adapter, cmd, dt, directory, launch);
-        if command || outcome.changed { self.bump(); }
-        outcome
-    }
-
     /// Synchronous addressed command path. Reset rotates the adapter before clearing state, so an
     /// old worker can only finish into the retired mailbox it captured.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn run(&mut self, cmd: HubsCmd) -> super::StoreOutcome {
         self.prepare_command(Some(&cmd));
         let notice = cmd.always_notifies();
         let answer = crate::pms::run(&mut self.state, &self.adapter, cmd);
-        if notice || answer.changed { self.bump(); }
-        answer
-    }
-
-    /// Synchronous command path with the Browse owner publication captured by the application.
-    /// Reset rotates the adapter before clearing state, so an old worker can only finish into the
-    /// retired mailbox it captured.
-    pub fn run_with_directory(
-        &mut self,
-        cmd: HubsCmd,
-        directory: crate::stores::browse::DirectoryView<'_>,
-    ) -> super::StoreOutcome {
-        self.prepare_command(Some(&cmd));
-        let notice = cmd.always_notifies();
-        let answer = crate::pms::run_with_directory(&mut self.state, &self.adapter, cmd, directory);
         if notice || answer.changed { self.bump(); }
         answer
     }
@@ -347,8 +281,7 @@ mod contract_tests {
     #[test]
     fn every_reset_entry_point_retires_workers_and_accepts_new_landings() {
         let _guard = plx_base::testlock::serial();
-        let directory = crate::stores::browse::DirectorySnapshot::fixture(0, 0, vec![]);
-        for path in ["run", "run_with_directory", "controlled", "controlled_with_directory"] {
+        for path in ["run", "controlled"] {
             let mut store = HubsStore::default();
             store.seed_for_test(1, crate::pms::HubState::Ready);
             let retired = store.adapter();
@@ -356,11 +289,7 @@ mod contract_tests {
 
             match path {
                 "run" => { let _ = store.run(HubsCmd::Reset); }
-                "run_with_directory" => { let _ = store.run_with_directory(HubsCmd::Reset, directory.view()); }
                 "controlled" => { let _ = store.controlled(Some(HubsCmd::Reset), 0.0, &mut |_| false); }
-                "controlled_with_directory" => {
-                    let _ = store.controlled_with_directory(Some(HubsCmd::Reset), 0.0, directory.view(), &mut |_| false);
-                }
                 _ => unreachable!(),
             }
 
@@ -380,65 +309,45 @@ mod contract_tests {
     #[test]
     fn background_commands_raise_the_notice_only_when_they_change_something() {
         let _guard = plx_base::testlock::serial();
-        let directory = crate::stores::browse::DirectorySnapshot::fixture(0, 0, vec![]);
         let mut store = HubsStore::default();
         store.seed_for_test(2, crate::pms::HubState::Ready);
         let before = store.gen();
         for visible in [true, false] {
-            let out = store.run_with_directory(
-                HubsCmd::Publish { home_top_visible: visible, focused_hub: None, press_live: false }, directory.view());
+            let out = store.run(
+                HubsCmd::Publish { home_top_visible: visible, focused_hub: None, press_live: false });
             assert!(!out.changed);
         }
         assert_eq!(store.gen(), before, "Publish with nothing staged does not raise the notice");
         assert_eq!(store.take_notice(), None);
-        let out = store.controlled_with_directory(
+        let out = store.controlled(
             Some(HubsCmd::Publish { home_top_visible: true, focused_hub: None, press_live: false }), 0.0,
-            directory.view(), &mut |_| false);
+            &mut |_| false);
         assert!(!out.changed);
         assert_eq!(store.gen(), before, "…on the controlled path too");
         assert!(HubsCmd::Publish { home_top_visible: true, focused_hub: None, press_live: false }.is_background());
         assert!(!HubsCmd::RefetchHubs.is_background());
     }
 
-    fn section(sid: plx_plex::plex::ServerId, section: usize, pinned: bool)
-        -> crate::stores::browse::SectionView {
-        crate::stores::browse::SectionView {
-            sid: Some(sid),
-            key: section as i64 + 1,
-            kind: crate::stores::browse::SecKind::Movie,
-            row: crate::stores::browse::SrcRow {
-                section,
-                title: format!("Library {section}"),
-                pinned,
-                current: section == 0,
-                ..Default::default()
-            },
-        }
-    }
-
     #[test]
-    fn controlled_hubs_reads_a_server_whose_libraries_are_all_switched_off() {
+    fn controlled_hubs_reads_every_registered_server() {
         let _guard = plx_base::testlock::serial();
         plx_plex::plex::reset_servers_for_test();
         let own = plx_plex::plex::register_for_test(
             "hubs-owned", "127.0.0.1", 9, "synthetic", "fixture");
-        let hidden = plx_plex::plex::register_for_test(
-            "hubs-hidden", "127.0.0.1", 10, "synthetic", "fixture");
-        let directory = crate::stores::browse::DirectorySnapshot::fixture(
-            7, 0, vec![section(own, 0, true), section(hidden, 1, false)]);
+        let other = plx_plex::plex::register_for_test(
+            "hubs-other", "127.0.0.1", 10, "synthetic", "fixture");
         let mut store = HubsStore::default();
         let mut ignored = |_| false;
-        let _ = store.controlled_with_directory(Some(HubsCmd::Reset), 0.0, directory.view(), &mut ignored);
+        let _ = store.controlled(Some(HubsCmd::Reset), 0.0, &mut ignored);
         let mut launched = Vec::new();
 
-        let _ = store.controlled_with_directory(Some(HubsCmd::RefetchHubs), 0.0, directory.view(),
-            &mut |request| {
-                launched.push(request.descriptor().2);
-                false
-            });
+        let _ = store.controlled(Some(HubsCmd::RefetchHubs), 0.0, &mut |request| {
+            launched.push(request.descriptor().2);
+            false
+        });
 
-        assert_eq!(launched, [own.raw(), hidden.raw()]);
-        let _ = store.controlled_with_directory(Some(HubsCmd::Reset), 0.0, directory.view(), &mut ignored);
+        assert_eq!(launched, [own.raw(), other.raw()]);
+        let _ = store.controlled(Some(HubsCmd::Reset), 0.0, &mut ignored);
         plx_plex::plex::reset_servers_for_test();
     }
 

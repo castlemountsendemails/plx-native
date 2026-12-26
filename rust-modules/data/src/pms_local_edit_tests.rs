@@ -4,39 +4,31 @@ use super::*;
 #[allow(unused_imports)]
 use super::test_support::*;
 
-/// Every appearance of the item flips, deck and shelves alike — a home screen that marked one
-/// of them and not the other would be two answers about one film on one screen. And the resume
-/// point goes with the flag: `poster_mark` reads progress AHEAD of watched, so a row keeping its
+/// A source holding `cards` both as its preview and as its deck lane.
+fn with_lane(cards: Vec<CwItem>) -> SourceBuild {
+    SourceBuild { lane: deck::Lane { rows: cards.clone(), hi: cards.len(), ..Default::default() }, cw: cards }
+}
+
+/// Every copy of the item flips, the preview's and the deck lane's alike: the lane is what the row
+/// draws, and the preview is what a deck placed afresh starts from. And the resume point goes with
+/// the flag: `poster_mark` reads progress AHEAD of watched, so a row keeping its
 /// old `viewOffset` wears its old bar and no tick, which reads as the press having done nothing.
 #[test]
 fn marking_an_item_watched_flips_every_row_that_names_it_and_retires_its_resume_bar() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    let mut b = SourceBuild {
-        lane: Default::default(),
-        cw: vec![CwItem {
-            last_viewed_at: 9,
-            m: started(0, "7"),
-            position: 0,
-        }],
-        shelves: vec![shelf(
-            0,
-            "Recently Added",
-            "home.movies.recent",
-            &["7", "8"],
-        )],
-    };
+    let mut b = with_lane(vec![
+        CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
+        CwItem { last_viewed_at: 8, m: row(0, "8"), position: 1 },
+    ]);
 
     assert!(apply_edit(&mut b, &ViewAt::leaf(sid(0), "7"), ViewEdit::Watched(true)));
 
     assert!(b.cw[0].m.watched && !b.cw[0].m.unwatched, "the deck card");
     assert_eq!(b.cw[0].m.resume_ms, 0, "…and its bar retires with the flag");
-    assert!(
-        b.shelves[0].items[0].watched,
-        "the same film on another shelf"
-    );
-    assert!(!b.shelves[0].items[1].watched, "and nothing else on it");
+    assert!(b.lane.rows[0].m.watched && b.lane.rows[0].m.resume_ms == 0, "the same film in the lane");
+    assert!(!b.cw[1].m.watched && !b.lane.rows[1].m.watched, "and nothing else");
 
     // …and the reverse toggle is the exact inverse, on a container as much as on a leaf
     assert!(apply_edit(&mut b, &ViewAt::leaf(sid(0), "7"), ViewEdit::Watched(false)));
@@ -52,65 +44,34 @@ fn an_edit_never_reaches_the_same_rating_key_on_another_server() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    let mut b = SourceBuild {
-        lane: Default::default(),
-        cw: Vec::new(),
-        shelves: vec![shelf(1, "Theirs", "h", &["7"])],
-    };
+    let mut b = built(1, &[(9, "7")]);
     assert!(
         !apply_edit(&mut b, &ViewAt::leaf(sid(0), "7"), ViewEdit::Watched(true)),
         "nothing matched"
     );
-    assert!(!b.shelves[0].items[0].watched);
+    assert!(!b.cw[0].m.watched);
     reset(&mut o.state, &o.adapter);
 }
 
-/// Remove from Continue Watching is a HIDE and nothing else: the card leaves the deck, keeps its
-/// resume point, and its appearances on every OTHER shelf are untouched — which is exactly what
-/// the server does (`plex::Client::remove_from_continue_watching`). Marking it watched instead
-/// would throw the position away, which is the mistake that endpoint exists to avoid.
+/// Remove from Continue Watching takes the one card out of the preview and the lane, and leaves the
+/// other cards as they were, resume points included.
 #[test]
-fn a_deck_removal_leaves_the_deck_only_and_keeps_the_resume_point() {
+fn a_deck_removal_takes_the_one_card_and_keeps_the_others_resume_points() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    let mut b = SourceBuild {
-        lane: Default::default(),
-        cw: vec![
-            CwItem {
-                last_viewed_at: 9,
-                m: started(0, "7"),
-                position: 0,
-            },
-            CwItem {
-                last_viewed_at: 8,
-                m: started(0, "8"),
-                position: 0,
-            },
-        ],
-        shelves: vec![Shelf { epoch: 0, positions: Vec::new(),
-            title: "Recently Added".into(),
-            hub_id: "home.movies.recent".into(),
-            key: String::new(),
-            items: vec![started(0, "7")],
-            total: 0, offset: 0, end: 0, more: false, shown: 0, row: Default::default(),
-        }],
-    };
+    let mut b = with_lane(vec![
+        CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
+        CwItem { last_viewed_at: 8, m: started(0, "8"), position: 1 },
+    ]);
 
     assert!(apply_edit(&mut b, &ViewAt::leaf(sid(0), "7"), ViewEdit::LeftDeck));
 
     assert_eq!(b.cw.len(), 1, "only the one asked for leaves");
     assert_eq!(b.cw[0].m.rk, "8");
-    assert_eq!(b.shelves[0].items[0].rk, "7", "its other shelf keeps it");
-    assert_eq!(
-        b.shelves[0].items[0].resume_ms,
-        30 * 60_000,
-        "…with the position it had"
-    );
-    assert!(
-        !b.shelves[0].items[0].watched,
-        "…and its watch state untouched: this is a HIDE"
-    );
+    assert_eq!(b.lane.rows.iter().map(|c| c.m.rk.as_str()).collect::<Vec<_>>(), ["8"], "out of the lane too");
+    assert_eq!(b.cw[0].m.resume_ms, 30 * 60_000, "the other keeps the position it had");
+    assert!(!b.cw[0].m.watched, "…and its watch state");
     reset(&mut o.state, &o.adapter);
 }
 
@@ -119,7 +80,7 @@ fn a_removed_deck_card_leaves_the_rest_in_place_and_the_last_one_takes_the_row_w
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    let mut srcs = vec![src(0, "", HubState::Ready, Some(built(0, &[(9, "7"), (8, "8"), (7, "9")], Vec::new())))];
+    let mut srcs = vec![src(0, "", HubState::Ready, Some(built(0, &[(9, "7"), (8, "8"), (7, "9")])))];
     settle_deck(&mut srcs, false);
     seed(&mut o.state, srcs);
     assert_eq!(rks(&o.state, 0), ["7", "8", "9"], "the deck as it stands");
@@ -135,8 +96,7 @@ fn a_removed_deck_card_leaves_the_rest_in_place_and_the_last_one_takes_the_row_w
 
 /// An item on no shelf at all — a Library-grid or Related page press — must not re-commit Home
 /// for nothing: the return value is what tells `viewstate` whether anything on screen moved, and
-/// a commit here would free the catalog strings out from under a live `hub_title` borrow for no
-/// reason at all.
+/// a commit here would move the generation every retained view is keyed on for no reason at all.
 #[test]
 fn an_item_on_no_shelf_reports_no_edit_and_recommits_nothing() {
     let _g = plx_base::testlock::serial();
@@ -149,23 +109,23 @@ fn an_item_on_no_shelf_reports_no_edit_and_recommits_nothing() {
 }
 
 #[test]
-fn an_edit_marks_a_card_of_a_switched_off_library_in_continue_watching() {
+fn an_edit_marks_a_card_whichever_library_it_came_from() {
     let _guard = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
     let sid = sid(0);
-    let directory = two_library_directory(sid, true);
-    seed_two_library_home_for_test(&mut o.state, sid, directory.view());
+    let mut build = built(0, &[(2, "alpha"), (1, "beta")]);
+    for (card, library) in build.cw.iter_mut().zip([1, 2]) { Arc::make_mut(&mut card.m).sec = library; }
+    seed(&mut o.state, vec![src(0, "", HubState::Ready, Some(build))]);
     assert_eq!(rks(&o.state, 0), ["alpha", "beta"]);
 
-    let outcome = run_with_directory(
+    let outcome = run(
         &mut o.state,
         &o.adapter,
         crate::stores::hubs::HubsCmd::ApplyView {
             at: ViewAt::leaf(sid, "beta"),
             edit: ViewEdit::Watched(true),
         },
-        directory.view(),
     );
 
     assert!(outcome.changed);
@@ -181,52 +141,37 @@ fn a_publication_shares_cards_with_its_source() {
     let _g = plx_base::testlock::serial();
     let mut source = Src::new(sid(0), String::new());
     source.state = HubState::Ready;
-    source.last = Some(built(
-        0,
-        &[(9, "7")],
-        vec![shelf(0, "Recently Added", "home.movies.recent", &["7", "8"])],
-    ));
-    let srcs = vec![source];
-    let (cat, hubs, _pool) = merge(&srcs);
-    let last = srcs[0].last.as_ref().unwrap();
-
-    assert_eq!(hubs.len(), 2, "the deck and one shelf");
-    assert!(Arc::ptr_eq(&cat[0], &last.cw[0].m), "the deck card is the source's card");
-    assert!(Arc::ptr_eq(&cat[1], &last.shelves[0].items[0]), "a shelf card is the source's card");
-    assert!(Arc::ptr_eq(&cat[2], &last.shelves[0].items[1]));
+    source.last = Some(built(0, &[(9, "7"), (8, "8")]));
+    let mut srcs = vec![source];
+    let shares = |srcs: &[Src], held: &[CwItem]| {
+        let (cat, hubs) = merge(srcs);
+        assert_eq!((hubs.len(), cat.len()), (1, 2));
+        cat.iter().zip(held).all(|(card, own)| Arc::ptr_eq(card, &own.m))
+    };
+    assert!(shares(&srcs, &srcs[0].last.as_ref().unwrap().cw), "the preview's own cards");
+    settle_deck(&mut srcs, false);
+    assert!(shares(&srcs, &srcs[0].last.as_ref().unwrap().lane.rows), "the lane's own cards once the deck is placed");
 }
 
-/// A watched flip on a card that is on several shelves must clone exactly the cards it changes:
+/// A watched flip must clone exactly the card it changes:
 /// the predicate is tested on the shared reference first, so a card that does not match is never
 /// copied (`Arc::make_mut` on every card would deep-clone the whole catalog).
 #[test]
 fn a_watched_edit_clones_exactly_one_card() {
     let _g = plx_base::testlock::serial();
-    let mut b = built(
-        0,
-        &[(9, "7"), (8, "8")],
-        vec![shelf(0, "Recently Added", "home.movies.recent", &["8", "9", "10"])],
-    );
+    let mut b = built(0, &[(9, "7"), (8, "8"), (7, "9")]);
     let before = b.clone(); // shares every card with `b`
     assert!(apply_edit(&mut b, &ViewAt::leaf(sid(0), "8"), ViewEdit::Watched(true)));
 
-    // "8" is on the deck and on the shelf: those two cards (and only those) were copied
-    let changed = |a: &Arc<PmsMovie>, c: &Arc<PmsMovie>| !Arc::ptr_eq(a, c);
-    assert!(changed(&b.cw[1].m, &before.cw[1].m));
-    assert!(changed(&b.shelves[0].items[0], &before.shelves[0].items[0]));
-    assert!(b.cw[1].m.watched && b.shelves[0].items[0].watched);
-    assert!(Arc::ptr_eq(&b.cw[0].m, &before.cw[0].m), "an unrelated deck card is not copied");
-    for i in [1, 2] {
-        assert!(
-            Arc::ptr_eq(&b.shelves[0].items[i], &before.shelves[0].items[i]),
-            "shelf card {i} is not copied"
-        );
+    assert!(!Arc::ptr_eq(&b.cw[1].m, &before.cw[1].m));
+    assert!(b.cw[1].m.watched);
+    for i in [0, 2] {
+        assert!(Arc::ptr_eq(&b.cw[i].m, &before.cw[i].m), "card {i} is not copied");
     }
     assert!(!before.cw[1].m.watched, "the source's own card is untouched");
 }
 
-/// A show-scoped change reaches the episode rows of that show wherever the hubs hold one (a
-/// Continue Watching card, a Recently Aired shelf) and nothing else; a deck removal stays on the
+/// A show-scoped change reaches every episode card of that show and nothing else; a deck removal stays on the
 /// one row pressed whatever the scope.
 #[test]
 fn a_show_scoped_edit_reaches_its_episode_rows_and_a_deck_removal_stays_on_one_row() {
@@ -243,19 +188,15 @@ fn a_show_scoped_edit_reaches_its_episode_rows_and_a_deck_removal_stays_on_one_r
         cw: vec![
             CwItem { last_viewed_at: 9, m: episode("e11", "S", 1), position: 0 },
             CwItem { last_viewed_at: 8, m: episode("t11", "T", 1), position: 1 },
+            CwItem { last_viewed_at: 7, m: episode("e21", "S", 2), position: 2 },
+            CwItem { last_viewed_at: 6, m: episode("e12", "S", 1), position: 3 },
         ],
-        shelves: vec![{
-            let mut sh = shelf(0, "Recently Aired", "home.tv.recent", &[]);
-            sh.items = vec![episode("e21", "S", 2), episode("e12", "S", 1)];
-            sh.positions = vec![0, 1];
-            sh
-        }],
     };
     let show = ViewAt { sid: sid(0), rk: "S".into(), scope: crate::viewstate::Scope::Show };
     assert!(apply_edit(&mut b, &show, ViewEdit::Watched(true)));
     assert!(b.cw[0].m.watched && b.cw[0].m.resume_ms == 0, "the show's card on the deck");
     assert!(!b.cw[1].m.watched, "another show's card");
-    assert!(b.shelves[0].items.iter().all(|m| m.watched), "every episode on the shelf");
+    assert!(b.cw[2].m.watched && b.cw[3].m.watched, "every episode of the show");
 
     let season = ViewAt {
         sid: sid(0),
@@ -263,17 +204,17 @@ fn a_show_scoped_edit_reaches_its_episode_rows_and_a_deck_removal_stays_on_one_r
         scope: crate::viewstate::Scope::Season { show_rk: "S".into(), index: 2 },
     };
     assert!(apply_edit(&mut b, &season, ViewEdit::Watched(false)));
-    let by_rk = |rk: &str| b.shelves[0].items.iter().find(|m| m.rk == rk).unwrap().watched;
+    let by_rk = |rk: &str| b.cw.iter().find(|c| c.m.rk == rk).unwrap().m.watched;
     assert!(!by_rk("e21"), "season 2 is unmarked");
     assert!(by_rk("e12"), "season 1 stays marked");
 
     assert!(!apply_edit(&mut b, &show, ViewEdit::LeftDeck),
         "a deck removal names the one row pressed, never the episodes under a show");
-    assert_eq!(b.cw.len(), 2);
+    assert_eq!(b.cw.len(), 4);
 }
 
-/// Whatever a source's read brings — a hub shelf, not only the deck lane — describes the server
-/// from when it was issued, so what was pressed since is made again on it: a marked card stays
+/// What a source's read brings, its preview as well as its lane, describes the server from when it
+/// was issued, so what was pressed since is made again on it: a marked card stays
 /// marked and a card taken off Continue Watching stays off.
 #[test]
 fn a_source_read_in_flight_across_edits_lands_with_them_made_again() {
@@ -282,26 +223,23 @@ fn a_source_read_in_flight_across_edits_lands_with_them_made_again() {
     s.stamp = s.ledger.stamp(); // the read goes out…
     let p7 = s.ledger.record(&ViewAt::leaf(sid(0), "7"), ViewEdit::Watched(true)); // …then two presses
     let p8 = s.ledger.record(&ViewAt::leaf(sid(0), "8"), ViewEdit::LeftDeck);
-    let mut brought = SourceBuild { lane: Default::default(),
-        cw: vec![CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
-            CwItem { last_viewed_at: 8, m: started(0, "8"), position: 1 }],
-        shelves: vec![shelf(0, "Recently Added", "home.movies.recent", &["7", "8"])] };
+    let mut brought = with_lane(vec![CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
+        CwItem { last_viewed_at: 8, m: started(0, "8"), position: 1 },
+        CwItem { last_viewed_at: 7, m: started(0, "9"), position: 2 }]);
 
     replay_since_request(&s, &mut brought);
 
-    assert!(brought.shelves[0].items[0].watched, "the pressed card is marked on a shelf too");
-    assert!(!brought.shelves[0].items[1].watched, "and nothing else");
-    assert!(brought.cw[0].m.watched, "…and in the deck");
-    assert_eq!(brought.cw.iter().map(|c| c.m.rk.as_str()).collect::<Vec<_>>(), ["7"],
-        "a card taken off the deck while the read was out stays off");
+    for cards in [&brought.cw, &brought.lane.rows] {
+        assert_eq!(cards.iter().map(|c| (c.m.rk.as_str(), c.m.watched)).collect::<Vec<_>>(), [("7", true), ("9", false)],
+            "the pressed card is marked, nothing else is, and a card taken off the deck while the read was out stays off");
+    }
 
     s.ledger.landed(p7); // both writes reach the server…
     s.ledger.landed(p8);
     s.stamp = s.ledger.stamp(); // …and a read issued after that carries them already
-    let mut later = SourceBuild { lane: Default::default(), cw: Vec::new(),
-        shelves: vec![shelf(0, "Recently Added", "home.movies.recent", &["7"])] };
+    let mut later = built(0, &[(9, "7")]);
     replay_since_request(&s, &mut later);
-    assert!(!later.shelves[0].items[0].watched, "its answer stands");
+    assert!(!later.cw[0].m.watched, "its answer stands");
 }
 
 /// The stamp is taken by the request itself (`Src::begin_request`), not assigned: an edit published
@@ -318,11 +256,10 @@ fn a_source_request_takes_its_ledger_stamp_at_the_request() {
     s.ledger.record(&ViewAt::leaf(sid(0), "7"), ViewEdit::Watched(true)); // before the request
     assert!(s.begin_request(client, 1, || 1).is_some());
     s.ledger.record(&ViewAt::leaf(sid(0), "8"), ViewEdit::Watched(true)); // while it is out
-    let mut brought = SourceBuild { lane: Default::default(), cw: Vec::new(),
-        shelves: vec![shelf(0, "Recently Added", "home.movies.recent", &["7", "8"])] };
+    let mut brought = built(0, &[(9, "7"), (8, "8")]);
     replay_since_request(&s, &mut brought);
-    assert!(!brought.shelves[0].items[0].watched, "the server already had the first press");
-    assert!(brought.shelves[0].items[1].watched, "the second was made while the read was out");
+    assert!(!brought.cw[0].m.watched, "the server already had the first press");
+    assert!(brought.cw[1].m.watched, "the second was made while the read was out");
     plx_plex::plex::reset_servers_for_test();
 }
 
@@ -336,48 +273,40 @@ fn facts_that_change_no_row_are_not_a_hit_but_facts_that_differ_are() {
     reset(&mut o.state, &o.adapter);
     let mut b = SourceBuild {
         lane: Default::default(),
-        cw: vec![CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 }],
-        shelves: vec![shelf(0, "Recently Added", "home.movies.recent", &["7", "8"])],
+        cw: vec![CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
+            CwItem { last_viewed_at: 8, m: row(0, "8"), position: 1 }],
     };
     let leaf = ViewAt::leaf(sid(0), "7");
-    let eight = b.shelves[0].items[1].clone();
+    let eight = b.cw[1].m.clone();
     let equal = ViewEdit::Facts { watched: eight.watched, unwatched: eight.unwatched, resume_ms: eight.resume_ms };
     assert!(!apply_edit(&mut b, &ViewAt::leaf(sid(0), "8"), equal), "facts equal to the row: no hit");
-    // "7" is a started card on the deck and a plain card on the shelf: facts that differ from either edit it
     let watched = ViewEdit::Facts { watched: true, unwatched: false, resume_ms: 0 };
     assert!(apply_edit(&mut b, &leaf, watched), "facts that differ from the row edit it");
-    assert!(b.cw[0].m.watched && b.shelves[0].items[0].watched);
+    assert!(b.cw[0].m.watched);
     assert_eq!(b.cw[0].m.resume_ms, 0);
     assert!(!apply_edit(&mut b, &leaf, watched), "the same facts again change nothing: no hit");
     reset(&mut o.state, &o.adapter);
 }
 
-/// A deleted item leaves the deck and every shelf at once, and nothing else does; a deleted show
+/// A deleted item leaves the preview and the lane at once, and nothing else does; a deleted show
 /// takes its episodes with it, but the same key on another server is a different item.
 #[test]
-fn a_deleted_item_leaves_the_deck_and_every_shelf() {
+fn a_deleted_item_leaves_the_preview_and_the_lane() {
     let _g = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
-    let mut b = SourceBuild {
-        lane: Default::default(),
-        cw: vec![
-            CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
-            CwItem { last_viewed_at: 8, m: started(0, "8"), position: 1 },
-        ],
-        shelves: vec![
-            shelf(0, "Recently Added", "home.movies.recent", &["7", "8"]),
-            shelf(0, "Other", "home.other", &["9"]),
-            shelf(1, "Theirs", "home.theirs", &["7"]),
-        ],
-    };
+    let mut b = with_lane(vec![
+        CwItem { last_viewed_at: 9, m: started(0, "7"), position: 0 },
+        CwItem { last_viewed_at: 8, m: started(0, "8"), position: 1 },
+        CwItem { last_viewed_at: 7, m: started(1, "7"), position: 2 },
+    ]);
 
     assert!(apply_edit(&mut b, &ViewAt::leaf(sid(0), "7"), ViewEdit::Removed));
 
-    assert_eq!(b.cw.iter().map(|c| c.m.rk.as_str()).collect::<Vec<_>>(), ["8"], "off the deck");
-    assert_eq!(b.shelves[0].items.iter().map(|m| m.rk.as_str()).collect::<Vec<_>>(), ["8"], "off the shelf");
-    assert_eq!(b.shelves[1].items.len(), 1, "an unrelated shelf is untouched");
-    assert_eq!(b.shelves[2].items.len(), 1, "the same key on another server is another item");
+    for cards in [&b.cw, &b.lane.rows] {
+        assert_eq!(cards.iter().map(|c| (c.m.sid, c.m.rk.as_str())).collect::<Vec<_>>(), [(sid(0), "8"), (sid(1), "7")],
+            "gone, and the same key on another server is another item");
+    }
     assert!(!apply_edit(&mut b, &ViewAt::leaf(sid(0), "7"), ViewEdit::Removed), "already gone: nothing to do");
     reset(&mut o.state, &o.adapter);
 }
@@ -399,7 +328,6 @@ fn a_deleted_show_takes_its_episodes_with_it() {
             CwItem { last_viewed_at: 9, m: episode("e1", "S"), position: 0 },
             CwItem { last_viewed_at: 8, m: episode("e2", "T"), position: 1 },
         ],
-        shelves: Vec::new(),
     };
     let show = ViewAt { sid: sid(0), rk: "S".into(), scope: crate::viewstate::Scope::Show };
     assert!(apply_edit(&mut b, &show, ViewEdit::Removed));

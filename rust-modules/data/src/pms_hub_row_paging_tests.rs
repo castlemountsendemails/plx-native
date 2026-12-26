@@ -1,9 +1,10 @@
-//! Every Home hub row on the sliding window: the ledger a listing that will not hold falls back to,
-//! and (further down) the preview rule that puts a non-recent row on the listing behind its key.
+//! A hub row on the shared sliding window (`stores::paging`): the ledger a listing that will not hold
+//! falls back to, and (further down) the preview rule that puts a non-recent row on the listing
+//! behind its key.
 
 use super::*;
 use super::test_support::*;
-use crate::stores::paging::unpaged_line;
+use crate::stores::paging::{self, unpaged_line};
 
 type Container = plx_plex::plex::MediaContainer;
 
@@ -177,178 +178,19 @@ fn noting_a_window_keeps_the_ledger_in_row_order() {
     assert_eq!(keys, (8..16).map(|k| k.to_string()).collect::<Vec<_>>());
 }
 
-// ---- a row asked through the store -------------------------------------------------------------
-
-const RECENT: &str = "/hubs/home/recentlyAdded?type=1";
-
-/// One server whose Home holds a single row, `id` over `key`, showing keys 0..12 of a listing of `len`.
-fn owner_with(id: &str, key: &str, len: usize) -> Owner {
-    plx_plex::plex::reset_servers_for_test();
-    let sid = plx_plex::plex::register_for_test("rows", "127.0.0.1", 9, "synthetic", "fixture");
-    let keys: Vec<String> = (0..12).map(|k| k.to_string()).collect();
-    let mut shelf = shelf(0, "Row", id, &keys.iter().map(String::as_str).collect::<Vec<_>>());
-    shelf.key = key.into();
-    shelf.end = 12;
-    shelf.total = len;
-    shelf.more = true;
-    let mut owner = Owner::default();
-    seed(&mut owner.state, vec![src(sid.raw(), "", HubState::Ready, Some(built(sid.raw(), &[], vec![shelf])))]);
-    owner
-}
-
-fn ask_row(owner: &mut Owner, id: &str, key: &str, before: bool) -> Option<HubRequest> {
-    let mut held = None;
-    let _ = request_page(&mut owner.state, &owner.adapter, sid(0), id, key, before, &BrowseScope::standalone(),
-        &mut |request| { held = Some(request); true });
-    held
-}
-
-/// Answers a page request from `list`/`many` the way `HubRequest::fetch` would from a server, then
-/// lands it through the same encode/decode the recorder uses.
-fn answer(owner: &mut Owner, request: HubRequest, list: impl FnMut(usize, usize) -> Option<Container>,
-    many: impl FnMut(&[String]) -> Option<Container>) {
-    let page = request.page.clone().unwrap();
-    let build = fetch_row(request.sid, &page, request.window.as_ref(), 0, list, many);
-    let landing = request.complete(build);
-    let landing = record::decode(record::encode(&landing), |_| plx_plex::plex::client_for(sid(0))).unwrap();
-    let _ = super::land(&mut owner.state, &owner.adapter, &landing);
-}
-
-fn shown(owner: &Owner) -> Vec<String> {
-    rks(&owner.state, 0)
-}
-
-#[test]
-fn a_recent_row_whose_listing_stops_holding_moves_to_its_ledger_and_still_reaches_everything() {
-    let _guard = plx_base::testlock::serial();
-    let len = 100;
-    let mut owner = owner_with("home.movies.recent", RECENT, len);
-    let mut requests = 0;
-    // The first two reads see the listing as it was; after that every read is another order.
-    let mut listing = {
-        let mut reshuffled = reshuffling(len);
-        move |start: usize, size: usize| {
-            requests += 1;
-            if requests <= 2 { Some(container(start, len, start..(start + size).min(len))) } else { reshuffled(start, size) }
-        }
-    };
-    let mut ever: std::collections::BTreeSet<String> = shown(&owner).into_iter().collect();
-    let mut previous: std::collections::HashSet<String> = ever.iter().cloned().collect();
-    for _ in 0..200 {
-        let Some(request) = ask_row(&mut owner, "home.movies.recent", RECENT, false) else { break };
-        answer(&mut owner, request, &mut listing, batch(|_| true));
-        let window = shown(&owner);
-        assert!(window.len() <= 24);
-        for key in &window {
-            if !previous.contains(key) { assert!(ever.insert(key.clone()), "{key} appeared a second time"); }
-        }
-        previous = window.into_iter().collect();
-    }
-    assert_eq!(ever.len(), len, "an unstable listing no longer stops the row");
-    assert!(ask_row(&mut owner, "home.movies.recent", RECENT, false).is_none());
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-/// A row that is read through its ledger and has shown `known` keys, whose last rescan of the
-/// listing is at offset `next`.
-fn ledger_owner(id: &str, known: usize, next: usize, len: usize) -> Owner {
-    let mut owner = owner_with(id, RECENT, len);
-    let window = known - 12..known;
-    let mut shelf = shelf(0, "Row", id, &window.clone().map(|k| k.to_string()).collect::<Vec<_>>().iter().map(String::as_str).collect::<Vec<_>>());
-    shelf.key = RECENT.into();
-    shelf.positions = window.clone().collect();
-    shelf.offset = window.start;
-    shelf.end = known;
-    shelf.total = len;
-    shelf.more = true;
-    shelf.row.ledger = Some(paging::Ledger { keys: (0..known).map(|k| paging::LedgerKey::new(&k.to_string())).collect(),
-        active: true, next, rescans: 1, ..Default::default() });
-    seed(&mut owner.state, vec![src(0, "", HubState::Ready, Some(built(0, &[], vec![shelf])))]);
-    owner
-}
-
-#[test]
-fn a_rescan_through_more_than_a_window_of_known_keys_does_not_end_the_row() {
-    let _guard = plx_base::testlock::serial();
-    let (len, known) = (1000, 600);
-    // The ledger holds the first 600 listing rows, so the rescan from 0 reads 600 known rows
-    // before the first unseen one.
-    let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let mut owner = ledger_owner("home.movies.recent", known, 0, len);
-    let mut reached: Vec<String> = shown(&owner);
-    for _ in 0..400 {
-        let Some(request) = ask_row(&mut owner, "home.movies.recent", RECENT, false) else { break };
-        answer(&mut owner, request, listing, batch(|_| true));
-        let window = shown(&owner);
-        assert!(window.len() <= 24);
-        for key in &window {
-            if !reached.contains(key) { reached.push(key.clone()); }
-        }
-    }
-    assert!(reached.contains(&"999".to_string()), "the rescan reached the last item; stopped at {:?}", shown(&owner));
-    assert_eq!(reached.len(), 12 + (len - known), "every unseen item was reached, none twice");
-    assert!(ask_row(&mut owner, "home.movies.recent", RECENT, false).is_none(), "the server's end ends the row");
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-/// What lets the shelf ask again at once after a landing that moved nothing it sees: the row's
-/// landing count moves on EVERY landing, fruitful or not, and not on a failure. The same rescan then
-/// terminates with an ask per landing, each bounded by the reads of one ask and the row ending after
-/// the listing's end, so "ask again at once" cannot loop.
-#[test]
-fn every_landing_on_a_row_moves_its_epoch_and_a_failure_does_not_and_the_walk_ends() {
-    let _guard = plx_base::testlock::serial();
-    let (len, known) = (1000, 600);
-    let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let mut owner = ledger_owner("home.movies.recent", known, 0, len);
-    let epoch = |owner: &Owner| owner.state.srcs[0].last.as_ref().unwrap().shelves[0].epoch;
-    let (mut landings, mut fruitless) = (0u32, 0u32);
-    // a failed read lands nothing
-    let request = ask_row(&mut owner, "home.movies.recent", RECENT, false).unwrap();
-    let before = epoch(&owner);
-    let _ = landed_fail(&mut owner.state.srcs[0]);
-    assert_eq!(epoch(&owner), before, "a failure is not a landing");
-    owner.state.srcs[0].fetching = false;
-    answer(&mut owner, request, listing, batch(|_| true));
-    landings += 1;
-    assert_eq!(epoch(&owner), before + 1);
-    loop {
-        let Some(request) = ask_row(&mut owner, "home.movies.recent", RECENT, false) else { break };
-        let (e, shown_before) = (epoch(&owner), shown(&owner));
-        answer(&mut owner, request, listing, batch(|_| true));
-        landings += 1;
-        assert_eq!(epoch(&owner), e + 1, "landing {landings} moved the epoch");
-        if shown(&owner) == shown_before { fruitless += 1; }
-        assert!(landings < 400, "an ask after every landing still ends");
-    }
-    assert!(landings >= 10, "the walk took {landings} asks");
-    // the 600 known keys are crossed by bounded rescans (eight reads of one ask each), not forever
-    assert!((1..=8).contains(&fruitless), "fruitless landings: {fruitless}");
-    assert!(!owner.state.srcs[0].last.as_ref().unwrap().shelves[0].more, "and the row ended at the listing's end");
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
 // ---- the frame-thread side of an ask does not scale with the ledger -----------------------------
 
-/// What an ask costs the frame thread is structural: the ledger the request carries IS the one the
-/// row holds (shared storage, counted references), however long it is. A copy would make the ask
-/// O(keys) on the frame thread; `Keys::shares` is false for a copy.
+/// What an ask costs the frame thread is structural: the row state a worker is handed carries the
+/// row's OWN ledger (shared storage, counted references), however long it is. A copy would make the
+/// ask O(keys) on the frame thread; `Keys::shares` is false for a copy.
 #[test]
-fn the_frame_thread_side_of_an_ask_shares_the_ledger_it_does_not_copy_it() {
-    let _guard = plx_base::testlock::serial();
+fn the_row_state_handed_to_a_worker_shares_the_ledger_it_does_not_copy_it() {
     for known in [600, 20_000] {
-        let mut owner = ledger_owner(RECENT_ID, known, known, known * 2);
-        let held = find_shelf(&owner.state.srcs[0].last.as_ref().unwrap().shelves, RECENT_ID, RECENT).unwrap()
-            .row.ledger.clone().unwrap();
-        let request = ask_row(&mut owner, RECENT_ID, RECENT, false).unwrap();
-        let sent = request.window.as_ref().unwrap().row.ledger.as_ref().unwrap();
-        assert!(sent.keys.shares(&held.keys), "{known} keys: the request carries the row's own ledger");
+        let held = paging::RowState { ledger: Some(active(&rows_of(0..known), known)), ..Default::default() };
+        let sent = held.clone();
+        let (held, sent) = (held.ledger.unwrap(), sent.ledger.unwrap());
+        assert!(sent.keys.shares(&held.keys), "{known} keys: the worker carries the row's own ledger");
         assert_eq!(held.keys.index_len(), known, "and every key has its position");
-        reset(&mut owner.state, &owner.adapter);
-        plx_plex::plex::reset_servers_for_test();
     }
 }
 
@@ -380,18 +222,13 @@ fn a_ledger_costs_sixteen_bytes_a_key_and_an_index_entry() {
     assert_eq!(ledger.keys.index_len(), 10_000);
 }
 
-// ---- one read in flight per row --------------------------------------------------------------
-
-const RECENT_ID: &str = "home.movies.recent";
-
-fn withdraw(owner: &mut Owner) { cancel_page(&mut owner.state, sid(0), RECENT_ID, RECENT); }
+// ---- a deck page the system would not start ------------------------------------------------------
 
 #[test]
 fn a_launch_the_system_refused_is_not_a_failed_page() {
     let _guard = plx_base::testlock::serial();
-    let mut owner = owner_with(RECENT_ID, RECENT, 100);
-    let _ = request_page(&mut owner.state, &owner.adapter, sid(0), RECENT_ID, RECENT, false, &BrowseScope::standalone(),
-        &mut |_| false);
+    let mut owner = paged_deck(9, 100);
+    let _ = request_deck_page(&mut owner.state, &owner.adapter, false, &mut |_| false);
     for round in 0..6 {
         let source = &mut owner.state.srcs[0];
         assert!(!source.fetching);
@@ -400,95 +237,46 @@ fn a_launch_the_system_refused_is_not_a_failed_page() {
         assert!(source.retry_s > 0.0, "but it backs off rather than spin");
         // The pump's retry: the same ask again, refused again.
         source.retry_s = 0.0;
-        let _ = kick_with(owner.state.hub_gen, &owner.adapter, source, &BrowseScope::standalone(), |_| false);
+        let _ = kick_with(owner.state.hub_gen, &owner.adapter, source, |_| false);
     }
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-// ---- an ask the store could not take is taken when the shelf repeats it ---------------------------
-//
-// The shelf repeats an unanswered ask on a ladder while focus stands in the edge zone
-// (`plx_ui::cards::Shelf::page_ask`); these pin that the store side of each dead end accepts the
-// repeat once what stopped it is over, with no other input between.
-
-#[test]
-fn a_page_given_up_after_three_failed_reads_is_read_again_by_the_next_ask() {
-    let _guard = plx_base::testlock::serial();
-    let mut owner = owner_with(RECENT_ID, RECENT, 100);
-    assert!(ask_row(&mut owner, RECENT_ID, RECENT, false).is_some());
-    for _ in 0..3 {
-        owner.state.srcs[0].fetching = false;
-        let _ = landed_fail(&mut owner.state.srcs[0]);
-    }
-    let source = &owner.state.srcs[0];
-    assert!(source.page.is_none(), "after three failures the page is dropped");
-    assert!(find_shelf(&source.last.as_ref().unwrap().shelves, RECENT_ID, RECENT).unwrap().more,
-        "and the row still says there is more");
-    assert!(ask_row(&mut owner, RECENT_ID, RECENT, false).is_some(), "the repeat of the ask starts a fresh read");
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-#[test]
-fn an_ask_refused_for_a_withdrawn_read_is_taken_once_that_read_has_landed() {
-    let _guard = plx_base::testlock::serial();
-    let len = 100;
-    let mut owner = owner_with(RECENT_ID, RECENT, len);
-    let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let ghost = ask_row(&mut owner, RECENT_ID, RECENT, false).unwrap();
-    withdraw(&mut owner);
-    // something else was asked of the source since, so the ghost can no longer be taken back
-    owner.state.srcs[0].adoptable = false;
-    assert!(ask_row(&mut owner, RECENT_ID, RECENT, false).is_none(), "refused while the ghost is out");
-    assert!(ask_row(&mut owner, RECENT_ID, RECENT, false).is_none(), "and still refused: repeating does not stack reads");
-    answer(&mut owner, ghost, listing, batch(|_| true));
-    assert!(ask_row(&mut owner, RECENT_ID, RECENT, false).is_some(), "the next repeat is taken");
     reset(&mut owner.state, &owner.adapter);
     plx_plex::plex::reset_servers_for_test();
 }
 
 // ---- the preview rule ----------------------------------------------------------------------------
 
-const HUB_KEY: &str = "/hubs/sections/1/genre/7";
-
-fn preview_shelf(keys: &[usize], total: usize) -> Shelf {
-    let keys: Vec<String> = keys.iter().map(usize::to_string).collect();
-    let mut shelf = shelf(0, "Row", "movie.genre", &keys.iter().map(String::as_str).collect::<Vec<_>>());
-    shelf.key = HUB_KEY.into();
-    shelf.end = keys.len();
-    shelf.total = total;
-    shelf.more = true;
-    shelf.row = paging::RowState { mode: paging::RowMode::Unprobed, ..Default::default() };
-    shelf
+fn preview_window(keys: &[usize], total: usize) -> Window {
+    Window {
+        items: keys.iter().map(|key| row(0, &key.to_string())).collect(),
+        positions: (0..keys.len()).collect(),
+        end: keys.len(),
+        total,
+        more: true,
+        row: paging::preview_state("movie.genre", "/hubs/sections/1/genre/7"),
+        ..Default::default()
+    }
 }
 
-/// One ask against a shelf, landed the way the store lands it (a stalled ask stops the row).
-fn move_row(shelf: &Shelf, before: bool, list: impl FnMut(usize, usize) -> Option<Container>,
-    many: impl FnMut(&[String]) -> Option<Container>) -> Shelf {
-    let query = PageQuery { id: shelf.hub_id.clone(), key: shelf.key.clone(),
-        start: if before { shelf.offset } else { shelf.end.max(shelf.offset + shelf.items.len()) },
-        before, hidden: Vec::new(), reload: false };
-    let mut next = fetch_row(sid(0), &query, Some(shelf), 0, list, many).unwrap().shelves.remove(0);
-    next.title = shelf.title.clone();
-    next
+/// One ask against a window, the way the worker makes it.
+fn move_row(window: &Window, before: bool, list: impl FnMut(usize, usize) -> Option<Container>,
+    many: impl FnMut(&[String]) -> Option<Container>) -> Window {
+    let start = if before { window.offset } else { window.end.max(window.offset + window.items.len()) };
+    let (rows, info, row) = paging::read_row(sid(0), &paging::Ask { start, before, hidden: &[] },
+        Some((window.rows(), window.info())), window.row.clone(), 0, list, many).unwrap();
+    Window::of(rows, info, row)
 }
 
-fn walk_forward(mut shelf: Shelf, mut list: impl FnMut(usize, usize) -> Option<Container>) -> (Shelf, Vec<Vec<String>>) {
-    let mut windows = vec![window_keys(&shelf)];
+fn walk_forward(mut shelf: Window, mut list: impl FnMut(usize, usize) -> Option<Container>) -> (Window, Vec<Vec<String>>) {
+    let mut windows = vec![shelf.keys()];
     for _ in 0..400 {
         if !shelf.more { break; }
         let next = move_row(&shelf, false, &mut list, batch(|_| true));
         assert!(next.items.len() <= 24);
         if next.more && next.offset == shelf.offset && next.end <= shelf.end { shelf = next; break; }
-        windows.push(window_keys(&next));
+        windows.push(next.keys());
         shelf = next;
     }
     (shelf, windows)
-}
-
-fn window_keys(shelf: &Shelf) -> Vec<String> {
-    shelf.items.iter().map(|item| item.rk.clone()).collect()
 }
 
 fn assert_each_once(windows: &[Vec<String>], expected: usize) {
@@ -508,20 +296,20 @@ fn a_500_card_row_whose_listing_starts_with_its_preview_walks_to_its_end_and_bac
     let _guard = plx_base::testlock::serial();
     let len = 500;
     let listing = |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let first = preview_shelf(&(0..12).collect::<Vec<_>>(), len);
+    let first = preview_window(&(0..12).collect::<Vec<_>>(), len);
     let (end, windows) = walk_forward(first, listing);
     assert_eq!(end.row.mode, paging::RowMode::Head, "the listing's head is the preview");
     assert!(end.row.ledger.as_ref().is_some_and(|ledger| !ledger.active), "a stable listing never needs its ledger");
     assert_each_once(&windows, len);
-    assert_eq!(window_keys(&end).last().unwrap(), "499");
+    assert_eq!(end.keys().last().unwrap(), "499");
     assert!(!end.more);
     let mut shelf = end;
     for expected in windows.iter().rev().skip(1) {
         shelf = move_row(&shelf, true, listing, batch(|_| true));
-        assert_eq!(&window_keys(&shelf), expected);
+        assert_eq!(shelf.keys(), *expected);
     }
     assert_eq!(shelf.offset, 0);
-    assert_eq!(window_keys(&shelf)[0], "0");
+    assert_eq!(shelf.keys()[0], "0");
 }
 
 #[test]
@@ -530,7 +318,7 @@ fn a_random_hub_in_sample_mode_shows_every_item_exactly_once() {
     let len = 100;
     let sample = [37, 5, 88, 61, 2, 99, 14, 70, 23, 46, 80, 9];
     let listing = |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let first = preview_shelf(&sample, len);
+    let first = preview_window(&sample, len);
     let (end, windows) = walk_forward(first, listing);
     assert_eq!(end.row.mode, paging::RowMode::Sample(sample.iter().map(usize::to_string).collect()),
         "the preview's keys are kept");
@@ -547,7 +335,7 @@ fn a_random_hub_in_sample_mode_shows_every_item_exactly_once() {
         assert!(shelf.items.len() <= 24);
     }
     assert_eq!(shelf.offset, 0);
-    assert_eq!(window_keys(&shelf)[..12], sample.iter().map(usize::to_string).collect::<Vec<_>>()[..]);
+    assert_eq!(shelf.keys()[..12], sample.iter().map(usize::to_string).collect::<Vec<_>>()[..]);
 }
 
 #[test]
@@ -559,98 +347,4 @@ fn a_row_with_a_key_the_pager_does_not_admit_keeps_its_preview_and_says_so_once(
     let line = unpaged_line(kind, key).expect("the first sighting is logged");
     assert!(line.contains(kind) && line.contains(key));
     assert!(unpaged_line(kind, key).is_none(), "and only the first");
-    let mc: Container = serde_json::from_value(serde_json::json!({"Hub": [{
-        "hubIdentifier": kind, "type": "movie", "title": "Playlist", "key": key, "more": true, "size": 12,
-        "Metadata": (0..12).map(item).collect::<Vec<_>>()}]})).unwrap();
-    let cw: Container = serde_json::from_value(serde_json::json!({"Hub": []})).unwrap();
-    let built = project(&mc, &cw, sid(0));
-    assert_eq!(built.shelves[0].items.len(), 12, "the preview stays");
-    assert!(!built.shelves[0].more, "and it has nothing to ask for");
-}
-
-// ---- every admitted row, through the store -------------------------------------------------------
-
-fn paged_owner(id: &str, preview: &[usize], len: usize) -> Owner {
-    let mut owner = owner_with(id, HUB_KEY, len);
-    seed_preview(&mut owner, id, preview, len);
-    owner
-}
-
-fn seed_preview(owner: &mut Owner, id: &str, preview: &[usize], len: usize) {
-    let mut shelf = preview_shelf(preview, len);
-    shelf.hub_id = id.into();
-    shelf.row = crate::stores::paging::preview_state(id, HUB_KEY);
-    let srcs = vec![src(0, "", HubState::Ready, Some(built(0, &[], vec![shelf])))];
-    seed(&mut owner.state, srcs);
-}
-
-fn walk_through_the_store(owner: &mut Owner, id: &str, mut list: impl FnMut(usize, usize) -> Option<Container>)
-    -> Vec<Vec<String>> {
-    let mut windows = vec![shown(owner)];
-    for _ in 0..400 {
-        let Some(request) = ask_row(owner, id, HUB_KEY, false) else { break };
-        answer(owner, request, &mut list, batch(|_| true));
-        windows.push(shown(owner));
-    }
-    windows
-}
-
-#[test]
-fn a_500_card_hub_row_that_is_not_recently_added_pages_to_its_end_and_back_through_the_store() {
-    let _guard = plx_base::testlock::serial();
-    let len = 500;
-    let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let mut owner = paged_owner("movie.genre", &(0..12).collect::<Vec<_>>(), len);
-    let windows = walk_through_the_store(&mut owner, "movie.genre", listing);
-    assert_each_once(&windows, len);
-    assert_eq!(shown(&owner).last().unwrap(), "499");
-    assert!(hubs_snapshot(&owner.state).view().hub(0).unwrap().items.len() <= 24);
-    assert!(ask_row(&mut owner, "movie.genre", HUB_KEY, false).is_none(), "the end of the listing ends the row");
-    let mut back = Vec::new();
-    while let Some(request) = ask_row(&mut owner, "movie.genre", HUB_KEY, true) {
-        answer(&mut owner, request, listing, batch(|_| true));
-        back.push(shown(&owner));
-    }
-    assert_eq!(shown(&owner)[0], "0");
-    assert_eq!(back.len(), windows.len() - 2, "every window of the way out is visited on the way back");
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-#[test]
-fn a_random_hub_row_pages_through_the_store_and_shows_every_item_once() {
-    let _guard = plx_base::testlock::serial();
-    let len = 100;
-    let sample = [37, 5, 88, 61, 2, 99, 14, 70, 23, 46, 80, 9];
-    let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-    let mut owner = paged_owner("movie.random", &sample, len);
-    let windows = walk_through_the_store(&mut owner, "movie.random", listing);
-    assert_each_once(&windows, len);
-    assert!(ask_row(&mut owner, "movie.random", HUB_KEY, false).is_none());
-    reset(&mut owner.state, &owner.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-#[test]
-fn a_refresh_reloads_a_head_row_where_it_stood_and_keeps_a_sample_row_as_it_is() {
-    let _guard = plx_base::testlock::serial();
-    for sampled in [false, true] {
-        let len = 100;
-        let sample = [37, 5, 88, 61, 2, 99, 14, 70, 23, 46, 80, 9];
-        let preview: Vec<usize> = if sampled { sample.to_vec() } else { (0..12).collect() };
-        let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
-        let mut owner = paged_owner("movie.mixed", &preview, len);
-        let _ = walk_through_the_store(&mut owner, "movie.mixed", listing);
-        let mut held = None;
-        let _ = request_refetch_hubs_with_scope(&mut owner.state, &owner.adapter, &BrowseScope::standalone(),
-            &mut |request| { held = Some(request); true });
-        let request = held.unwrap();
-        assert_eq!(request.windows.len(), 1, "the row moved off its preview, so the refresh reloads it");
-        let (query, _, old) = &request.windows[0];
-        assert_eq!(query.start, old.offset);
-        assert_eq!(matches!(old.row.mode, paging::RowMode::Sample(_)), sampled);
-        assert!(old.row.ledger.is_some(), "a moved row has kept the keys it showed");
-        reset(&mut owner.state, &owner.adapter);
-        plx_plex::plex::reset_servers_for_test();
-    }
 }

@@ -367,11 +367,9 @@ fn hubs_read_a_server_whose_libraries_are_all_switched_off() {
     let _cleanup = DirectoryPolicyCleanup;
     let mut rig = Bridge::for_test(|| 0);
     rig.directory = directory_policy_fixture(own, hidden);
-    let directory = rig.directory.clone();
 
     plx_data::pms::with_refused_fetches_for_test(|| {
-        let _ = rig.stores.hubs.run_with_directory(
-            plx_data::stores::hubs::HubsCmd::Reset, directory.view());
+        let _ = rig.stores.hubs.run(plx_data::stores::hubs::HubsCmd::Reset);
         let parts = CxParts { tick: tick(0), press: Default::default(), focus: Default::default(),
             owner: InputOwner::Entry(EntryId(0)) };
         let mut present = Present::new();
@@ -400,14 +398,11 @@ fn hubs_read_a_server_whose_libraries_are_all_switched_off() {
         assert_eq!(generation, generation_before_landing + 1);
         assert_eq!(rig.stores.take_notices(), [(StoreId::Hubs, generation)],
             "one changed landing owes exactly one Hubs notice");
-        let sources_after_land = rig.stores.hubs.run_with_directory(
-            plx_data::stores::hubs::HubsCmd::Retry, directory.view());
+        let sources_after_land = rig.stores.hubs.run(plx_data::stores::hubs::HubsCmd::Retry);
         assert_eq!(sources_after_land.endpoints.iter().map(|request| request.sid).collect::<Vec<_>>(), [own, hidden]);
 
-        let _ = rig.stores.hubs.run_with_directory(
-            plx_data::stores::hubs::HubsCmd::Reset, directory.view());
-        let _ = rig.stores.hubs.run_with_directory(
-            plx_data::stores::hubs::HubsCmd::RefetchHubs, directory.view());
+        let _ = rig.stores.hubs.run(plx_data::stores::hubs::HubsCmd::Reset);
+        let _ = rig.stores.hubs.run(plx_data::stores::hubs::HubsCmd::RefetchHubs);
         let _ = rig.stores.take_notices();
         effects.clear();
         let mut fx = Effects::new(&mut effects, MachineId::Store(StoreId::Hubs.ord()), &mut present);

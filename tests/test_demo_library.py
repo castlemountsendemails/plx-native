@@ -224,7 +224,7 @@ class Completeness(unittest.TestCase):
         gaps = tool.complete_gaps(self.assets, dict(self.catalog, movies=movies)).get(key, [])
         return [g for g in gaps if g != "hero_art"]
 
-    def test_sintel_and_tears_of_steel_are_complete_and_sprite_fright_is_kept_out_of_the_hero_pool(self):
+    def test_sintel_and_tears_of_steel_are_complete_and_sprite_fright_is_never_a_hero(self):
         gaps = tool.complete_gaps(self.assets, self.catalog)
         self.assertNotIn("sintel", gaps)
         self.assertNotIn("tears-of-steel", gaps)
@@ -232,7 +232,6 @@ class Completeness(unittest.TestCase):
         sprite = next(m for m in self.catalog["movies"] if m["id"] == "sprite-fright")
         self.assertTrue(sprite["not_hero"])
         self.assertNotIn("sprite-fright", gaps)
-        self.assertNotIn("sprite-fright", tool.hero_pool(self.catalog))
 
     def test_home_and_the_movies_tab_never_show_one_poster_in_both_rows_they_stack(self):
         # Continue Watching sits directly above Recently Added on Home and on the Movies tab. Seven
@@ -674,7 +673,7 @@ class HeroGeometry(unittest.TestCase):
     def test_a_changed_or_removed_rust_constant_fails_the_pin_check(self):
         with tempfile.TemporaryDirectory() as d:
             root = pathlib.Path(d)
-            for pin in (*tool.HERO_PINS.values(), *tool.HERO_POOL_PINS.values()):
+            for pin in tool.HERO_PINS.values():
                 dst = root / pin[0]
                 if not dst.exists():
                     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -864,44 +863,13 @@ class TitleFlags(unittest.TestCase):
             with self.subTest(bad=bad):
                 self.assertIn("not_hero", self.refused(self.cat(**{"big-buck-bunny": {"not_hero": bad}})))
 
-    def test_not_hero_is_refused_wherever_the_apps_hero_pool_could_take_the_title(self):
-        slots = tool.hero_pool(self.catalog)
+    def test_not_hero_is_refused_on_the_pinned_hero_and_its_alternatives(self):
         for why, key in (("the pinned hero", self.catalog["hero"]),
-                         ("hero_alternatives", self.catalog["hero_alternatives"][0]),
-                         ("the hero pool's slots", slots[2]), ("the hero pool's slots", slots[-1])):
+                         ("hero_alternatives", self.catalog["hero_alternatives"][0])):
             with self.subTest(why=why):
                 msg = self.refused(self.cat(**{key: {"not_hero": True}}))
                 self.assertIn(key, msg)
                 self.assertIn("not_hero", msg)
-
-    def test_the_hero_pool_follows_the_apps_rule(self):
-        def film(i, art=True):
-            return dict({"id": i}, **({"art": {"asset": "a"}} if art else {}))
-        cat = {"movies": [film("a"), film("b", art=False), film("c"), film("d"), film("e"), film("f"),
-                          film("g"), film("h"), film("i"), film("j")],
-               "shows": [{"id": "s", "art": {"asset": "a"}, "seasons": []}],
-               "hero": "e", "hero_alternatives": [], "continue_watching": [
-                   {"item": "a", "progress": 0.1}, {"item": "s/1/2", "progress": 0.1}, {"item": "b", "progress": 0.1}],
-               "added_order": ["j", "i", "h", "g", "f", "e", "d", "c", "b", "a", "s"]}
-        # the hero heads the deck (added when it is not in it), an episode and a show have no art the
-        # app reads, a movie with none is skipped, a repeat is dropped, and the pool stops at HERO_MAX
-        self.assertEqual(tool.hero_pool(cat), ["e", "a", "j", "i", "h", "g", "f", "d"])
-        self.assertEqual(tool.hero_pool(cat, hero="a")[:3], ["a", "j", "i"])
-
-    def test_the_pools_size_is_pinned_to_the_rust_constant(self):
-        tool.check_hero_pins()
-        with tempfile.TemporaryDirectory() as d:
-            for pin in (*tool.HERO_PINS.values(), *tool.HERO_POOL_PINS.values()):
-                dst = pathlib.Path(d) / pin[0]
-                if not dst.exists():
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy(ROOT / pin[0], dst)
-            tool.check_hero_pins(root=d)
-            pms = pathlib.Path(d) / "rust-modules" / "data" / "src" / "pms.rs"
-            pms.write_text(pms.read_text().replace("const HERO_MAX: usize = 8;", "const HERO_MAX: usize = 6;"))
-            with self.assertRaises(AssertionError) as e:
-                tool.check_hero_pins(root=d)
-            self.assertIn("HERO_MAX", str(e.exception))
 
     # ---- not_in_video ------------------------------------------------------------------------
 
@@ -1069,7 +1037,6 @@ class OwnerDecisions(unittest.TestCase):
                     "the-cabinet-of-dr-caligari"):
             self.assertTrue(self.films[key].get("not_hero"), key)
             self.assertNotIn(key, tool.hero_eligible(self.catalog))
-            self.assertNotIn(key, tool.hero_pool(self.catalog))
 
     def test_these_titles_are_hero_art_and_pass_the_geometry_without_extend(self):
         for key in ("metropolis", "the-general", "safety-last", "the-daily-dweebs", "charge", "cosmos-laundromat",
@@ -1592,33 +1559,6 @@ class Catalog(unittest.TestCase):
             with self.subTest(hero=key), self.assertRaises(ValueError) as e:
                 mock_pms.CatalogLibrary(CATALOG, hero=key)
             self.assertIn("not_hero", str(e.exception))
-
-    def home_pool(self, lib, pms):
-        """The titles the app's hero pool takes from the mock's Home response: `merge` in
-        `data/src/pms.rs`, restated from what the hubs actually carry."""
-        slug_of = {str(rk): slug for slug, rk in lib.by_slug.items() if "/" not in slug}
-        status, _, data = pms.handle("GET", "/hubs?count=12")
-        self.assertEqual(status, 200)
-        pool = []
-        for hub in json.loads(data)["MediaContainer"]["Hub"]:
-            if not (hub["hubIdentifier"] == "home.continue" or "recent" in hub["hubIdentifier"]):
-                continue
-            for row in hub["Metadata"]:
-                if "art" not in row or row["type"] == "season":
-                    continue  # the app needs landscape art, and skips a season
-                title = slug_of[row.get("grandparentRatingKey", row["ratingKey"])]
-                if title not in pool:
-                    pool.append(title)
-        return pool[:int(tool.HERO_POOL_PINS["HERO_MAX"][3])]
-
-    def test_the_hero_pool_the_check_rebuilds_is_the_one_the_mocks_home_hands_the_app(self):
-        for hero in (None, *self.catalog["hero_alternatives"]):
-            with self.subTest(hero=hero):
-                lib = mock_pms.CatalogLibrary(CATALOG, hero=hero)
-                pool = self.home_pool(lib, mock_pms.MockPms(lib))
-                self.assertEqual(pool, tool.hero_pool(self.catalog, hero=hero))
-                flagged = {t["id"] for t in self.catalog["movies"] + self.catalog["shows"] if t.get("not_hero")}
-                self.assertFalse(flagged & set(pool), "a not_hero title is in the mock's hero pool")
 
     def test_home_hubs_are_titled_like_a_real_server(self):
         hubs = self.get("/hubs?count=12")["Hub"]

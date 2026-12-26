@@ -1374,7 +1374,7 @@ impl Bridge {
     /// `true` when a feed came back after a gap, so the caller owes the covered pages a re-read.
     pub(crate) fn notify_pump(&mut self, pages: &[ContentArg], shown: plx_data::stores::notify_map::Shown) -> bool {
         let out = self.stores.notify_pump();
-        let spent = self.stores.notify_map(&out, pages, shown, self.directory.view());
+        let spent = self.stores.notify_map(&out, pages, shown);
         if !spent.refetched.is_empty() || !spent.invalidated.is_empty() {
             plx_base::eventlog::log(&format!(
                 "notify: refetched {} source(s) invalidated {} server(s)", spent.refetched.len(), spent.invalidated.len()));
@@ -1479,11 +1479,10 @@ impl Bridge {
         self.stores.hubs.source_settled(sid)
     }
 
-    /// Synchronous addressed Hubs command against this owner's retained Browse directory. Used by
-    /// callers outside the per-frame dispatch (server activation, boot).
+    /// Synchronous addressed Hubs command, for callers outside the per-frame dispatch (server
+    /// activation, boot).
     pub(crate) fn hubs_run(&mut self, cmd: plx_data::stores::hubs::HubsCmd) -> plx_data::stores::StoreOutcome {
-        let directory = self.directory.view();
-        self.stores.hubs.run_with_directory(cmd, directory)
+        self.stores.hubs.run(cmd)
     }
 
     /// One store's generation, for the recorder's per-frame landing scan
@@ -1597,12 +1596,6 @@ impl Bridge {
         self.stores.hubs.refetch_count_for_test()
     }
 
-    /// [`seed_hubs_for_test`](Self::seed_hubs_for_test) as a grid of `rows` shelves of `items` cards.
-    #[cfg(all(test, feature = "hostsim"))]
-    pub(crate) fn seed_hub_grid_for_test(&mut self, rows: usize, items: usize) {
-        self.stores.hubs.seed_grid_for_test(rows, items);
-    }
-
     /// Make the shelf card `rk` a collection: the item menu has nothing to offer it, so a hold on it
     /// is the one the app declines.
     #[cfg(all(test, feature = "hostsim"))]
@@ -1611,14 +1604,13 @@ impl Bridge {
     }
 
     #[cfg(test)]
-    pub(crate) fn seed_hubs_for_directory_test(
+    pub(crate) fn seed_hubs_source_for_test(
         &mut self,
         sid: plx_plex::plex::ServerId,
         items: usize,
         hub_state: plx_data::pms::HubState,
     ) {
-        let directory = self.directory.view();
-        self.stores.hubs.seed_for_directory_test(sid, items, hub_state, directory);
+        self.stores.hubs.seed_source_for_test(sid, items, hub_state);
     }
 
     #[cfg(test)]
@@ -1766,8 +1758,7 @@ impl Bridge {
         if let Some(io) = &mut self.home_io {
             match msg {
                 AppMsg::Store(StoreCmd::Hubs(cmd)) => {
-                    let directory = self.directory.view();
-                    let due = io.hubs_with_directory(&mut self.stores.hubs, Some(cmd.clone()), 0.0, directory).endpoints;
+                    let due = io.hubs(&mut self.stores.hubs, Some(cmd.clone()), 0.0).endpoints;
                     return Self::carry(&mut self.endpoint_carry, due);
                 }
                 AppMsg::Store(StoreCmd::Browse(plx_data::stores::browse::BrowseCmd::Discovery(result))) => {
@@ -1784,8 +1775,7 @@ impl Bridge {
                     return Self::carry(&mut self.endpoint_carry, endpoints);
                 }
                 AppMsg::StoreWork(plx_data::stores::StoreWork::Hubs) => {
-                    let directory = self.directory.view();
-                    let due = io.hubs_with_directory(&mut self.stores.hubs, None, parts.tick.dt(), directory).endpoints;
+                    let due = io.hubs(&mut self.stores.hubs, None, parts.tick.dt()).endpoints;
                     return Self::carry(&mut self.endpoint_carry, due);
                 }
                 AppMsg::StoreWork(plx_data::stores::StoreWork::BrowseDiscovery) => {
@@ -1828,19 +1818,16 @@ impl Bridge {
                 Handled::Yes
             }
             AppMsg::Store(StoreCmd::Hubs(c)) => {
-                let directory = self.directory.view();
-                let due = self.stores.hubs.run_with_directory(c.clone(), directory).endpoints;
+                let due = self.stores.hubs.run(c.clone()).endpoints;
                 Self::carry(&mut self.endpoint_carry, due)
             }
             AppMsg::Store(cmd) => step_store(cmd, &cx, fx),
             AppMsg::HubsResult(result) => {
-                let directory = self.directory.view();
-                let due = self.stores.hubs.land_with_directory(result, directory).endpoints;
+                let due = self.stores.hubs.land(result).endpoints;
                 Self::carry(&mut self.endpoint_carry, due)
             }
             AppMsg::StoreWork(plx_data::stores::StoreWork::Hubs) => {
-                let directory = self.directory.view();
-                let due = self.stores.hubs.tick_with_directory(parts.tick.dt(), directory).endpoints;
+                let due = self.stores.hubs.tick(parts.tick.dt()).endpoints;
                 Self::carry(&mut self.endpoint_carry, due)
             }
             AppMsg::StoreWork(plx_data::stores::StoreWork::BrowseDiscovery) => {
@@ -2127,7 +2114,7 @@ impl Bridge {
 fn step_store(cmd: &StoreCmd, _cx: &Cx<'_, AppHost>, _fx: &mut Effects<'_, AppHost>) -> Handled {
     match cmd {
         StoreCmd::Browse(_) => unreachable!("Browse is stepped by Bridge's owned store"),
-        StoreCmd::Hubs(_) => unreachable!("Hubs is stepped by Bridge with its Browse directory"),
+        StoreCmd::Hubs(_) => unreachable!("Hubs is stepped by Bridge"),
         StoreCmd::Metadata(_) => unreachable!("Metadata is stepped by Bridge's owned store"),
         StoreCmd::Search(_) => unreachable!("Search is stepped by Bridge with its Browse directory"),
         StoreCmd::Person(_) => unreachable!("Person is stepped by Bridge's owned store"),

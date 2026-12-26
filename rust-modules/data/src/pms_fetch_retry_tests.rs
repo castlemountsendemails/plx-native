@@ -19,9 +19,9 @@ fn request_addresses_do_not_alias_across_sources_or_profile_resets() {
     let mut second = Src::new(b_sid, String::new());
     let mint = || o.adapter.next_request.fetch_add(1, Ordering::Relaxed);
     let mut held = None;
-    kick_with(o.state.hub_gen, &o.adapter, &mut first, &BrowseScope::standalone(), |request| { held = Some(request); true });
+    kick_with(o.state.hub_gen, &o.adapter, &mut first, |request| { held = Some(request); true });
     let a = held.unwrap().seq;
-    kick_with(o.state.hub_gen, &o.adapter, &mut first, &BrowseScope::standalone(), |_| panic!("an in-flight source must not invoke the adapter again"));
+    kick_with(o.state.hub_gen, &o.adapter, &mut first, |_| panic!("an in-flight source must not invoke the adapter again"));
     assert!(first.begin_request(ca, 1, || panic!("single flight must not mint again")).is_none());
     let b = second.begin_request(cb, 1, mint).unwrap().seq;
     first.fetching = false; // the prior attempt completed
@@ -42,13 +42,13 @@ fn endpoint_outcomes_cover_missing_client_refusal_and_failed_arrival() {
     plx_plex::plex::reset_servers_for_test();
     reset(&mut o.state, &o.adapter);
     let mut missing = Src::new(sid(0), String::new());
-    assert_eq!(kick_with(o.state.hub_gen, &o.adapter, &mut missing, &BrowseScope::standalone(), |_| panic!("missing client cannot spawn")).unwrap().sid, sid(0));
+    assert_eq!(kick_with(o.state.hub_gen, &o.adapter, &mut missing, |_| panic!("missing client cannot spawn")).unwrap().sid, sid(0));
     assert_eq!(missing.state, HubState::Failed);
     assert_eq!(missing.retry_s, RETRY_MIN_S);
 
     let id = plx_plex::plex::register_for_test("endpoint-hub", "127.0.0.1", 9, "synthetic", "cid");
     let mut s = Src::new(id, String::new());
-    assert_eq!(kick_with(o.state.hub_gen, &o.adapter, &mut s, &BrowseScope::standalone(), |_| false).unwrap().sid, id);
+    assert_eq!(kick_with(o.state.hub_gen, &o.adapter, &mut s, |_| false).unwrap().sid, id);
     assert!(!s.fetching);
     assert_eq!(s.retry_s, RETRY_MIN_S);
     seed(&mut o.state, vec![s]);
@@ -80,7 +80,7 @@ fn a_prepared_request_keeps_its_original_context_without_running_an_adapter() {
     assert_eq!(source.state, HubState::Loading);
     assert_eq!(source.retry_s, 0.0);
     assert_eq!(source.retry_n, 3, "admission is not a successful fetch");
-    assert_eq!(source.last.as_ref().unwrap().shelves[0].items.len(), 2);
+    assert_eq!(source.last.as_ref().unwrap().cw.len(), 2);
     assert_eq!(source.seq, 23);
     client.set_token("new");
     assert_eq!(plx_plex::plex::register_for_test("request", "new.invalid", 32400, "new", "cid"), sid);
@@ -102,7 +102,7 @@ fn addressed_arrivals_and_retry_ticks_do_not_drain_the_mailbox() {
     land(&o.state, &o.adapter, 0, None);
     let failed = take_landings(&o.adapter).pop().unwrap();
     land(&o.state, &o.adapter, 0, Some(build_test(5)));
-    let _outcome = apply_landing(&mut o.state, &o.adapter, &failed);
+    let _outcome = super::land(&mut o.state, &o.adapter, &failed);
     assert_eq!(hub_len(&o.state, 0), 2, "a failure retains the last successful catalog");
     assert_eq!(hub_state(&o.state), HubState::Failed);
     assert_eq!(o.state.srcs[0].retry_s, RETRY_MIN_S, "delivery spends no retry time");
@@ -110,7 +110,7 @@ fn addressed_arrivals_and_retry_ticks_do_not_drain_the_mailbox() {
     assert_eq!(o.state.srcs[0].retry_s, RETRY_MIN_S - 0.5);
     assert_eq!(hub_len(&o.state, 0), 2, "the tick cannot consume the later success");
     let success = take_landings(&o.adapter).pop().unwrap();
-    let _outcome = apply_landing(&mut o.state, &o.adapter, &success);
+    let _outcome = super::land(&mut o.state, &o.adapter, &success);
     assert_eq!(hub_len(&o.state, 0), 5);
     assert_eq!(hub_state(&o.state), HubState::Ready);
     reset(&mut o.state, &o.adapter);
@@ -131,9 +131,9 @@ fn a_captured_batch_does_not_consume_later_worker_arrivals() {
     // The next worker can post while the captured batch is being observed. Applying that
     // batch must neither hold the mailbox lock nor silently pick up this later arrival.
     land(&o.state, &o.adapter, 0, Some(build_test(5)));
-    let _outcome = pump_with_landings(&mut o.state, &o.adapter, 0.0, || batch);
+    let _outcome = step_landings(&mut o.state, &o.adapter, Some(0.0), || batch);
     assert_eq!(hub_len(&o.state, 0), 3);
-    let _outcome = pump_with_landings(&mut o.state, &o.adapter, 0.0, Vec::new);
+    let _outcome = step_landings(&mut o.state, &o.adapter, Some(0.0), Vec::new);
     assert_eq!(hub_len(&o.state, 0), 3, "an empty supplied batch does not drain live work");
     pump(&mut o.state, &o.adapter, 0.0);
     assert_eq!(hub_len(&o.state, 0), 5, "the later arrival belongs to the next live drain");
@@ -153,7 +153,7 @@ fn a_captured_batch_is_still_rejected_after_an_identity_reset() {
     let batch = take_landings(&o.adapter);
     reset(&mut o.state, &o.adapter);
     seed(&mut o.state, vec![src(0, "", HubState::Ready, Some(build_test(3)))]);
-    let _outcome = pump_with_landings(&mut o.state, &o.adapter, 0.0, || batch);
+    let _outcome = step_landings(&mut o.state, &o.adapter, Some(0.0), || batch);
     assert_eq!(hub_len(&o.state, 0), 3);
     assert_eq!(hub_state(&o.state), HubState::Ready);
     reset(&mut o.state, &o.adapter);
@@ -189,7 +189,7 @@ fn a_same_slot_repoint_drops_the_old_flight_and_rearms_home() {
 
 /// The bug the fetch state machine exists for: a failed fetch used to commit an EMPTY catalog,
 /// so one unreachable moment blanked a populated Home for good. A failure must leave every one
-/// of the three statics exactly as it found them.
+/// of the published cards exactly as it found them.
 #[test]
 fn a_failed_landing_never_blanks_a_populated_home() {
     let _g = plx_base::testlock::serial();
@@ -337,7 +337,7 @@ fn home_hubs_over_forty_servers_are_fetched_four_at_a_time() {
         let mut launch = |request: HubRequest| { launched.push(request.sid.raw()); true };
         if first {
             first = false;
-            let _ = request_refetch_hubs_with_scope(&mut o.state, &o.adapter, &BrowseScope::standalone(), &mut launch);
+            let _ = request_refetch_hubs(&mut o.state, &o.adapter, &mut launch);
         } else {
             let _ = step_landings_with(&mut o.state, &o.adapter, Some(0.016), Vec::new, &mut launch);
         }

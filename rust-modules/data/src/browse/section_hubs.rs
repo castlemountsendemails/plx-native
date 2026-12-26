@@ -58,7 +58,8 @@
 #![allow(dead_code)] // the accessors are Landing 3's; see the Dormant note above
 
 use plx_plex::plex::ServerId;
-use crate::pms::{clamp_hold, PmsMovie, HOLD_ROWS, MAX_SHELF_ITEMS};
+use crate::pms::{PmsMovie, MAX_SHELF_ITEMS};
+use plx_base::hold::{clamp_hold, HOLD_ROWS};
 use crate::stores::paging::{self, Ask, PageInfo, Row, RowMode, RowState};
 use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1367,7 +1368,6 @@ fn parse_window(out: &mut Vec<Shelf>, hubs: &[plx_plex::plex::Hub], sid: ServerI
             ),
             total: hub.total(),
             title: plx_plex::plex::hub_title::localized_hub_title(
-                plx_plex::plex::hub_title::Scope::Section,
                 &hub.hub_identifier,
                 &hub.title,
             ),

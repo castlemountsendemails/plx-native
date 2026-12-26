@@ -3587,9 +3587,9 @@ pub const TAB_KINDS: [SecKind; 2] = [SecKind::Movie, SecKind::Show];
 // an older build then silently applies defaults).
 //
 // **It governed Home ALONE until 2026-09-05 and this header said so.** Owner's direction: the
-// setting affects the whole app. Three browsing surfaces read it now — Home's shelves
-// (`pms::item_pinned`), the top tab STRIP (`tab_has_favorite`: a type with no favourite draws no
-// pill at all) and the Library's own Sources picker (`source_rows`). `all_source_rows` stays
+// setting affects the whole app. Two browsing surfaces read it now — the top tab STRIP
+// (`tab_has_favorite`: a type with no favourite draws no pill at all) and the Library's own Sources
+// picker (`source_rows`). Home does not: Continue Watching includes every library. `all_source_rows` stays
 // unscoped and is the Favorite libraries editor's list, which is the one way a non-favourite comes
 // back. Search deliberately stays GRANT-scoped and only RANKS by this: a browsing preference is not
 // an authorization boundary, and removing results would turn "I don't browse this often" into

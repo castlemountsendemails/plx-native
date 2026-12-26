@@ -2,7 +2,6 @@
 //! that none of them is ever treated as playback (S5). Observed through the reconcile queue and the
 //! effects `Stores::notify_map` reports having spent.
 
-use super::browse::DirectorySnapshot;
 use super::notify::{NotifyOut, NotifyPlays, NOTIFY_ENABLED};
 use super::notify_map::Shown;
 use super::{ContentArg, Stores};
@@ -49,8 +48,7 @@ fn map(stores: &mut Stores, out: &NotifyOut, pages: &[ContentArg]) -> super::not
 }
 
 fn map_shown(stores: &mut Stores, out: &NotifyOut, pages: &[ContentArg], shown: Shown) -> super::notify_map::Spent {
-    let dir = DirectorySnapshot::default();
-    stores.notify_map(out, pages, shown, dir.view())
+    stores.notify_map(out, pages, shown)
 }
 
 fn pending(stores: &Stores) -> Vec<String> {

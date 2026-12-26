@@ -216,11 +216,8 @@ fn store(command: &plx_data::stores::StoreCmd) -> Result<Value, &'static str> {
         StoreCmd::Hubs(HubsCmd::Reset) => json!({"hubs":"reset"}),
         StoreCmd::Hubs(HubsCmd::RefetchHubs) => json!({"hubs":"refetch"}),
         // `seen` is the generation of the frame's own view, which the recording already fixes.
-        StoreCmd::Hubs(HubsCmd::Page { sid, id, key, before, seen: _ }) =>
-            json!({"hubs":{"page":[sid.raw(),id,key,before]}}),
-        StoreCmd::Hubs(HubsCmd::CancelPage { sid, id, key }) =>
-            json!({"hubs":{"cancel_page":[sid.raw(),id,key]}}),
-        StoreCmd::Hubs(HubsCmd::Hold { lo, hi }) => json!({"hubs":{"hold":[lo,hi]}}),
+        StoreCmd::Hubs(HubsCmd::Page { before, seen: _ }) => json!({"hubs":{"page":before}}),
+        StoreCmd::Hubs(HubsCmd::CancelPage) => json!({"hubs":"cancel_page"}),
         StoreCmd::Hubs(HubsCmd::Retry) => json!({"hubs":"retry"}),
         StoreCmd::Hubs(HubsCmd::RefetchSourceQuiet { sid }) => json!({"hubs":{"refetch_source_quiet":sid.raw()}}),
         StoreCmd::Browse(BrowseCmd::Reset) => json!({"browse":"reset"}),

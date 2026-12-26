@@ -38,10 +38,7 @@ nor reads `pending.json`, so a render can still start with hero art pending.
 Per-title flags in `catalog.json`, all checked by `check`:
 
 * `not_hero: true` — the title can never be the home hero: `hero_eligible` leaves it out, so it needs
-  no `art.subject`, and `check` refuses it where the app's hero pool could take it from: the pinned
-  hero, `hero_alternatives`, or one of the first `HERO_MAX` slots of the pool `hero_pool` rebuilds
-  from the catalog the way `data/src/pms.rs` merges it (a test holds that to what the mock's Home
-  answers). The mock refuses `--hero` on it too. Set it on a title whose backdrop does not look
+  no `art.subject`, and `check` refuses it on the pinned hero and in `hero_alternatives`. The mock refuses `--hero` on it too. Set it on a title whose backdrop does not look
   right behind the hero.
 * `not_in_video: true` — the title is never opened in the site video. `site_video.py render
   --storyboard` records every title page the film opened (the mock's `GET /library/metadata/<ratingKey>`
@@ -661,11 +658,6 @@ HERO_PINS = {
 }
 
 
-# The size of the app's rotating hero pool (`hero_pool`), pinned to the Rust constant the same way.
-# Not a zone number, so it is checked with the pins but feeds no zone.
-HERO_POOL_PINS = {"HERO_MAX": ["rust-modules/data/src/pms.rs", "const", "HERO_MAX", 8.0]}
-
-
 def _rust_expr(expr, names):
     """The value of a Rust arithmetic expression (numbers, + - * /, names, `a::b::` paths and
     `as f32` casts) with each name looked up in `names`. Anything else is refused."""
@@ -721,7 +713,7 @@ def _rust_pin_value(root, pin, names):
 def check_hero_pins(pins=None, root=None):
     """Re-read every pinned layout number from the Rust source and fail, naming each constant and
     its file, when a Python copy has drifted or the source no longer says what the zone is built on."""
-    pins = {**HERO_PINS, **HERO_POOL_PINS} if pins is None else pins
+    pins = HERO_PINS if pins is None else pins
     root = ROOT if root is None else pathlib.Path(root)
     names, drift = {}, []
     for name, pin in pins.items():
@@ -853,27 +845,6 @@ def hero_eligible(catalog):
             if t["id"] in pool and not t.get("not_hero")]
 
 
-def hero_pool(catalog, hero=None):
-    """The titles the app's rotating hero holds on the mock's Home, in slot order: `merge` in
-    `data/src/pms.rs` takes Continue Watching first (the hero at its head, as `CatalogLibrary` pins
-    it), then Recently Added (newest first), skips an item with no landscape `art`, drops a repeat
-    and stops at `HERO_MAX`. Only a movie qualifies: the mock's episode rows carry `grandparentArt`,
-    which the app does not read, so an episode (Continue Watching's, Recently Added's) has no art
-    and is skipped, and a show is never on a Home shelf. `not_hero` keeps a title out of the pool by
-    its being outside these slots, which `check_flags` enforces and a test holds to the mock's Home."""
-    movies = {m["id"]: m for m in catalog["movies"]}
-    hero = hero or catalog["hero"]
-    deck = [c["item"] for c in catalog.get("continue_watching", [])]
-    if hero not in deck:
-        deck.insert(0, hero)
-    deck.sort(key=lambda ref: ref != hero)  # stable: the hero first, the rest in order
-    pool = []
-    for ref in deck + catalog.get("added_order", []):
-        if ref in movies and "art" in movies[ref] and ref not in pool:
-            pool.append(ref)
-    return pool[:int(HERO_POOL_PINS["HERO_MAX"][3])]
-
-
 # What a person's portrait may be cut from: a photograph of them, or a frame of a film they are in.
 PORTRAIT_KINDS = frozenset({"headshot", "still", "backdrop"})
 
@@ -911,14 +882,12 @@ def check_flags(assets, catalog, seen):
     `poster.still_as_poster` + `still_poster_approved`, `logo_none_approved`."""
     films = {t["id"]: t for t in catalog["movies"] + catalog.get("shows", [])}
     pinned = [catalog["hero"], *catalog.get("hero_alternatives", [])]
-    pool = hero_pool(catalog)
     for key, rec in films.items():
         for flag in ("not_hero", "not_in_video"):
             assert rec.get(flag, True) is True, f"{key}: {flag} is `true` or absent"
         if rec.get("not_hero"):
             where = [name for name, hit in (("the pinned hero", key == catalog["hero"]),
-                                            ("hero_alternatives", key in catalog.get("hero_alternatives", [])),
-                                            ("the hero pool's slots", key in pool)) if hit]
+                                            ("hero_alternatives", key in catalog.get("hero_alternatives", []))) if hit]
             assert not where, f"{key}: not_hero, yet it is in {', '.join(where)}"
         if rec.get("not_in_video"):
             assert key not in pinned, f"{key}: not_in_video, yet the video shows the pinned hero and its alternatives"

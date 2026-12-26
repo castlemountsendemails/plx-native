@@ -51,22 +51,12 @@ fn a_collection_row_has_no_watch_or_resume_state() {
 }
 
 #[test]
-#[should_panic(expected = "requires its server in the retained Browse directory")]
-fn a_directory_scoped_hubs_fixture_refuses_an_empty_browse_publication() {
-    let _guard = plx_base::testlock::serial();
-    let mut o = Owner::default();
-    let directory = crate::stores::browse::DirectorySnapshot::default();
-    seed_for_directory_test(
-        &mut o.state, &o.adapter, ServerId::from_raw(0), 1, HubState::Ready, directory.view());
-}
-
-#[test]
 fn every_catalog_commit_advances_the_published_generation() {
     let _guard = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
     let before = o.state.catalog_gen;
-    commit(&mut o.state, (vec![row(0, "new")], Vec::new(), Vec::new()));
+    commit(&mut o.state, (vec![row(0, "new")], Vec::new()));
     assert_ne!(o.state.catalog_gen, before, "an optimistic or roster commit must invalidate cached views too");
     reset(&mut o.state, &o.adapter);
 }
@@ -84,8 +74,6 @@ fn retained_home_publication_survives_commit_and_reset_without_copying_items() {
     let item = &view.hub(0).unwrap().items[0];
     assert_eq!(view.hub_count(), 1);
     assert_eq!(view.state, HubState::Ready);
-    assert_eq!(view.hub(0).unwrap().identity, Some(HubIdentity::ContinueWatching));
-    assert_eq!(view.hub(0).unwrap().source, "");
     reset(&mut o.state, &o.adapter);
     let empty = hubs_snapshot(&o.state);
     assert!(!Arc::ptr_eq(&first.data, &empty.data));
@@ -96,23 +84,6 @@ fn retained_home_publication_survives_commit_and_reset_without_copying_items() {
     assert_eq!(item.rk, "0");
     assert_eq!(view.hub(0).unwrap().items.len(), 3);
     assert!(view.hub(1).is_none());
-}
-
-#[test]
-fn home_group_falls_back_to_provider_key_not_label_or_position() {
-    let items = vec![row(0, "a"), row(1, "b")];
-    let mut hub = HubRow { title: "Display title".into(), hub_id: String::new(),
-        key: "/library/collections/7/children".into(), source: String::new(), total: 0, offset: 0, more: false, start: 0, len: 1, epoch: 0 };
-    let key = "/library/collections/7/children";
-    assert_eq!(stable_hub_identity(&hub, &items), Some(HubIdentity::Key { sid: sid(0), key }));
-    hub.title = "Other locale".into();
-    hub.start = 1;
-    assert_eq!(stable_hub_identity(&hub, &items), Some(HubIdentity::Key { sid: sid(1), key }));
-    hub.hub_id = key.into();
-    assert_eq!(stable_hub_identity(&hub, &items), Some(HubIdentity::Identifier { sid: sid(1), id: key, key }));
-    hub.hub_id.clear();
-    hub.key.clear();
-    assert_eq!(stable_hub_identity(&hub, &items), None);
 }
 
 /// **An episode keeps its OWN still even when its show has no poster.** `still` used to be
@@ -205,16 +176,8 @@ fn a_catalog_row_is_found_by_its_server_and_key_never_by_the_key_alone() {
         mk(a, "2", "ours too"),
         mk(b, "1", "the friend's"),
     ];
-    let hubs = vec![HubRow { epoch: 0,
-        title: "Continue Watching".into(),
-        hub_id: "home.continue".into(),
-        key: String::new(),
-        source: String::new(),
-        total: 0, offset: 0, more: false,
-        start: 0,
-        len: 3,
-    }];
-    commit(&mut o.state, (cat, hubs, Vec::new()));
+    let hubs = vec![HubRow { title: "Continue Watching".into(), offset: 0, more: false }];
+    commit(&mut o.state, (cat, hubs));
 
     assert_eq!(index_of_rk(&o.state, a, "1"), 0);
     assert_eq!(index_of_rk(&o.state, b, "1"), 2, "the SHARE's item 1, not ours");
@@ -246,16 +209,14 @@ fn reset_wipes_the_catalog_and_re_arms_the_fetch() {
     reset(&mut o.state, &o.adapter);
     assert_eq!(hub_count(&o.state), 0);
     assert_eq!(catalog(&o.state).len(), 0);
-    assert_eq!(hero_pool_len(&o.state), 0);
     assert_eq!(hub_state(&o.state), HubState::Loading);
     assert!(o.state.srcs.is_empty());
 }
 
-/// The Home hub list of a real PMS carries a hub whose key is `/playlists/all` (it honours the
-/// window: measured, see docs/pms-api.md, "Paging, observed"). It never reaches a shelf: the hub's
-/// type is `playlist`, and a playlist is not a type a card shows (`listable`), whether the hub says
-/// `playlist` or `mixed`. So `is_pageable_hub_key` admits nothing for it, and a row that cannot
-/// exist has no preview to keep.
+/// The hub list of a real PMS carries a hub whose key is `/playlists/all` (it honours the window:
+/// measured, see docs/pms-api.md, "Paging, observed"). It never reaches a shelf: a playlist is not a
+/// type a card shows (`listable`), whether the hub says `playlist` or `mixed`. So
+/// `is_pageable_hub_key` admits nothing for it, and a row that cannot exist has no preview to keep.
 #[test]
 fn a_playlists_hub_reaches_no_shelf_so_its_key_is_not_admitted() {
     let body = r#"{"MediaContainer":{"Hub":[
@@ -266,8 +227,7 @@ fn a_playlists_hub_reaches_no_shelf_so_its_key_is_not_admitted() {
        "Metadata":[{"ratingKey":"9","type":"playlist","title":"Mix 3","thumb":"/p"}]}
     ]}}"#;
     let mc = serde_json::from_str::<plx_plex::plex::Envelope>(body).unwrap().media_container;
-    let build = project(&mc, &plx_plex::plex::MediaContainer::default(), sid(0));
-    assert!(build.shelves.is_empty(), "no playlist card reaches a shelf");
+    assert!(crate::browse::section_hubs::parse_hubs(&mc, sid(0), 1).shelves.is_empty(), "no playlist card reaches a shelf");
     assert!(!plx_plex::plex::is_pageable_hub_key("/playlists/all"));
     assert!(!plx_plex::plex::is_pageable_hub_key("/playlists/all?playlistType=video"));
 }
@@ -301,10 +261,10 @@ fn an_untitled_season_is_still_a_card_on_every_hub_path() {
         "title":"Recently Added Seasons","key":"/hubs/mock/seasons","Metadata":[{season}]}}]}}}}"#);
     let mc = serde_json::from_str::<plx_plex::plex::Envelope>(&body).unwrap().media_container;
 
-    let home = project(&mc, &plx_plex::plex::MediaContainer::default(), sid(0));
-    assert_eq!(home.shelves.len(), 1, "Home's projection keeps the shelf");
-    assert_eq!(home.shelves[0].items.iter().map(|m| m.rk.as_str()).collect::<Vec<_>>(), ["982010"], "Home's shelf holds the untitled season");
-    let kept = &home.shelves[0].items[0];
+    let mut home = SourceBuild::default();
+    project_deck(&mut home, &mc, sid(0));
+    assert_eq!(home.cw.iter().map(|c| c.m.rk.as_str()).collect::<Vec<_>>(), ["982010"], "Home's row holds the untitled season");
+    let kept = &home.cw[0].m;
     assert_eq!((kept.kind, kept.season_index, kept.title.as_str(), kept.show_title.as_str()), (2, 0, "", "Show"));
 
     let recommended = crate::browse::section_hubs::parse_hubs(&mc, sid(0), 1).shelves;

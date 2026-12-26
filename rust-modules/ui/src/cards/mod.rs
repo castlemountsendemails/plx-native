@@ -152,7 +152,7 @@ pub fn hold_band((lo, hi): (usize, usize), len: usize) -> (usize, usize) {
     (lo.saturating_sub(HOLD_MARGIN), (hi + HOLD_MARGIN).min(len - 1))
 }
 
-/// The hold band a screen sends its store (`HubsCmd::Hold`, `LibraryWork::HubHold`), with
+/// The hold band a screen sends its store (`LibraryWork::HubHold`), with
 /// hysteresis. The store gives the cards of every row outside the band up and reads the ones that
 /// enter it again, so a band that follows the view row by row costs a release, a rebuild of the
 /// catalog and a read per press. This one speaks only when the rows the store KEPT of the band it

@@ -523,14 +523,13 @@ fi
 
 # hubs-owner: Home's hub catalog model (`PmsState`) and its rotated worker mailbox/minter
 # (`Arc<PmsAdapter>`) belong to one `HubsStore` per Bridge (`app/bridge.rs`'s `hubs_run`/
-# `hubs_snapshot`, `app/bootstrap.rs`'s `HomeIo::hubs_with_directory`). Zero tolerance, no
+# `hubs_snapshot`, `app/bootstrap.rs`'s `HomeIo::hubs`). Zero tolerance, no
 # allowlist: any free process-wide selector or module-level dispatcher reconnects those owners and
 # lets an unaddressed reset or landing cross the Bridge boundary — exactly the pre-port shape
 # `crate::stores::hubs::apply`/`apply_with_directory`/`controlled`/`controlled_with_directory` had,
 # each a free function reading/writing process-wide `pms.rs` statics instead of one owner's
-# `PmsState`/`Arc<PmsAdapter>` pair. `hubs_snapshot`/`run`/`run_with_directory`/
-# `land_with_directory`/`tick_with_directory`/`controlled_work`/`controlled_work_with_directory`
-# are deliberately NOT listed: `pms.rs` keeps the current explicit-parameter architecture, taking
+# `PmsState`/`Arc<PmsAdapter>` pair. `hubs_snapshot`/`run`/`land`/`tick`/
+# `controlled_work` are deliberately NOT listed: `pms.rs` keeps the current explicit-parameter architecture, taking
 # `state`/`adapter` in, exactly like search's own `reset(state, adapter)`.
 hubs_facades='apply|apply_with_directory|controlled|controlled_with_directory'
 hubs_selectors='RESULTS|NEXT_REQUEST|HUB_GEN|CATALOG_GEN|LAST_SECTIONS_GEN|ACTIVE|OWNER|LEGACY_ADAPTER'
@@ -668,7 +667,7 @@ if [ "$mut_bad" -eq 0 ]; then ok "mutators"; else fail "mutators: $mut_bad line(
 #     `screens/alt_sources_tests.rs` calls directly to grade its own shape.
 # No other exceptions: `pms::reset` (once tracked as an open item — `app/bridge.rs` and
 # `app/recorder.rs` still called it directly from their own `#[cfg(test)] mod`s) is closed, routed
-# through `HubsStore::run`/`run_with_directory` (the variant and `pms::run`'s arm both already
+# through `HubsStore::run` (the variant and `pms::run`'s arm both already
 # existed) and narrowed to private like every other `pms.rs` mutator.
 # One "<file>|<space-separated fn list>" entry per store — a plain array, not `declare -A`: the
 # script's own shebang is `env bash` and the dev Mac's `/bin/bash` is 3.2 (Apple ships nothing
