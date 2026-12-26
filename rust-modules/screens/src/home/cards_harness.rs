@@ -1,4 +1,4 @@
-//! The Tier 2 card-conformance harness for Home (`cards_conformance_tests.rs`): the first grid
+//! The Tier 2 card-conformance harness for Home (`cards_conformance_tests.rs`): the
 //! shelf of the real `HomeScreen`, seeded through the same `plx_data::pms` test hooks Home's own
 //! tests use (`seed_for_test` mints the rating keys "1".."n"). A child module of `home` so it reads
 //! the private geometry and motion helpers the screen's own tests read.
@@ -52,13 +52,13 @@ impl Harness {
                 press: PressRead::default(), focus: FocusRead::default(), owner: InputOwner::Entry(ENTRY) };
             h.screen.get_mut().sync_catalog(&cx);
         }
-        h.screen.get_mut().layout_grid();
+        h.screen.get_mut().layout_shelf();
         h.prime_on_grid();
         h
     }
 
     fn prime_on_grid(&mut self) {
-        let Some(&first) = self.screen.borrow().rows.first().and_then(|r| r.elems.first()) else { return };
+        let Some(&first) = self.screen.borrow().elems().first() else { return };
         let mem = Screen::<HomeHost>::memory_at(&*self.screen.borrow(), None);
         self.step(ScreenEvent::RestoreMemory(mem));
         self.focus(first, By::Restore);
@@ -88,8 +88,8 @@ impl Harness {
 
     fn key(&self, elem: u32) -> FocusKey<u32> { FocusKey { entry: ENTRY, elem } }
 
-    fn at(&self, elem: u32) -> Option<(usize, usize)> {
-        self.screen.borrow().rows.iter().enumerate().find_map(|(r, row)| row.elems.iter().position(|e| *e == elem).map(|c| (r, c)))
+    fn at(&self, elem: u32) -> Option<usize> {
+        self.screen.borrow().elems().iter().position(|e| *e == elem)
     }
 
     /// The store changed under the page: re-publish and deliver the event the host sends.
@@ -100,7 +100,7 @@ impl Harness {
 }
 
 impl CardHarness for Harness {
-    fn cards(&self) -> Vec<u32> { self.screen.borrow().rows.first().map(|r| r.elems.clone()).unwrap_or_default() }
+    fn cards(&self) -> Vec<u32> { self.screen.borrow().elems().to_vec() }
     fn focused(&self) -> Option<u32> { self.focus.map(|k| k.elem) }
     fn focus(&mut self, elem: u32, by: By) {
         let from = self.focus;
@@ -139,21 +139,20 @@ impl CardHarness for Harness {
         f.into_stops().into_iter().find(|stop| stop.key.elem == elem).map(|stop| stop.rect)
     }
     fn scale(&self, elem: u32) -> Option<f32> {
-        let (row, _) = self.at(elem)?;
         let screen = self.screen.borrow();
-        screen.grid.shelves.get(row)?.scale_of(&self.cx(), &screen.cards(self.snap.view(), row), &elem)
+        screen.shelf.as_ref()?.scale_of(&self.cx(), &screen.cards(self.snap.view()), &elem)
     }
     fn focus_scale(&self) -> f32 { RowStyle::HOME.focus_scale }
     fn canon(&self) -> u64 { LogicalState::hash(&*self.screen.borrow()) }
     fn identity(&self, elem: u32) -> String {
-        let Some((row, col)) = self.at(elem) else { return String::new() };
-        self.screen.borrow().item_at(self.snap.view(), row, col).map(|m| m.rk.clone()).unwrap_or_default()
+        let Some(col) = self.at(elem) else { return String::new() };
+        self.screen.borrow().item_at(self.snap.view(), col).map(|m| m.rk.clone()).unwrap_or_default()
     }
-    fn scroll(&self) -> Option<f32> { self.screen.borrow().rows.first().map(|_| self.screen.borrow().grid.scroll_x(0)) }
-    fn scroll_max(&self) -> Option<f32> { self.screen.borrow().grid.shelves.first().map(|s| s.style().max_scroll(self.cards().len())) }
+    fn scroll(&self) -> Option<f32> { self.screen.borrow().shelf.as_ref().map(Shelf::scroll) }
+    fn scroll_max(&self) -> Option<f32> { self.screen.borrow().shelf.as_ref().map(|s| s.style().max_scroll(self.cards().len())) }
     fn landing(&mut self, l: Landing) -> Result<(), &'static str> {
         let want = self.focus.ok_or("nothing focused")?;
-        let (_, col) = self.at(want.elem).ok_or("the focused card is not on a shelf")?;
+        let col = self.at(want.elem).ok_or("the focused card is not on a shelf")?;
         match l {
             // A landing the row can follow: the focused card moves one place along a row that
             // scrolls further than a place (reversing the row would send it past the scroll range,
@@ -166,7 +165,7 @@ impl CardHarness for Harness {
                 plx_data::pms::rotate_test_shelves_right(&mut self.state);
             }
             Landing::RemoveFocused => {
-                let rk = self.screen.borrow().item_at(self.snap.view(), 0, col).map(|m| m.rk.clone()).ok_or("no item behind the focus")?;
+                let rk = self.screen.borrow().item_at(self.snap.view(), col).map(|m| m.rk.clone()).ok_or("no item behind the focus")?;
                 plx_data::pms::remove_test_item(&mut self.state, &rk);
             }
         }

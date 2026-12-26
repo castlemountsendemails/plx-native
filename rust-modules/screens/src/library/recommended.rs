@@ -438,8 +438,7 @@ impl RecommendedScreen {
     ///
     /// **The cost follows the change, not the page.** The store publishes once per landing, which on
     /// a long page walked quickly is one per key press, and a row whose [`Basis`] is the
-    /// publication's is kept as it stands (the matching is the registry's [`RowSeats`], Home's
-    /// too): a landing on one of 170 rows registers that row's slots and no other's. A row that
+    /// publication's is kept as it stands (the matching is the registry's [`RowSeats`]): a landing on one of 170 rows registers that row's slots and no other's. A row that
     /// moved (a hub inserted above it) is kept and only seated again, its group and heading, whose
     /// keys remember the row's index. The keys a changed row gave up are not swept one publication
     /// at a time (closing the gap of a key moves every key behind it, in the table and in both
@@ -449,7 +448,7 @@ impl RecommendedScreen {
         let query = self.query.unwrap_or(0);
         let incremental = !std::mem::take(&mut self.rows_stale) && ids_distinct(shelves);
         let before = self.cards_held();
-        let mut seats: RowSeats<Row, (String, bool)> = RowSeats::new(std::mem::take(&mut self.shelves), shelves.len());
+        let mut seats: RowSeats<Row, (String, bool)> = RowSeats::new(std::mem::take(&mut self.shelves));
         // What changed rows gave up: the previous publication's keys that this one may not hold.
         let mut departed: Vec<u32> = Vec::new();
         let mut rows: Vec<Row> = Vec::with_capacity(shelves.len());
@@ -464,12 +463,11 @@ impl RecommendedScreen {
                     rows.push(row);
                     continue;
                 }
-                seats.rebuilt(from);
                 let cards = from.and_then(|at| seats.take(at)).map(|old| { departed.extend(old.elems); old.cards });
                 rows.push(self.build_row(section, shelf, index, epoch, query, cards));
             }
         }
-        for (_, old) in seats.finish().unclaimed { departed.extend(old.elems); }
+        for old in seats.finish() { departed.extend(old.elems); }
         self.shelves = rows;
         // A publication answers an ask a row's latch may be holding, kept row or built: the store
         // refuses an ask computed from a window the publication replaced, and nothing else would

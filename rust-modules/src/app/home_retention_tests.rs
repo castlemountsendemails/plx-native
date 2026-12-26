@@ -61,20 +61,15 @@ fn the_first_home_catalog_seats_the_first_card_by_default_and_by_command() {
 
 #[test]
 fn home_requests_keep_the_emitting_instance_and_captured_return_memory() {
-    use plx_screens::registry::{HomeGroupKey, HomeHubIdentity, HomeItemIdentity, HomeItemKey, HomeMemory, HomeTab};
+    use plx_screens::registry::{HomeItemIdentity, HomeItemKey, HomeMemory, HomeTab};
     let _guard = plx_base::testlock::serial();
     let mut rig = Bridge::for_test(|| 0);
     let sid = plx_plex::plex::ServerId::UNSET;
-    let groups = vec![HomeHubIdentity::ContinueWatching,
-        HomeHubIdentity::Identifier { sid, id: "recent".into(), key: "/hubs/recent".into() },
-        HomeHubIdentity::Key { sid, key: "/library/collections/7/children".into() },
-        HomeHubIdentity::Ephemeral { generation: 9, ordinal: 0 }];
     let memory = HomeMemory {
-        groups: groups.iter().enumerate().map(|(i, identity)| HomeGroupKey { identity: identity.clone(), group: i as u32 }).collect(),
         items: std::sync::Arc::new(vec![
-            HomeItemKey { elem: 10, identity: HomeItemIdentity::Item { hub: groups[0].clone(), sid, rk: "1".into() }, last_row: 0, last_col: 0 },
-            HomeItemKey { elem: 11, identity: HomeItemIdentity::Slot { hub: groups[3].clone(), generation: 9, ordinal: 0 }, last_row: 0, last_col: 0 },
-        ]), next_elem: 12, next_group: 4, strip_chosen: false,
+            HomeItemKey { elem: 10, identity: HomeItemIdentity::Item { sid, rk: "1".into() }, last_col: 0 },
+            HomeItemKey { elem: 11, identity: HomeItemIdentity::Slot { generation: 9, ordinal: 0 }, last_col: 0 },
+        ]), next_elem: 12, strip_chosen: false,
         ..Default::default()
     };
     let ret = ReturnState { memory: PageMemory::Home(memory), ..Default::default() };

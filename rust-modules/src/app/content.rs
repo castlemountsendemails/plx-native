@@ -9,7 +9,7 @@
 
 use super::*;
 use super::run::Frame;
-use plx_screens::registry::{AppMsg, ContentArg, ContentReq, HomeHubIdentity, HomeItemIdentity, HomeReq, HomeTab, PageMemory};
+use plx_screens::registry::{AppMsg, ContentArg, ContentReq, HomeItemIdentity, HomeReq, HomeTab, PageMemory};
 use plx_machine::machine::{Delivery, EntryId, Fx, InputOwner, MachineId, NavOp};
 use plx_ui::screen::{ReturnState, ScreenEvent};
 
@@ -2542,7 +2542,7 @@ mod library_publication_tests {
 pub(super) fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
     let (Some(focus), PageMemory::Home(memory)) = (ret.focus, &ret.memory) else { return false };
     memory.items.iter().any(|key| key.elem == focus.elem && matches!(&key.identity,
-        HomeItemIdentity::Item { hub: HomeHubIdentity::ContinueWatching, .. }))
+        HomeItemIdentity::Item { .. }))
 }
 
 #[allow(clippy::too_many_arguments)]

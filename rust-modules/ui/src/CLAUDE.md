@@ -150,9 +150,7 @@ default a spec is built with and no screen runs it, so a scroll fault on a stack
 snapping grid (`GridSpec::new`; a grid built with `GridSpec::resting` is read through
 `rest_target(end)` instead, because `reveal_target()` has no document end in it and `Stack::wanted`
 passes its own; the Library applies the same rule through `Layout::row_reveal` ->
-`poster_grid::rest_scroll`, and Home's shelf grid through `home::rest_scroll` -> `cards::grid_rest_scroll`,
-so the focused shelf rests with its heading at `GRID_TOP_Y - TITLE_DY` whatever the Under posters band
-and whichever way focus arrived) and applies the document
+`poster_grid::rest_scroll`) and applies the document
 shift a content landing needs, `landed_shift()`, to its scroll and scroll target; the grid does
 not home when focus is elsewhere. An owner whose columns, style or document top change at run time
 (the Library's episode listing, its shelf run) hands them over with `set_columns` / `set_page`;
@@ -558,8 +556,7 @@ tried first. None of it is reconstructable from the code without repeating the m
   fallback (the pixels are right, and the composite tests stay); it is the page's job not to need
   it. The Library and the Watchlist own one `scroll_chrome::Handoff`, decided on the key frame from
   the scroll target and run on the `xfade` clock, for their header row and top fade; neither is
-  glass. Home owns no `Handoff`; a heading that rides into the top band fades by where it stands
-  (`scroll_chrome::clearance_under_shown_chrome`). Any new live glass that can stand within a band's blur reach of another
+  glass. Home owns no `Handoff`: its one row never scrolls under the chrome. Any new live glass that can stand within a band's blur reach of another
   (68 px past the visible members) must be sequenced with it, or it prices ~1.4M a frame.
 
 - **A MENU is glass on the frozen ground (DS6); nothing else is glass.** The scope is
@@ -690,7 +687,7 @@ never beyond its band's own expansion (`card_row::line_reveal_for`, one rule for
 a move hands the title over from the departing row to the arriving one with no line over what is under
 it AS DRAWN: a grid measures to the drawn top of the tile below (its live pop and press), and the owner
 of stacked shelves hands each one the lift of the next shelf's heading (`SectionFrame::below_rise`;
-`Stack`, Home, Recommended and Detail do; a `Stack` page keeps its shelves adjacent, the air under one its
+`Stack`, Recommended and Detail do; a `Stack` page keeps its shelves adjacent, the air under one its
 `StackPage::shelf_foot`, never a `Custom` gap section between two); `GridBands::closing` names the card a closing band's caption belongs to.
 Live and target geometry include these bands, so painting, paging, scrolling and restored
 viewports agree. Episode rows use landscape stills. `Art::Still` supplies the label ground;
