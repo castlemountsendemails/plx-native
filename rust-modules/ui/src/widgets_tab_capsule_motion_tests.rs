@@ -607,15 +607,9 @@ fn region_label(ink: &PillInk, region: &InkRegion) -> TabPill {
     TabPill::new(std::ptr::null(), theme::size::BODY, Rect::new(0.0, 0.0, 100.0, INK_H)).inked(ink, region.focus, region.selected)
 }
 
-/// **A label's glyphs are ONE geometry whichever ink a region paints them in.** The regions of a
-/// pill are cut along a capsule's drawn edge and each paints the WHOLE label, clipped to its side,
-/// so the clips tile the glyph only if every region rasterizes the same glyph. A weight taken from
-/// each region's own mixes (regular outside the capsule, bold inside) painted the outside half of
-/// "TV Shows" in the regular face and the inside half in the bold one, whose strokes and advance
-/// differ: the "s" the capsule's rounded end was crossing was painted by neither (frames 9-ink,
-/// n=128-130: white on the white capsule). The header row never drew bold, which is why it only
-/// ever lost a rim. Graded here over hops of the strip, both ways, on the strip's own
-/// regions: each region draws the label at the same weight.
+/// A label's glyphs are ONE geometry whichever ink a region paints them in: each region clips the
+/// whole label to its side, so the clips tile only if every region uses the same weight. Graded here
+/// over hops of the strip, both ways.
 #[test]
 fn every_ink_region_of_a_label_is_drawn_at_the_same_weight() {
     let _g = serial_for_motion();
@@ -670,13 +664,10 @@ fn a_strip_keeps_three_to_one_on_every_glyph_pixel_of_every_hop() {
     }
 }
 
-/// **What a strip DRAWS in a label, not what the widget says it will.** The test above reads
-/// `region_label(..).face().2`, the widget's own weight number, which is why it passed while a strip
-/// crossfaded a regular and a bold raster at alpha `1 - w` and `w`, and glyph-body pixels sat under
-/// 3:1 mid-hop. This one records what [`draw_strip`] hands a painter, frame by frame: every label run
-/// carries EXACTLY the ink one of its pill's regions names (no alpha cascaded onto it), and all the
-/// runs of a label in a frame are in ONE weight, which STEPS (once per rise or fall of the capsule
-/// over the pill) rather than easing.
+/// **What a strip DRAWS in a label, not what the widget says it will.** Records what [`draw_strip`]
+/// hands a painter each frame: every label run carries exactly the ink one of its pill's regions names,
+/// and all runs of a label share one weight, which steps once per rise or fall of the capsule rather
+/// than easing. The widget's own weight number would miss a strip that crossfades a regular and a bold raster.
 #[test]
 fn a_strip_draws_every_label_at_full_ink_in_one_weight_per_frame() {
     let _g = serial_for_motion();

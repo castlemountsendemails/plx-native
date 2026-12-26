@@ -7,9 +7,8 @@
 //! one row never scrolls under them, so Home owns no [`Handoff`] and never tucks.
 //!
 //! **A clock, not the scroll's position.** [`Handoff`] is a small state a page owns and steps once
-//! a frame. It used to be two pure functions of the scroll position, which made the handoff exactly
-//! as fast as the exponential scroll spring happens to be: 5 frames to leave and 2 to return, 2 each
-//! under key repeat. Now:
+//! a frame. Its alpha runs on a fixed clock, so the chrome takes the same time to leave and return
+//! however fast the scroll spring glides. The rules:
 //!
 //! - **The state is decided on the key frame, from the scroll TARGET** ([`Handoff::step`]): tucked
 //!   once the target reaches [`TUCK_AT`] short of the first row's pitch, shown again once it falls

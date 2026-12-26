@@ -1,8 +1,6 @@
-//! **Home's shelf headings and the top band** (FRAMES-8 item 5): no heading rests in the band the
-//! page keeps clear at its top edge.
-//! On the Under posters settings that open the focused row's caption band LESS (80 px, or none) the
-//! heading of the shelf above the focused one rested at y 61 and 101, in that band, because Home
-//! rested a focused row by the caption band it opens (`row_reveal_band`'s `lo`).
+//! **Home's shelf headings and the top band**: no heading rests in the band the page keeps clear at
+//! its top edge, and the focused row's heading rests at one y under each Under posters setting
+//! (112, 80 or 0 px caption band).
 //!
 //! Key-driven on a real `Dispatcher<AppHost>` (`bridge_test_support::World`): what a person reads is
 //! what the page DREW (`World::drawn`, the text runs with the alpha the cascade left on each).

@@ -124,9 +124,8 @@ fn the_page_pass_is_the_only_place_a_scrim_is_asked_for() {
 /// (N-a): the profile chip is a surface's opener like a header pill or a card, so
 /// `Dispatcher::lifted_opener` answers for it and the `Z::OPENER` pass asks the rig to redraw it lit
 /// above the dim and the panel (`Rig::lift_bar_member`) on the stack's latched field. There is no
-/// second path. Red on the
-/// tree where the chip was lifted by `draw_lifts`: `lifted_opener` answered `None` for it, and the
-/// surface was never told where the chip is drawn.
+/// second path. A chip lifted by `draw_lifts` instead would have `lifted_opener` answer `None` for it,
+/// and the surface would never be told where the chip is drawn.
 ///
 /// The lift lies on the presentation the chrome pass drew the bar with,
 /// and the surface hanging from it is handed that same rect before it

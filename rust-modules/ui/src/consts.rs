@@ -70,8 +70,8 @@ pub const UNDER_LABEL_AIR: f32 = 22.0;
 /// of it on all of them spent most of a 1080 panel on emptiness; a shelf column is now a running
 /// sum of `card_row::ROW_PITCH_FIXED + card_row::under_band(e)`, which is exactly this at `e == 1`.
 /// Every screen that stacks shelves — the Library, Search and the person page — accumulates
-/// it that way, and `card_row::settled_top` is the closed form a scroll target must use. What is
-/// unchanged is that this constant remains the ONE authority on a poster shelf's rhythm: the
+/// it that way, and `card_row::settled_top` is the closed form a scroll target must use. This constant
+/// is the ONE authority on a poster shelf's rhythm: the
 /// screens differ in their fixed part (a landscape row, a typed search block), and in the band only by the
 /// Under posters policy a screen hands its poster shelves (`caption_policy::band_h`; the legacy band for a shelf of
 /// landscape stills or headshots, which take none).

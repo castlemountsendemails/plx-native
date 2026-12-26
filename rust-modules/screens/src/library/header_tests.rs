@@ -220,9 +220,7 @@ fn the_header_cluster_fits_the_row_in_every_shipped_language() {
 /// cluster's budget. A count that needs more digits widens ONLY its own library's widest case. The
 /// reserve is the cluster's BUDGET, not air in the row (`every_gap_of_the_right_cluster_...`): a
 /// library whose count is not known yet still reserves it (its control will land), and so does one
-/// known to have none. (Rewritten from
-/// `the_collections_count_slot_reserves_three_digits_...`, which also pinned the reserve as the
-/// width the LIVE item was placed for.)
+/// known to have none.
 #[test]
 fn the_collections_widest_case_reserves_three_digits_and_a_longer_count_widens_only_its_own() {
     use plx_platform::i18n::{language_on_this_thread_for_test, Preference};

@@ -1,10 +1,8 @@
-//! **R12, scrolling**: how the Library, its Collections page, the Recommended page and the
-//! Watchlist put their header row away as a long grid scrolls under the keys, where a focused row
-//! rests, and what Up reaches first while the header is away.
-//!
-//! Key-driven on a real `Dispatcher<AppHost>` (`bridge_test_support::World`): the tuck is read from
-//! the screen on top (`World::tuck`), so a screen that stopped tucking, or tucked at the wrong
-//! scroll, fails here and not on the television.
+//! **Scrolling**: how the Library, its Collections page, the Recommended page and the Watchlist tuck
+//! their header row away as a long grid scrolls under the keys, where a focused row rests, and what
+//! Up reaches first while the header is away. Key-driven on a real `Dispatcher<AppHost>`
+//! (`bridge_test_support::World`): the tuck is read from the screen on top (`World::tuck`), so a
+//! screen that stopped tucking, or tucked at the wrong scroll, fails here.
 
 use super::*;
 use super::test_support::World;

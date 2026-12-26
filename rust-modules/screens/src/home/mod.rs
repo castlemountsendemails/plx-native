@@ -203,12 +203,10 @@ pub struct HomeScreen {
     /// `elem` -> column for every card in `row`, so [`HomeScreen::locate`] is a lookup
     /// rather than a scan. Derived in `sync_catalog`; not canon.
     elem_at: HashMap<u32, u32>,
-    /// `items` looked up by identity, so keying a card is a hash probe rather than a
-    /// scan of the whole table. Positions into the `Vec`; kept in step by `push_item`, the only
-    /// place it grows, and followed IN PLACE when a prune compacts the
-    /// table (`registry::Compaction`: no key is cloned or re-hashed for the entries that stay).
-    /// `rebuild_index` rebuilds it whole, for the rare edit that rewrites identities in place.
-    /// Derived, not canon.
+    /// `items` by identity, so keying a card is a hash probe, not a scan. Positions into the `Vec`,
+    /// kept in step by `push_item` (the only place it grows) and followed in place when a prune
+    /// compacts the table, so no key is cloned or re-hashed. `rebuild_index` rebuilds it whole for an
+    /// edit that rewrites identities in place. Derived, not canon.
     item_index: ItemIndex,
     projected_generation: Option<u32>,
     /// The Continue Watching row's cards by element as the latest projection showed them (an
@@ -589,20 +587,11 @@ impl HomeScreen {
         self.cw_offset = self.hub(view).map_or(0, |hub| hub.offset);
     }
 
-    /// Bound the key table. A key is only needed while its card is shown, was just shown (so a
-    /// focus on a card that rotated out can recover to its place), or is the focus. A `Slot`
-    /// key carries its generation and can never match
-    /// again once its publication is gone, so those go in the next sweep, which runs once
-    /// [`KEY_PRUNE_BATCH`] keys have left the page (closing the gaps moves every key behind them,
-    /// so a sync that changed a card or two does not pay for it) or the table is over its bound;
-    /// stable keys stay until the table outgrows twice the shown cards plus 256, then the oldest
-    /// go (elems are minted in order).
-    /// A remembered cursor
-    /// older than what is retained recovers to the first card (`reconcile`). A Home
-    /// whose cards carry rating keys, under the cap, drops nothing.
-    ///
-    /// The remembered card (`remembered`, the engine's cursor per group) is kept: the card
-    /// the user left must still be the card they return to.
+    /// Bound the key table. A sweep (batched by `KEY_PRUNE_BATCH`, or at once over `key_cap`) drops
+    /// slot keys that are not shown, just removed or focused, and past the cap the oldest rating keys
+    /// that are not shown, just removed, focused or remembered. A remembered cursor older than what is retained
+    /// recovers to the first card (`reconcile`); a Home whose cards carry rating keys, under the cap,
+    /// drops nothing.
     fn prune_keys(&mut self, removed: &HashSet<u32>, focus: Option<u32>,
         remembered: &[(GroupId, u32)]) {
         let now = &self.elem_at;

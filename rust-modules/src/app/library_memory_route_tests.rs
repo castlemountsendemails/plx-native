@@ -6,13 +6,10 @@
 //! the top page again, and a switch to another library finds the query back on films, so the
 //! Collections page of the library switched to asks again for ITS collections.
 //!
-//! **A library switched back to**: A, scrolled deep (tile (8, 4)), switched to B from the rail and
-//! back to A, shows A where it was left, with focus on that tile. Each library's grid is its own
-//! focus group, so the engine's remembered element is the library's own, and the page keeps each
-//! library's scroll (`LibraryScreen::viewports`). A library not visited before opens on its first
-//! row, and a DOWN from the header is the page's round trip (`PageRegions::CONTENT_HEAD_SEAT`: the
-//! cell the last UP left from), which `down_from_the_header_returns_to_the_cell_up_left_from` pins.
-//! Driven with `FocusGrid` for the deep tile, then keys.
+//! **A library switched back to**: A, scrolled deep (tile (8, 4)), is left for B and returned to, and
+//! shows A where it was left, with focus on that tile. Each library is its own focus group and the page
+//! keeps each library's scroll (`LibraryScreen::viewports`); a library not visited before opens on its
+//! first row. A DOWN from the header returns to the cell the last UP left from (`PageRegions::CONTENT_HEAD_SEAT`).
 
 use super::*;
 use super::test_support::{World, FILM_CLUB};

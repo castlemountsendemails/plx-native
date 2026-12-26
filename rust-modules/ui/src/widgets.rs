@@ -4634,13 +4634,13 @@ impl TabPill {
     /// switch to the segmented-control look (detail season tabs); `selected` = the active segment.
     /// Give every segment its own faint plate, and the selected one a stronger plate
     /// (`Details Screen.dc.html`'s season tabs). **Opt-in**; without
-    /// it an unselected season was bare text with no indication it could be pressed.
+    /// it an unselected season is bare text with no indication it can be pressed.
     pub fn plated(mut self) -> Self {
         self.plated = true;
         self
     }
-    /// The BOOLEAN segmented model. It has **no caller today**: the detail page's season
-    /// tabs are a [`TabStrip`] now, and a strip inks its
+    /// The BOOLEAN segmented model. It has **no caller**: the detail page's season
+    /// tabs are a [`TabStrip`], and a strip inks its
     /// pills through [`mix`](Self::mix) so the highlight can travel between them. It is kept, with its
     /// four arms below, because it is the right answer for a segmented control that is NOT in a strip
     /// (nothing there to travel), and because deleting it would take [`TabStyle::Segment`] with it and

@@ -617,7 +617,7 @@ const NAV_BLEED: f32 = 80.0;
 
 /// The tab track's rest geometry, as a stand-in for the real strip.
 ///
-/// No screen draws that strip any more. The capsule keeps its y and height so a load measured here
+/// No screen draws that strip. The capsule keeps its y and height so a load measured here
 /// stays comparable with the recorded ones.
 fn nav_capsule() -> Rect {
     let w = 1140.0;

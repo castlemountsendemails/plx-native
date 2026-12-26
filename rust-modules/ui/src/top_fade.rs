@@ -1,15 +1,6 @@
-//! **The top fade**: a fade of the page's own ground colour at the top edge of a scrolled long page,
-//! so rows leave under it instead of being cut off.
-//!
-//! Its alpha falls along a smoothstep, not a straight line: a linear ramp breaks slope where it
-//! ends, and over saturated poster art that break reads as a bright band at y 72. The UI has no
-//! gradient primitive with an eased ramp; [`Painter::rect`] is the two-stop gradient, so the ease is
-//! laid the way the hero scrim and the skeleton do it: abutting [`FADE_STEP`] px strips whose stops
-//! are the curve at their edges ([`fade_strips`]); the chord error is at most about half a percent of
-//! alpha.
-//!
-//! Pure geometry and colour live here and are tested without a frame; the choice of WHEN to show it
-//! (`scroll_chrome`) is owned by the Library (and its Collections page) and the Watchlist.
+//! **The top fade**: the page's ground colour fades over a scrolled page's top edge so rows leave under it.
+//! The alpha is a smoothstep, since a linear ramp shows a bright band at its kink over saturated art; the
+//! ease is drawn as abutting [`FADE_STEP`] px strips ([`fade_strips`]). `scroll_chrome` decides when it shows.
 use crate::{Painter, Rect};
 
 /// Height of the fade at the page's top edge, painted in the ambient ground colour, never black.

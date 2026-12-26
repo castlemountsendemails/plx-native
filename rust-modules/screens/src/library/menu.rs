@@ -963,8 +963,8 @@ mod tests {
 
     /// **A header menu GROWS out of the control it opened from** (design review S11), as the
     /// Watchlist's Sort & Filter does: one opener rule, one morph path (`Popover::morphing` +
-    /// `open_from`). Red while the panel was laid at its
-    /// final rect on its first frame and only faded in: three frames in, the glass is still the
+    /// `open_from`). A panel laid at its final rect that only fades in fails here:
+    /// three frames in, the glass is still the
     /// control's size or a little over, and the settled panel is exactly `frame()`.
     #[test]
     fn the_panel_grows_out_of_its_control_and_settles_on_its_frame() {

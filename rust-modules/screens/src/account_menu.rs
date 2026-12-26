@@ -18,12 +18,9 @@
 //! emptiness told a signed-in owner they were signed out. `peek`, not `load`: a menu opening must
 //! never be able to WRITE the session file (`ci/check-deps.sh`'s `sessionwrite` gate).
 //!
-//! **[`chip_label`] lives here, beside the rows it has to agree with.** The top bar's
-//! old chip labelled itself from `title.is_empty()`, so on a single-user account the two
-//! surfaces disagreed on one screen: the menu headed itself with the owner's name while the chip
-//! that opens it said "Sign in". Fixed 2026-08-23 by MOVING THE WORDS to one resolver rather than
-//! writing the match a second time; two surfaces cannot drift on a question only one of them
-//! answers.
+//! **[`chip_label`] lives here, beside the rows it has to agree with.** The rail's account item and this
+//! menu's heading both take their words from it, so the two cannot disagree on what the account is
+//! called or whether it is signed in.
 
 use std::borrow::Cow;
 
