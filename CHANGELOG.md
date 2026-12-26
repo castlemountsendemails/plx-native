@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.2] - 2026-12-25
+
+### Updated
+- Home's Continue Watching now shows every part-watched movie and show, including ones in libraries switched off in Favorite libraries, and that screen's wording says so. Translations not yet checked by a native speaker. Not yet tried on a device. Shared code: the LG app gets the same.
+
+### Fixed
+- When a server gives the app a new sign-in token, Continue Watching now starts from its beginning instead of keeping the previous place. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
 ## [1.3.1] - 2026-12-25
 
 ### Removed
