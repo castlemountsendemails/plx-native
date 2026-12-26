@@ -643,61 +643,6 @@ fn an_unpinned_library_keeps_its_items_off_home_even_when_its_server_feeds_it() 
     assert!(item_pinned(&[], &row(a, 1)), "nothing discovered yet");
 }
 
-#[test]
-fn equal_generation_browse_owners_rebuild_the_pms_home_projection() {
-    let _guard = plx_base::testlock::serial();
-    let mut o = Owner::default();
-    plx_plex::plex::reset_servers_for_test();
-    reset(&mut o.state, &o.adapter);
-    let sid = plx_plex::plex::register_for_test(
-        "equal-generation-home", "127.0.0.1", 9, "synthetic", "fixture");
-    let alpha = two_library_directory(sid, true);
-    let beta = two_library_directory(sid, false);
-    let alpha_scope = BrowseScope::retained(alpha.view());
-    let beta_scope = BrowseScope::retained(beta.view());
-    assert_eq!(alpha_scope.sections_gen, beta_scope.sections_gen,
-        "the regression requires equal owner-local generations");
-    seed_two_library_home_for_test(&mut o.state, sid, alpha.view());
-    assert_eq!(rks(&o.state, 0), ["alpha"]);
-
-    sync_roster_with_scope(&mut o.state, &beta_scope);
-
-    assert_eq!(rks(&o.state, 0), ["beta"],
-        "the PMS cache must not alias an independent equal-generation owner");
-    reset(&mut o.state, &o.adapter);
-    plx_plex::plex::reset_servers_for_test();
-}
-
-/// **The pin store is the seam, and "no pinned library" only means something for a server whose
-/// libraries have been ENUMERATED.** `/library/sections` and `/hubs` land independently on
-/// workers, so Home can briefly know a rostered source before its libraries.
-///
-/// Reading that state as "not pinned" is what produced the owner's report that a share
-/// "appeared on the home screen only after I watched the library": the pin said On the whole
-/// time, and Home was asking a question the section table could not yet answer.
-#[test]
-fn a_server_whose_libraries_are_unknown_is_undecided_not_unpinned() {
-    let (a, b) = (sid(0), sid(1));
-    // nothing discovered anywhere: every granted server feeds Home
-    assert!(feeds_home(a, &[], &[]));
-    assert!(feeds_home(b, &[], &[]));
-
-    // **the regression**: `a` is discovered and pinned, `b` is in the roster and has not been
-    // enumerated. `b` is UNDECIDED and must still feed Home.
-    assert!(
-        feeds_home(b, &[a], &[a]),
-        "a share nobody has enumerated is not a share turned off"
-    );
-
-    // …and once `b`'s libraries ARE known, the pin is a real answer in both directions
-    assert!(
-        !feeds_home(b, &[a], &[a, b]),
-        "enumerated, granted, browsable — and not pinned"
-    );
-    assert!(feeds_home(b, &[a, b], &[a, b]), "pinned");
-    assert!(feeds_home(a, &[a], &[a, b]));
-}
-
 /// Issue #395: a household with 17 Home rows saw 16. The shelf count has no ceiling of its own;
 /// only the card budget bounds Home.
 #[test]

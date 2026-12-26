@@ -1754,7 +1754,7 @@ fn with_lookahead(build: &mut SourceBuild, sid: ServerId,
     list: impl FnMut(usize, usize) -> Option<plx_plex::plex::MediaContainer>) {
     if build.cw.is_empty() || build.lane.done { return; }
     build.lane.rows = build.cw.clone();
-    let _ = deck::read_ahead(sid, &mut build.lane, MAX_SHELF_ITEMS, &[], list);
+    let _ = deck::read_ahead(sid, &mut build.lane, MAX_SHELF_ITEMS, list);
 }
 
 /// Project one source's `/hubs` + `/hubs/continueWatching` responses into its [`SourceBuild`].
@@ -2084,12 +2084,11 @@ fn merge_with_scope(srcs: &[Src], scope: &BrowseScope) -> HubBuild {
         if !lanes.is_empty() && lanes.iter().all(|lane| lane.placed) {
             let (cards, before, after) = deck::merge_deck(&lanes);
             let offset = if before { lanes.iter().map(|lane| lane.lo).sum::<usize>().max(1) } else { 0 };
-            (cards.into_iter().map(|(i, c)| (live[i].0, c)).filter(|(_, c)| item_pinned(pins, &c.m)).collect(), offset, after)
+            (cards.into_iter().map(|(i, c)| (live[i].0, c)).collect(), offset, after)
         } else {
             let mut cw: Vec<(&str, &CwItem)> = live
                 .iter()
                 .flat_map(|(h, b)| b.cw.iter().map(move |c| (*h, c)))
-                .filter(|(_, c)| item_pinned(pins, &c.m))
                 .collect();
             // stable: equal timestamps keep source order, so the owned server wins a tie
             cw.sort_by(|a, b| b.1.last_viewed_at.cmp(&a.1.last_viewed_at));
@@ -2337,7 +2336,7 @@ impl Src {
             gen: generation, seq: mint(), sid: self.sid,
             client: LandingClient::live(client), token_gen: client.token_gen(),
             page: self.page.clone(),
-            lane: self.last.as_ref().filter(|build| build.lane.placed).map(|build| (build.lane.clone(), Vec::new())),
+            lane: self.last.as_ref().filter(|build| build.lane.placed).map(|build| build.lane.clone()),
             window: self.page.as_ref().and_then(|page| self.last.as_ref().and_then(|build|
                 find_shelf(&build.shelves, &page.id, &page.key)).cloned().map(|mut shelf| {
                     // A row returning to the ring reads forward from where its window began.
@@ -2421,6 +2420,7 @@ fn refresh_src_lifecycle(s: &mut Src) -> bool {
     // Retained cards may still paint during the new profile's fetch, but its request must
     // start at the preview rather than reuse the previous profile's listing positions.
     if let Some(build) = s.last.as_mut() {
+        build.lane = Default::default();
         for shelf in build.shelves.iter_mut().filter(|shelf| pages(&shelf.key)) {
             shelf.items.truncate(HUB_FETCH_COUNT as usize);
             shelf.positions.truncate(HUB_FETCH_COUNT as usize);
@@ -2471,9 +2471,9 @@ pub struct HubRequest {
     /// others as descriptors.
     held: Vec<(String, String)>,
     window: Option<Shelf>,
-    /// The Continue Watching lane this source holds once the deck is placed on it, and the sections
-    /// the user hid: a deck page reads from it, a refresh reloads it at its own offsets.
-    lane: Option<(deck::Lane, Vec<i64>)>,
+    /// The Continue Watching lane this source holds once the deck is placed on it: a deck page reads
+    /// from it, a refresh reloads it at its own offsets.
+    lane: Option<deck::Lane>,
 }
 
 impl HubRequest {
@@ -2487,12 +2487,12 @@ impl HubRequest {
         let client = self.client.resource;
         match &self.page {
             Some(page) if page.id == DECK_ID => {
-                let (mut lane, hidden) = self.lane.clone()?;
+                let mut lane = self.lane.clone()?;
                 let list = |start: usize, size: usize| client.continue_watching_page(start as i64, size as i64);
                 let read = if page.before {
-                    deck::read_behind(self.sid, &mut lane, deck::PAGE, &hidden, list, |keys| many_items(client, keys))
+                    deck::read_behind(self.sid, &mut lane, deck::PAGE, list, |keys| many_items(client, keys))
                 } else {
-                    deck::read_ahead(self.sid, &mut lane, deck::PAGE, &hidden, list)
+                    deck::read_ahead(self.sid, &mut lane, deck::PAGE, list)
                 };
                 read.ok()?;
                 Some(SourceBuild { lane, ..SourceBuild::default() })
@@ -2504,11 +2504,11 @@ impl HubRequest {
                 |keys| many_items(self.client.resource, keys)),
             None => {
                 let mut build = fetch_source(self.client.resource, self.sid, &self.held)?;
-                if let Some((old, hidden)) = &self.lane {
+                if let Some(old) = &self.lane {
                     // A deck that has moved stays where it is: the lane is read again at its own
                     // offsets, which also brings the progress of its cards up to date.
                     let list = |start: usize, size: usize| client.continue_watching_page(start as i64, size as i64);
-                    if let Ok(lane) = deck::reload(self.sid, old, hidden, list) { build.lane = lane; }
+                    if let Ok(lane) = deck::reload(self.sid, old, list) { build.lane = lane; }
                 }
                 for (window, end, old) in &self.windows {
                     let Some(shelf) = build.shelves.iter_mut().find(|shelf| shelf.is(&window.id, &window.key)) else { continue };
@@ -2591,43 +2591,6 @@ fn hub_state(state: &PmsState) -> HubState {
     }
 }
 
-/// Does this server feed **Home**? The design's one control, and the seam the pin store fills.
-///
-/// `pinned` is every pinned library's server, from `browse::pinned_libraries`. The rule is *not*
-/// "is this server in that list": an EMPTY list means the pin store knows nothing yet, not that
-/// nothing is pinned. `/library/sections` and `/hubs` land independently and asynchronously,
-/// and the never-empty floor (the Home editor's draft refuses to unpin the last library —
-/// `screens::onboard`'s `OnboardScreen::toggle_row` — and `plex::pins` applies the same floor to
-/// a recorded selection)
-/// forbids an empty pinned set — so "empty" can only mean "no
-/// section has been discovered anywhere", and treating it as "nothing is pinned" would leave Home
-/// with no sources at all on the frame it boots.
-///
-/// Pure, so the bootstrap rule is graded rather than observed on a television.
-fn feeds_home(sid: ServerId, pinned: &[ServerId], known: &[ServerId]) -> bool {
-    // **A server whose libraries we have not enumerated yet is UNDECIDED, not unpinned.**
-    //
-    // The pin is a decision about libraries; you cannot have decided against one nobody has
-    // discovered. Section discovery runs on workers and may land after that source's shelves, so
-    // on a fresh boot the share can be in the roster with no known sections yet. Testing
-    // `pinned.contains` there excluded it from Home until you happened to visit the Library, which
-    // is exactly how the owner found it: "it appeared on the home screen only after I watched the
-    // library."
-    //
-    // **"Not enumerated" is no longer the same thing as "no answer", and that is what keeps this
-    // rule honest now a friend's library defaults OFF.** While every granted library defaulted On,
-    // undecided and pinned agreed and this cost nothing. They stopped agreeing when the first-run
-    // route landed, and a Home hub fetch can beat that source's section worker — so the recorded
-    // answer for a source with no rows in the section table is joined in from the retained
-    // directory's favourite table and arrives here as an ordinary
-    // `known`/`pinned` entry. What is left undecided is a library nobody has ever been ASKED
-    // about, which is the case this rule was written for.
-    //
-    // The whole-set emptiness check below is the same rule one level up (nothing discovered
-    // anywhere yet) and is kept for the boot frame before any source has answered.
-    pinned.is_empty() || pinned.contains(&sid) || !known.contains(&sid)
-}
-
 /// The only Browse facts Home consumes. Controlled execution snapshots these from the Bridge's
 /// retained directory. Standalone Home fixtures have no Browse owner and therefore no known pin
 /// table; the normal unknown-library policy remains in force for them.
@@ -2670,7 +2633,7 @@ impl BrowseScope {
     }
 }
 
-/// May this row appear on Home? **Per LIBRARY, which is the grain the switch offers.**
+/// May this shelf card appear on Home? **Per LIBRARY, which is the grain the switch offers.**
 ///
 /// `/hubs` is a whole-SERVER request and answers with rows from every library on that server, so
 /// without this the finest gate available was "does this server feed Home at all" — and unpinning
@@ -2679,7 +2642,7 @@ impl BrowseScope {
 /// Unknown is ALLOWED, in both directions: a row whose server sent no `librarySectionID`, and a
 /// library the section table has not enumerated yet, both pass. The pin is a decision about
 /// libraries we know about, and the alternative — hiding what we cannot classify — empties Home on
-/// the frame it boots, which is the same mistake [`feeds_home`] documents one level up.
+/// the frame it boots.
 fn item_pinned(pins: &[(ServerId, i64, bool)], m: &PmsMovie) -> bool {
     if m.sec == 0 {
         return true; // the server said nothing about this row's library
@@ -2693,36 +2656,20 @@ fn item_pinned(pins: &[(ServerId, i64, bool)], m: &PmsMovie) -> bool {
     }
 }
 
-/// The two server sets [`feeds_home`] takes, folded out of the retained directory's favourite
-/// table in one pass: `(pinned, known)`. Separated so `feeds_home` stays pure and host-gradeable.
-fn home_server_sets(pins: &[(ServerId, i64, bool)]) -> (Vec<ServerId>, Vec<ServerId>) {
-    let (mut pinned, mut known) = (Vec::new(), Vec::new());
-    for &(sid, _, is_pinned) in pins {
-        if !known.contains(&sid) {
-            known.push(sid);
-        }
-        if is_pinned && !pinned.contains(&sid) {
-            pinned.push(sid);
-        }
-    }
-    (pinned, known)
-}
-
 /// The sources Home is built from, in display order: our own servers first, then each share, each
 /// group keeping registration order. The merge appends shelves in exactly this order and adjacency
 /// is the grouping device, so "own first, then each shared server's, contiguously" is true by
 /// construction rather than by convention.
 ///
 /// The registry IS the granted roster — a server is in it only once plex.tv (or the
-/// `plxnative-servers` dev trigger) handed us a token for it — and [`feeds_home`] is what narrows
-/// the grant to a pin. The handle comes from the same place (`ServerFacts`), so nothing here has an
-/// opinion about who a server belongs to that the Sources list does not share.
-fn roster_with_scope(scope: &BrowseScope) -> Vec<(ServerId, String)> {
-    let (pinned, known) = home_server_sets(&scope.pins);
+/// `plxnative-servers` dev trigger) handed us a token for it. The handle comes from the same place
+/// (`ServerFacts`), so nothing here has an opinion about who a server belongs to that the Sources
+/// list does not share.
+fn roster() -> Vec<(ServerId, String)> {
     let mut own: Vec<(ServerId, String)> = Vec::new();
     let mut shared: Vec<(ServerId, String)> = Vec::new();
     for sid in plx_plex::plex::server_ids() {
-        if plx_plex::plex::client_for(sid).is_none() || !feeds_home(sid, &pinned, &known) {
+        if plx_plex::plex::client_for(sid).is_none() {
             continue;
         }
         let handle = plx_plex::plex::server_facts(sid)
@@ -2809,7 +2756,7 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
     if was_k == k && was_fk == fk && !scope_moved {
         return;
     }
-    let want = roster_with_scope(scope);
+    let want = roster();
     let mut srcs = std::mem::take(&mut state.srcs);
     let mut out: Vec<Src> = Vec::with_capacity(want.len());
     // A retained source whose CREDIT moved — `plex::servers::owner_credit`'s answer, which is what
@@ -2846,7 +2793,7 @@ fn sync_roster_with_scope(state: &mut PmsState, scope: &BrowseScope) {
             }
         }
     }
-    // Whatever is left in `srcs` has left the roster — un-pinned, or a share plex.tv no longer
+    // Whatever is left in `srcs` has left the roster — a share plex.tv no longer
     // grants. A worker still out for one of them posts a landing for a sid this table no longer
     // holds, which `pump` drops.
     let dropped = srcs.iter().any(|x| x.last.is_some());
@@ -2966,7 +2913,6 @@ fn kick_with(gen: u32, adapter: &PmsAdapter, s: &mut Src, scope: &BrowseScope, l
     let Some(mut request) = s.begin_request(c, gen,
         || adapter.next_request.fetch_add(1, Ordering::Relaxed)) else { return None };
     for (window, _, _) in &mut request.windows { window.hidden = hidden_sections(scope, request.sid); }
-    if let Some((_, hidden)) = &mut request.lane { *hidden = hidden_sections(scope, request.sid); }
     let sid = request.sid;
     let spawned = launch(request);
     if !spawned {
@@ -3416,14 +3362,8 @@ fn step_landings_with_scope(state: &mut PmsState, adapter: &PmsAdapter, dt: Opti
             }
         }
     }
-    // …and re-merge when the SECTION TABLE moves, not only when a build lands. `feeds_home` reads
-    // the pinned set, which is derived from that table — so both of the ways the set changes were
-    // invisible to Home before this:
-    //
-    //   * a share's sections are discovered on a WORKER (`browse::maybe_discover`), strictly after
-    //     the boot fetch. Until they land the share is in the roster but has no pinned library, so
-    //     the merge that ran on its hub landing excluded it — and nothing re-ran.
-    //   * a pin toggled by hand (now bumping the same generation).
+    // …and re-merge when the SECTION TABLE moves, not only when a build lands: the shelves are
+    // filtered by the pinned set, which is derived from that table.
     //
     // `merge` is pure over the builds each source already answered with: no request, no allocation
     // beyond the rebuilt catalog. Cheap enough to run on a generation change rather than to try to

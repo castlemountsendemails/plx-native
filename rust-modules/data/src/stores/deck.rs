@@ -369,19 +369,19 @@ pub(crate) enum Fail {
 }
 
 /// One card of a listing row, or `None` when the deck does not show it.
-fn row(sid: ServerId, item: &Metadata, position: usize, hidden: &[i64]) -> Option<CwItem> {
-    paging::card(sid, item, hidden).map(|m| CwItem { last_viewed_at: item.last_viewed_at, m, position })
+fn row(sid: ServerId, item: &Metadata, position: usize) -> Option<CwItem> {
+    paging::card(sid, item, &[]).map(|m| CwItem { last_viewed_at: item.last_viewed_at, m, position })
 }
 
 /// Reads `lane` forward until it holds `n` rows past its shown ones, or its listing ends. A lane
 /// whose edge is lost goes onto its ledger and the read goes on there.
-pub(crate) fn read_ahead(sid: ServerId, lane: &mut Lane, n: usize, hidden: &[i64],
+pub(crate) fn read_ahead(sid: ServerId, lane: &mut Lane, n: usize,
     mut list: impl FnMut(usize, usize) -> Option<MediaContainer>) -> Result<(), Fail> {
     let mut requests = 0;
     while lane.ahead() < n && !lane.done && requests < REQUESTS {
         requests += 1;
         if let Some(scan) = lane.scan {
-            scan_ledger(sid, lane, scan, hidden, &mut list)?;
+            scan_ledger(sid, lane, scan, &mut list)?;
             continue;
         }
         let overlap = !lane.tail.key.is_empty();
@@ -413,7 +413,7 @@ pub(crate) fn read_ahead(sid: ServerId, lane: &mut Lane, n: usize, hidden: &[i64
             let position = start + i;
             if overlap && position <= after { continue; }
             last = Some(Anchor { position, key: clean(&item.rating_key) });
-            let Some(fresh) = row(sid, item, position, hidden) else { continue };
+            let Some(fresh) = row(sid, item, position) else { continue };
             if lane.rows.iter().all(|held| held.m.rk != fresh.m.rk) { lane.rows.push(fresh); }
         }
         lane.total = mc.total_size.max(0) as usize;
@@ -430,14 +430,14 @@ pub(crate) fn read_ahead(sid: ServerId, lane: &mut Lane, n: usize, hidden: &[i64
 
 /// One page of the ledger scan: listing rows the ledger does not hold and the lane does not already
 /// hold, appended in listing order.
-fn scan_ledger(sid: ServerId, lane: &mut Lane, scan: usize, hidden: &[i64],
+fn scan_ledger(sid: ServerId, lane: &mut Lane, scan: usize,
     list: &mut impl FnMut(usize, usize) -> Option<MediaContainer>) -> Result<(), Fail> {
     let mc = list(scan, PAGE).filter(|mc| mc.offset == scan as i64).ok_or(Fail::Server)?;
     let known: HashSet<String> = lane.seen.iter().cloned().chain(lane.rows.iter().map(|r| r.m.rk.clone())).collect();
     let mut next = lane.tail.position + 1;
     for item in mc.metadata.iter().take(PAGE) {
         if known.contains(&clean(&item.rating_key)) { continue; }
-        if let Some(fresh) = row(sid, item, next, hidden) {
+        if let Some(fresh) = row(sid, item, next) {
             lane.rows.push(fresh);
             lane.tail.position = next;
             next += 1;
@@ -452,14 +452,14 @@ fn scan_ledger(sid: ServerId, lane: &mut Lane, scan: usize, hidden: &[i64],
 
 /// Reads `lane` backward until it holds `n` rows before its shown ones, or reaches its first row.
 /// On the ledger the cards come back by rating key through `many` (one row per key).
-pub(crate) fn read_behind(sid: ServerId, lane: &mut Lane, n: usize, hidden: &[i64],
+pub(crate) fn read_behind(sid: ServerId, lane: &mut Lane, n: usize,
     mut list: impl FnMut(usize, usize) -> Option<MediaContainer>,
     mut many: impl FnMut(&[String]) -> Option<MediaContainer>) -> Result<(), Fail> {
     let mut requests = 0;
     while lane.has_before() && lane.behind() < n && requests < REQUESTS {
         requests += 1;
         if lane.scan.is_some() {
-            read_back(sid, lane, hidden, &mut many)?;
+            read_back(sid, lane, &mut many)?;
             continue;
         }
         let start = lane.head.position.saturating_sub(PAGE);
@@ -484,7 +484,7 @@ pub(crate) fn read_behind(sid: ServerId, lane: &mut Lane, n: usize, hidden: &[i6
         for (i, item) in mc.metadata.iter().enumerate() {
             let position = start + i;
             if position >= anchor { break; }
-            if let Some(card) = row(sid, item, position, hidden) {
+            if let Some(card) = row(sid, item, position) {
                 if lane.rows.iter().all(|held| held.m.rk != card.m.rk) { fresh.push(card); }
             }
         }
@@ -498,7 +498,7 @@ pub(crate) fn read_behind(sid: ServerId, lane: &mut Lane, n: usize, hidden: &[i6
 }
 
 /// A ledger lane reads back the keys just before its earliest held row.
-fn read_back(sid: ServerId, lane: &mut Lane, hidden: &[i64],
+fn read_back(sid: ServerId, lane: &mut Lane,
     many: &mut impl FnMut(&[String]) -> Option<MediaContainer>) -> Result<(), Fail> {
     let Some(first) = lane.rows.first() else { return Err(Fail::Lost) };
     let at = lane.seen.iter().position(|key| *key == first.m.rk).ok_or(Fail::Lost)?;
@@ -510,7 +510,7 @@ fn read_back(sid: ServerId, lane: &mut Lane, hidden: &[i64],
     for (i, key) in keys.iter().enumerate() {
         let Some(item) = mc.metadata.iter().find(|item| clean(&item.rating_key) == *key) else { continue };
         let position = base.checked_sub(keys.len() - i).ok_or(Fail::Lost)?;
-        if let Some(card) = row(sid, item, position, hidden) { back.push(card); }
+        if let Some(card) = row(sid, item, position) { back.push(card); }
     }
     back.append(&mut lane.rows);
     lane.rows = back;
@@ -523,7 +523,7 @@ fn read_back(sid: ServerId, lane: &mut Lane, hidden: &[i64],
 /// The progress of every card is the server's present answer; a card that left the listing is gone;
 /// a card that moved is found again. `Fail::Lost` (none of the shown cards is where it can be found)
 /// leaves the caller to keep the lane it had.
-pub(crate) fn reload(sid: ServerId, old: &Lane, hidden: &[i64],
+pub(crate) fn reload(sid: ServerId, old: &Lane,
     mut list: impl FnMut(usize, usize) -> Option<MediaContainer>) -> Result<Lane, Fail> {
     if old.scan.is_some() || old.rows.is_empty() { return Ok(old.clone()); }
     let start = if old.lo == 0 { 0 } else { old.head.position };
@@ -549,7 +549,7 @@ pub(crate) fn reload(sid: ServerId, old: &Lane, hidden: &[i64],
     let Some((last_position, last_item)) = read.last() else { return Err(Fail::Server) };
     let mut lane = Lane { placed: true, seen: old.seen.clone(), ..Lane::default() };
     for (position, item) in &read {
-        if let Some(card) = row(sid, item, *position, hidden) {
+        if let Some(card) = row(sid, item, *position) {
             if lane.rows.iter().all(|held| held.m.rk != card.m.rk) { lane.rows.push(card); }
         }
     }
@@ -626,7 +626,7 @@ mod tests {
                 mc.metadata.len(), mc.total_size as usize, !more);
             lane.rows = rows;
             if !lane.done {
-                read_ahead(sid(self.slot), &mut lane, MAX_SHELF_ITEMS, &[], |s, n| self.list(s, n)).unwrap();
+                read_ahead(sid(self.slot), &mut lane, MAX_SHELF_ITEMS, |s, n| self.list(s, n)).unwrap();
             }
             lane
         }
@@ -649,9 +649,9 @@ mod tests {
         for i in needs(lanes, forward, PAGE) {
             let server = servers[i];
             let _ = if forward {
-                read_ahead(sid(server.slot), &mut lanes[i], PAGE, &[], |s, n| server.list(s, n))
+                read_ahead(sid(server.slot), &mut lanes[i], PAGE, |s, n| server.list(s, n))
             } else {
-                read_behind(sid(server.slot), &mut lanes[i], PAGE, &[], |s, n| server.list(s, n),
+                read_behind(sid(server.slot), &mut lanes[i], PAGE, |s, n| server.list(s, n),
                     |k| server.many(k))
             };
         }
@@ -879,7 +879,7 @@ mod tests {
         let mut fresh = Vec::new();
         for (i, lane) in lanes.iter().enumerate() {
             let server = if i == 0 { &a } else { &b };
-            fresh.push(reload(sid(server.slot), lane, &[], |s, n| server.list(s, n)).unwrap());
+            fresh.push(reload(sid(server.slot), lane, |s, n| server.list(s, n)).unwrap());
         }
         fit(&mut fresh);
         assert_eq!(keys(&fresh), before, "the window did not snap back to the head");

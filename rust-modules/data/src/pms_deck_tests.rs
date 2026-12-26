@@ -75,11 +75,11 @@ fn move_deck(owner: &mut Owner, listings: &[&Listing], before: bool, fail: Optio
         let at = owner.state.srcs.iter().position(|s| s.sid == request.sid).unwrap();
         let listing = listings[at];
         let build = if fail == Some(at) { None } else {
-            let (mut lane, hidden) = request.lane.clone().unwrap();
+            let mut lane = request.lane.clone().unwrap();
             let read = if before {
-                deck::read_behind(request.sid, &mut lane, deck::PAGE, &hidden, |s, n| listing.page(s, n), |_| None)
+                deck::read_behind(request.sid, &mut lane, deck::PAGE, |s, n| listing.page(s, n), |_| None)
             } else {
-                deck::read_ahead(request.sid, &mut lane, deck::PAGE, &hidden, |s, n| listing.page(s, n))
+                deck::read_ahead(request.sid, &mut lane, deck::PAGE, |s, n| listing.page(s, n))
             };
             read.ok().map(|()| SourceBuild { lane, ..SourceBuild::default() })
         };
@@ -195,9 +195,9 @@ fn read_in_flight(owner: &mut Owner, listings: &[&Listing]) -> Vec<(HubRequest, 
     assert!(!held.is_empty(), "no move needed a read");
     held.into_iter().map(|request| {
         let at = owner.state.srcs.iter().position(|s| s.sid == request.sid).unwrap();
-        let (mut lane, hidden) = request.lane.clone().unwrap();
+        let mut lane = request.lane.clone().unwrap();
         let listing = listings[at];
-        deck::read_ahead(request.sid, &mut lane, deck::PAGE, &hidden, |s, n| listing.page(s, n)).unwrap();
+        deck::read_ahead(request.sid, &mut lane, deck::PAGE, |s, n| listing.page(s, n)).unwrap();
         (request, Some(SourceBuild { lane, ..SourceBuild::default() }))
     }).collect()
 }
@@ -607,7 +607,7 @@ fn sparse_page(start: usize, size: usize) -> Option<Container> {
 }
 
 #[test]
-fn paging_a_deck_with_a_hidden_library_keeps_its_first_visible_card() {
+fn a_library_switched_off_keeps_its_cards_in_continue_watching() {
     let _guard = plx_base::testlock::serial();
     plx_plex::plex::reset_servers_for_test();
     let server = plx_plex::plex::register_for_test("deck-sparse", "127.0.0.1", 9, "synthetic", "fixture");
@@ -621,23 +621,21 @@ fn paging_a_deck_with_a_hidden_library_keeps_its_first_visible_card() {
     seed(&mut owner.state, srcs);
     let scope = BrowseScope { sections_gen: 1, pins: vec![(server, 7, true), (server, 8, false)] };
     sync_roster_with_scope(&mut owner.state, &scope);
-    assert_eq!(rks(&owner.state, 0), ["0", "8", "16"], "premise: three cards show, so the first is already near the end");
+    let keys = |range: std::ops::Range<usize>| range.map(|i| i.to_string()).collect::<Vec<_>>();
+    assert_eq!(rks(&owner.state, 0), keys(0..24));
 
     let seen = owner.state.catalog_gen;
     let mut held = Vec::new();
     let _ = controlled_work_with_scope(&mut owner.state, &owner.adapter, page_cmd(false, seen), 0.0, &scope,
         &mut |request| { held.push(request); true });
     let request = held.pop().expect("the deck reads on");
-    let (mut lane, hidden) = request.lane.clone().unwrap();
-    deck::read_ahead(request.sid, &mut lane, deck::PAGE, &hidden, sparse_page).unwrap();
+    let mut lane = request.lane.clone().unwrap();
+    deck::read_ahead(request.sid, &mut lane, deck::PAGE, sparse_page).unwrap();
     let landing = request.complete(Some(SourceBuild { lane, ..SourceBuild::default() }));
     let _ = step_landings_with_scope(&mut owner.state, &owner.adapter, None, || vec![landing], &scope,
         &mut |_| panic!("landing must not launch"));
 
-    let window = rks(&owner.state, 0);
-    assert!(window.len() > 3 && window.len() <= MAX_SHELF_ITEMS, "{window:?}");
-    assert!((0..window.len()).all(|c| hub_item(&owner.state, 0, c).is_some_and(|m| m.sec == 7)));
-    assert!(window.contains(&"0".to_string()), "the page pushed out the card in focus: {window:?}");
+    assert_eq!(rks(&owner.state, 0), keys(12..36), "the page read brought them too");
     plx_plex::plex::reset_servers_for_test();
 }
 

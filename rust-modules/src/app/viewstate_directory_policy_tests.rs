@@ -7,7 +7,7 @@ use super::test_support::*;
 use super::test_support::{directory_policy_fixture, DirectoryPolicyCleanup};
 
 #[test]
-fn viewstate_optimistic_home_edit_keeps_the_frame_directory_policy() {
+fn viewstate_optimistic_home_edit_keeps_both_libraries_in_continue_watching() {
     let _guard = plx_base::testlock::serial();
     plx_plex::plex::reset_servers_for_test();
     let sid = plx_plex::plex::register_for_test(
@@ -29,9 +29,8 @@ fn viewstate_optimistic_home_edit_keeps_the_frame_directory_policy() {
     }));
 
     let snapshot = rig.stores.hubs.snapshot();
-    let hub = snapshot.view().hub(0).expect("the pinned library's shelf");
-    assert_eq!(hub.items.iter().map(|item| item.rk.as_str()).collect::<Vec<_>>(), ["alpha"],
-        "the optimistic callback cannot restore the unpinned sibling library");
+    let hub = snapshot.view().hub(0).expect("Continue Watching");
+    assert_eq!(hub.items.iter().map(|item| item.rk.as_str()).collect::<Vec<_>>(), ["alpha", "beta"]);
     assert!(hub.items[0].watched);
     let notices = rig.stores.take_notices();
     for store in [StoreId::Browse, StoreId::Hubs, StoreId::ViewState] {
@@ -358,7 +357,7 @@ fn detail_watch_activation_dispatches_the_addressed_store_effect_in_the_press_fr
 }
 
 #[test]
-fn hubs_land_and_tick_keep_the_frame_directory_policy() {
+fn hubs_read_a_server_whose_libraries_are_all_switched_off() {
     let _guard = plx_base::testlock::serial();
     plx_plex::plex::reset_servers_for_test();
     let own = plx_plex::plex::register_for_test(
@@ -385,8 +384,7 @@ fn hubs_land_and_tick_keep_the_frame_directory_policy() {
         assert_eq!(effects.iter().map(|effect| match &effect.fx {
             Fx::App(AppFx::Session(plx_session::auth::SessionCmd::RequestEndpoint { sid })) => *sid,
             _ => panic!("Hubs recovery was not preserved as a Session effect"),
-        }).collect::<Vec<_>>(), [own],
-            "the command must use the retained directory before landing or ticking");
+        }).collect::<Vec<_>>(), [own, hidden]);
         effects.clear();
         let _ = rig.stores.take_notices();
 
@@ -404,8 +402,7 @@ fn hubs_land_and_tick_keep_the_frame_directory_policy() {
             "one changed landing owes exactly one Hubs notice");
         let sources_after_land = rig.stores.hubs.run_with_directory(
             plx_data::stores::hubs::HubsCmd::Retry, directory.view());
-        assert_eq!(sources_after_land.endpoints.iter().map(|request| request.sid).collect::<Vec<_>>(), [own],
-            "landing must keep the retained frame directory");
+        assert_eq!(sources_after_land.endpoints.iter().map(|request| request.sid).collect::<Vec<_>>(), [own, hidden]);
 
         let _ = rig.stores.hubs.run_with_directory(
             plx_data::stores::hubs::HubsCmd::Reset, directory.view());
@@ -417,10 +414,9 @@ fn hubs_land_and_tick_keep_the_frame_directory_policy() {
         assert_eq!(rig.deliver(MachineId::Store(StoreId::Hubs.ord()),
             &AppMsg::StoreWork(plx_data::stores::StoreWork::Hubs), &parts, &mut fx), Handled::Yes);
         drop(fx);
-        assert!(effects.is_empty(),
-            "tick must not admit the source excluded by this frame's retained directory");
+        assert!(effects.is_empty(), "both sources are backing off");
         assert!(rig.stores.take_notices().is_empty(),
-            "an idle retained-directory tick invents no Hubs notice");
+            "an idle tick invents no Hubs notice");
     });
 }
 

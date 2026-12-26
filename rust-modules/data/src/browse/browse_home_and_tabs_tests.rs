@@ -376,13 +376,8 @@ fn a_selection_survives_the_table_being_rebuilt() {
         "the answer came back"
     );
 }
-/// **The answer reaches Home before that server's libraries have been ENUMERATED.**
-///
-/// Every catalog screen drives discovery, but the share's Home hubs may land before its section
-/// worker. In that interval the share is in the roster with no row in the section table — and
-/// `pms::feeds_home`'s "a library nobody has discovered is undecided, not unpinned" rule then
-/// put a friend's shelves back on the front door of somebody who had turned them off the night
-/// before. `library_pins` is the join, and the recorded answer is the other half of it.
+/// **The answer is reported before that server's libraries have been ENUMERATED**: `library_pins`
+/// joins it in from the record.
 #[test]
 fn a_recorded_answer_reaches_home_before_that_servers_sections_do() {
     let _g = plx_base::testlock::serial();

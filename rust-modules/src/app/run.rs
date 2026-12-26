@@ -6480,7 +6480,6 @@ mod lifecycle_regression_tests {
         });
         let slow = plx_plex::plex::register_for_test("slow-friend", "127.0.0.1", hole_port as i32,
             "synthetic", "slow-friend");
-        // (Not in Browse's pin table, so undecided, so it feeds Home: `pms::feeds_home`.)
         let _ = slow;
         back_out_to_the_floor(&mut rig, &mut t);
         let at_floor = t;

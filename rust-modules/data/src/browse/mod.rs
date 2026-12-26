@@ -3610,9 +3610,8 @@ pub const TAB_KINDS: [SecKind; 2] = [SecKind::Movie, SecKind::Show];
 /// the section table cannot express.
 ///
 /// The table only ever holds sources that have answered, while Home/Library/Search/Onboard
-/// enumerate the granted roster asynchronously. During that window a share can have no row here;
-/// `pms::feeds_home` must still recover its recorded answer by machine identity.
-/// Their answer is on disk keyed by machine, which is exactly the join that settles it.
+/// enumerate the granted roster asynchronously. During that window a share can have no row here,
+/// but its recorded answer is on disk keyed by machine, which is exactly the join that settles it.
 ///
 /// `None` means "nothing has been read yet", never "nothing was recorded" — the same distinction
 /// [`library_pins`] and `Session::home_pins` both turn on. Written by [`resolve_pins`] and

@@ -149,29 +149,28 @@ fn an_item_on_no_shelf_reports_no_edit_and_recommits_nothing() {
 }
 
 #[test]
-fn scoped_optimistic_edit_cannot_restore_an_unpinned_sibling_library() {
+fn an_edit_marks_a_card_of_a_switched_off_library_in_continue_watching() {
     let _guard = plx_base::testlock::serial();
     let mut o = Owner::default();
     reset(&mut o.state, &o.adapter);
     let sid = sid(0);
     let directory = two_library_directory(sid, true);
     seed_two_library_home_for_test(&mut o.state, sid, directory.view());
-    assert_eq!(rks(&o.state, 0), ["alpha"]);
+    assert_eq!(rks(&o.state, 0), ["alpha", "beta"]);
 
     let outcome = run_with_directory(
         &mut o.state,
         &o.adapter,
         crate::stores::hubs::HubsCmd::ApplyView {
-            at: ViewAt::leaf(sid, "alpha"),
+            at: ViewAt::leaf(sid, "beta"),
             edit: ViewEdit::Watched(true),
         },
         directory.view(),
     );
 
     assert!(outcome.changed);
-    assert_eq!(rks(&o.state, 0), ["alpha"],
-        "ApplyView must re-merge through the retained one-pinned directory");
-    assert!(hub_item(&o.state, 0, 0).unwrap().watched);
+    assert_eq!(rks(&o.state, 0), ["alpha", "beta"]);
+    assert!(hub_item(&o.state, 0, 1).unwrap().watched);
     reset(&mut o.state, &o.adapter);
 }
 
