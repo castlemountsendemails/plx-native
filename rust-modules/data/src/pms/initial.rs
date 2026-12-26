@@ -6,7 +6,7 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
-pub const SHAPE: &str = "HubsInitialV1{version:u32,generation:u32,next_request:u32,seen:u64,seen_facts:u32,sections_generation:u32,catalog_generation:u32,sources:[{sid:u16,client:Option<u32>,token_gen:u32,handle:str,state:u32,fetching:bool,seq:u32,retry_bits:u32,retry_n:u32,page:Option<{before:bool}>,last:Option<SourceBuild>}],catalog:{items:[PmsMovie],hubs:[{title:str,offset:u64,more:bool}]}}";
+pub const SHAPE: &str = "HubsInitialV1{version:u32,generation:u32,next_request:u32,seen:u64,seen_facts:u32,sections_generation:u32,catalog_generation:u32,sources:[{sid:u16,client:Option<u32>,token_gen:u32,handle:str,state:u32,fetching:bool,seq:u32,retry_bits:u32,retry_n:u32,page:Option<{before:bool}>,last:Option<SourceBuild>}],catalog:{items:[PmsMovie],hubs:[{title:str,offset:u64,more:bool}],heroes:[]}}";
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -155,14 +155,14 @@ impl Initial {
             w.boolean(last.is_some());
             if let Some(last) = last { source_build(last, w); }
         }
-        let HomeCatalog { items, hubs } = catalog;
+        let HomeCatalog { items, hubs, heroes } = catalog;
         movies(items, w);
         w.u64(hubs.len() as u64);
         for h in hubs {
             let HubRow { title, offset, more } = h;
             w.text(title); w.u64(*offset as u64); w.boolean(*more);
         }
-        w.u64(0); // the hero count of the committed recordings, whose hashes stand
+        w.u64(heroes.len() as u64);
     }
 }
 

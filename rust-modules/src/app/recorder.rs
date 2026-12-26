@@ -2371,7 +2371,7 @@ mod tests {
         //
         // **Home keeping only Continue Watching moves it to this value.** The hubs record, the
         // hubs initial state and a page admission no longer carry the other rows.
-        assert_eq!(plx_ui::rec::state_fp(APP_SHAPES), 0xa06f_fc0c_48c4_da9c);
+        assert_eq!(plx_ui::rec::state_fp(APP_SHAPES), 0xba6f_6c90_28b6_450c);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result

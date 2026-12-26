@@ -219,9 +219,12 @@ impl PmsMovie {
 // so a later store commit cannot invalidate their data. Legacy accessors below still have the
 // old main-thread/until-next-commit lifetime and are retired with their screens.
 #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct HomeCatalog {
     items: Vec<Arc<PmsMovie>>,
     hubs: Vec<HubRow>,
+    /// Always empty: committed recordings name it, and must encode back to what they hold.
+    heroes: [(); 0],
 }
 static EMPTY_HOME: LazyLock<Arc<HomeCatalog>> = LazyLock::new(|| Arc::new(HomeCatalog::default()));
 
@@ -1690,7 +1693,7 @@ fn sync_roster(state: &mut PmsState) {
 fn commit(state: &mut PmsState, build: HubBuild) -> c_int {
     let (items, hubs) = build;
     let n = items.len();
-    state.published = Some(Arc::new(HomeCatalog { items, hubs }));
+    state.published = Some(Arc::new(HomeCatalog { items, hubs, heroes: [] }));
     state.catalog_gen = state.catalog_gen.wrapping_add(1);
     plx_machine::idle::invalidate();
     n as c_int
