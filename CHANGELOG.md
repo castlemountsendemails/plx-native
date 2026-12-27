@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.6] - 2026-12-27
+
+### Updated
+- On a Samsung, 10-bit video the device cannot decode is now converted by the server instead of played directly, and the movie's page says it converts. Not yet tried on a device. The Fire sticks and LG behave as before.
+
 ## [1.3.5] - 2026-12-27
 
 ### Added
