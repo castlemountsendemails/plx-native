@@ -421,6 +421,7 @@ pub(super) fn fourk_item_with_subs(
         audio,
         subs,
         video_fps: 23.976,
+        video_bit_depth: 8,
         width: 3840,
         height: 2160,
         bitrate: 48_000,

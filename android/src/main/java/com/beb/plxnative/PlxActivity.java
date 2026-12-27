@@ -607,8 +607,12 @@ public class PlxActivity extends SDLActivity {
             for (String mime : new String[] {"video/avc", "video/hevc"}) {
                 MediaCodecInfo info = decoderInfo(decoderName(mime), mime);
                 if (info != null) {
-                    appendVideo(facts, "video/hevc".equals(mime) ? "hevc" : "h264",
-                            info.getCapabilitiesForType(mime).getVideoCapabilities());
+                    boolean hevc = "video/hevc".equals(mime);
+                    MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType(mime);
+                    String depth = SAMSUNG ? " " + bitDepth(caps, hevc
+                            ? MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                            : MediaCodecInfo.CodecProfileLevel.AVCProfileHigh10) : "";
+                    appendVideo(facts, hevc ? "hevc" : "h264", caps.getVideoCapabilities(), depth);
                 }
             }
             facts.append("aac ").append(aacChannels()).append('\n');
@@ -629,6 +633,15 @@ public class PlxActivity extends SDLActivity {
         }
     }
 
+    private static int bitDepth(MediaCodecInfo.CodecCapabilities caps, int tenBitProfile) {
+        for (MediaCodecInfo.CodecProfileLevel level : caps.profileLevels) {
+            if (level.profile == tenBitProfile) {
+                return 10;
+            }
+        }
+        return 8;
+    }
+
     private static void appendIfDecoded(StringBuilder facts, String mime, int encoding) {
         for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
             if (!info.isEncoder() && Arrays.asList(info.getSupportedTypes()).contains(mime)) {
@@ -640,7 +653,8 @@ public class PlxActivity extends SDLActivity {
 
     // The widest raster the decoder takes with its frame rate there. Its reported maxima are separate
     // bounds, so the pair is checked, then 4K and 1080p; no line if none is supported.
-    private static void appendVideo(StringBuilder facts, String codec, MediaCodecInfo.VideoCapabilities video) {
+    private static void appendVideo(StringBuilder facts, String codec, MediaCodecInfo.VideoCapabilities video,
+            String depth) {
         int[][] rasters = {
                 {video.getSupportedWidths().getUpper(), video.getSupportedHeights().getUpper()}, {3840, 2160}, {1920, 1088}};
         for (int[] raster : rasters) {
@@ -652,7 +666,7 @@ public class PlxActivity extends SDLActivity {
                     Log.w(TAG, "caps: no frame rate for " + raster[0] + "x" + raster[1], e);
                 }
                 facts.append("video ").append(codec).append(' ').append(raster[0]).append(' ').append(raster[1])
-                        .append(' ').append((int) Math.ceil(fps)).append('\n');
+                        .append(' ').append((int) Math.ceil(fps)).append(depth).append('\n');
                 return;
             }
         }

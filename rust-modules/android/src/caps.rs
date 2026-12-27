@@ -17,8 +17,8 @@ pub fn table(facts: &str) -> String {
                 let name = if kind == "video" { words.next() } else { None };
                 let numbers: Vec<u32> = words.filter_map(|word| word.parse().ok()).collect();
                 match (kind, name, numbers.as_slice()) {
-                    ("video", Some("h264"), &[w, h, fps]) => video.push(video_row("H.264", w, h, fps)),
-                    ("video", Some("hevc"), &[w, h, fps]) => video.push(video_row("HEVC", w, h, fps)),
+                    ("video", Some("h264"), &[w, h, fps, ref depth @ ..]) => video.push(video_row("H.264", w, h, fps, depth)),
+                    ("video", Some("hevc"), &[w, h, fps, ref depth @ ..]) => video.push(video_row("HEVC", w, h, fps, depth)),
                     ("aac", _, &[channels]) => aac = channels,
                     ("hdmi", _, encodings) => hdmi = encodings.to_vec(),
                     ("decode", _, encodings) => decoded = encodings.to_vec(),
@@ -46,8 +46,9 @@ pub fn table(facts: &str) -> String {
 /// DTS core is 5.1; `devcaps` lists DTS only with a stated limit.
 const DTS_CHANNELS: u32 = 6;
 
-fn video_row(name: &str, width: u32, height: u32, fps: u32) -> String {
-    format!(r#"{{"name":"{name}","maxWidth":{width},"maxHeight":{height},"maxFrameRate":{fps}}}"#)
+fn video_row(name: &str, width: u32, height: u32, fps: u32, depth: &[u32]) -> String {
+    let depth = depth.first().map(|bits| format!(r#","bitDepth":{bits}"#)).unwrap_or_default();
+    format!(r#"{{"name":"{name}","maxWidth":{width},"maxHeight":{height},"maxFrameRate":{fps}{depth}}}"#)
 }
 
 /// `channels` 0 states no limit.
@@ -130,6 +131,13 @@ mod tests {
     fn a_device_that_decodes_dolby_lists_it_without_hdmi() {
         let phone = table("video h264 3840 2160 60\nvideo hevc 3840 2160 60\naac 8\ndecode 5 6\nhdmi\n");
         assert!(phone.contains(r#""audioCodecs":[{"name":"AAC","channels":8},{"name":"AC3"},{"name":"EAC3"}]"#), "{phone}");
+    }
+
+    #[test]
+    fn a_stated_bit_depth_goes_on_its_own_codecs_row() {
+        let table = table("video h264 1920 1088 30 8\nvideo hevc 4096 2176 60 10\naac 8\ndecode\nhdmi\n");
+        assert!(table.contains(r#""name":"H.264","maxWidth":1920,"maxHeight":1088,"maxFrameRate":30,"bitDepth":8}"#), "{table}");
+        assert!(table.contains(r#""name":"HEVC","maxWidth":4096,"maxHeight":2176,"maxFrameRate":60,"bitDepth":10}"#), "{table}");
     }
 
     #[test]

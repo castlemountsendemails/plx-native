@@ -101,6 +101,8 @@ pub struct Caps {
     /// webOS 4 family (ACB video path) is measured, so [`vp9_bit_depth_for`] is the one place the
     /// 10 comes from; the assumed profile and a table read on any other set say 8.
     pub vp9_bit_depth: u32,
+    pub h264_bit_depth: u32,
+    pub hevc_bit_depth: u32,
     /// The device table lists an AV1 decoder row. False in `assumed()` and on every table without
     /// the row, which keeps AV1 a server transcode there. Issue #593.
     pub av1: bool,
@@ -130,6 +132,8 @@ impl Caps {
             vp9: false,
             vp9_row: (0, 0, 0),
             vp9_bit_depth: 8,
+            h264_bit_depth: 0,
+            hevc_bit_depth: 0,
             av1: false,
             av1_row: (0, 0, 0),
             audio: "aac,ac3,eac3".to_string(),
@@ -302,6 +306,8 @@ struct VideoRow {
     /// the dev set writes integers.
     #[serde(default, rename = "maxFrameRate")]
     max_frame_rate: f64,
+    #[serde(default, rename = "bitDepth")]
+    bit_depth: u32,
 }
 #[derive(serde::Deserialize)]
 struct AudioRow {
@@ -327,6 +333,7 @@ fn parse(s: &str) -> Option<Caps> {
     let (mut hevc_wh, mut h264_wh, mut vp9_wh, mut av1_wh) =
         ((0u32, 0u32), (0u32, 0u32), (0u32, 0u32), (0u32, 0u32));
     let (mut hevc_fps, mut h264_fps, mut vp9_fps, mut av1_fps) = (0u32, 0u32, 0u32, 0u32);
+    let (mut hevc_bits, mut h264_bits) = (0u32, 0u32);
     for row in &t.video_codecs {
         let wh = (row.max_width, row.max_height);
         let fps = if row.max_frame_rate.is_finite() && row.max_frame_rate > 0.0 {
@@ -340,11 +347,13 @@ fn parse(s: &str) -> Option<Caps> {
                 hevc = true;
                 hevc_wh = (min_nz(hevc_wh.0, wh.0), min_nz(hevc_wh.1, wh.1));
                 hevc_fps = min_nz(hevc_fps, fps);
+                hevc_bits = min_nz(hevc_bits, row.bit_depth);
             }
             "h264" => {
                 h264 = true;
                 h264_wh = (min_nz(h264_wh.0, wh.0), min_nz(h264_wh.1, wh.1));
                 h264_fps = min_nz(h264_fps, fps);
+                h264_bits = min_nz(h264_bits, row.bit_depth);
             }
             // VP9 and AV1 are capability bits with their own bounds. Neither feeds `hevc_max`, the
             // H.264 guard or the audio logic: those stay exactly as the table without them
@@ -413,6 +422,8 @@ fn parse(s: &str) -> Option<Caps> {
         vp9,
         vp9_row: (vp9_wh.0, vp9_wh.1, vp9_fps),
         vp9_bit_depth: 8,
+        h264_bit_depth: h264_bits,
+        hevc_bit_depth: hevc_bits,
         av1,
         av1_row: (av1_wh.0, av1_wh.1, av1_fps),
         audio,
@@ -480,8 +491,12 @@ fn describe(c: &Caps) -> String {
     } else {
         String::new()
     };
+    let depths = match (c.h264_bit_depth, c.hevc_bit_depth) {
+        (0, 0) => String::new(),
+        (h264, hevc) => format!(" bits: h264={h264} hevc={hevc}"),
+    };
     format!(
-        "hevc={} {}x{} vp9={} av1={} audio={} rows: h264={}x{}@{} hevc={}x{}@{}{vp9_row}{av1_row} vp9bits={}",
+        "hevc={} {}x{} vp9={} av1={} audio={} rows: h264={}x{}@{} hevc={}x{}@{}{vp9_row}{av1_row} vp9bits={}{depths}",
         c.hevc,
         c.hevc_max.0,
         c.hevc_max.1,
@@ -506,6 +521,18 @@ pub fn measured() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rows_bit_depth_is_read_per_codec_and_unstated_where_the_table_has_none() {
+        let caps = parse(
+            r#"{"videoCodecs":[{"name":"H.264","maxWidth":4096,"maxHeight":2176,"bitDepth":8},
+                {"name":"HEVC","maxWidth":4096,"maxHeight":2176,"bitDepth":10}],"audioCodecs":[]}"#,
+        )
+        .unwrap();
+        assert_eq!((caps.h264_bit_depth, caps.hevc_bit_depth), (8, 10));
+        let caps = parse(REAL).unwrap();
+        assert_eq!((caps.h264_bit_depth, caps.hevc_bit_depth), (0, 0));
+    }
 
     /// The dev set's real file, trimmed but formatting-verbatim (the ` : ` spacing, the license
     /// blurb, the fields nothing consumes): the parser has to survive the platform's own

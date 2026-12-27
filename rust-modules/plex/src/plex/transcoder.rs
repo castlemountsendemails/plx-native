@@ -269,6 +269,16 @@ fn profile_for_delivery(caps: &plx_platform::devcaps::Caps, delivery: TranscodeD
             caps.vp9_bit_depth
         ));
     }
+    let depth = match caps.hevc_bit_depth {
+        0 => 10,
+        stated => stated,
+    };
+    if (1..depth).contains(&caps.h264_bit_depth) {
+        codec_limits.push_str(&format!(
+            "+add-limitation(scope=videoCodec&scopeName=h264&type=upperBound&name=video.bitDepth&value={}&replace=true)",
+            caps.h264_bit_depth
+        ));
+    }
     let dp_audio = &caps.audio;
     // ac3 first — the preferred ENCODE target — then the rest of the caps subset as copy lanes.
     let target_audio = ["ac3", "eac3", "aac", "dts"]
@@ -307,7 +317,7 @@ fn profile_for_delivery(caps: &plx_platform::devcaps::Caps, delivery: TranscodeD
          &audioCodec={dp_audio}&subtitleCodec={DP_SUBTITLE_CODECS})\
          +add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.width&value={w}&replace=true)\
          +add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.height&value={h}&replace=true)\
-         +add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value=10&replace=true)\
+         +add-limitation(scope=videoCodec&scopeName=*&type=upperBound&name=video.bitDepth&value={depth}&replace=true)\
          {codec_limits}{audio_limits}+{target}",
     )
 }
@@ -1112,6 +1122,8 @@ mod tests {
                 vp9: true,
                 vp9_row: (0, 0, 0),
                 vp9_bit_depth: 8,
+                h264_bit_depth: 0,
+                hevc_bit_depth: 0,
                 av1: false,
                 av1_row: (0, 0, 0),
                 audio: "aac,ac3,eac3".into(),
@@ -1304,6 +1316,8 @@ mod tests {
             vp9: false,
             vp9_row: (0, 0, 0),
             vp9_bit_depth: 8,
+            h264_bit_depth: 0,
+            hevc_bit_depth: 0,
             av1: false,
             av1_row: (0, 0, 0),
             audio: "aac,ac3,eac3".into(),
@@ -1335,6 +1349,8 @@ mod tests {
                 vp9: false,
                 vp9_row: (0, 0, 0),
                 vp9_bit_depth: 8,
+                h264_bit_depth: 0,
+                hevc_bit_depth: 0,
                 av1: false,
                 av1_row: (0, 0, 0),
                 audio: "aac".into(),
@@ -1363,6 +1379,8 @@ mod tests {
             vp9: true,
             vp9_row: (0, 0, 0),
             vp9_bit_depth: 8,
+            h264_bit_depth: 0,
+            hevc_bit_depth: 0,
             av1: false,
             av1_row: (0, 0, 0),
             audio: "aac".into(),
@@ -1569,6 +1587,18 @@ mod tests {
         assert!(!p.contains("scopeName=vp9&type=upperBound&name=video.width"), "{p}");
         assert!(!p.contains("scopeName=vp9&type=upperBound&name=video.height"), "{p}");
         assert!(p.contains("scopeName=vp9&type=upperBound&name=video.bitDepth&value=8"), "{p}");
+    }
+
+    #[test]
+    fn a_stated_bit_depth_bounds_its_own_codec() {
+        let any = "scopeName=*&type=upperBound&name=video.bitDepth";
+        let h264 = "scopeName=h264&type=upperBound&name=video.bitDepth";
+        let phone = super::profile_for(&Caps { h264_bit_depth: 8, hevc_bit_depth: 10, ..Caps::assumed() });
+        assert!(phone.contains(&format!("{any}&value=10&")), "{phone}");
+        assert!(phone.contains(&format!("{h264}&value=8&")), "{phone}");
+        let tablet = super::profile_for(&Caps { h264_bit_depth: 8, hevc_bit_depth: 8, ..Caps::assumed() });
+        assert!(tablet.contains(&format!("{any}&value=8&")), "{tablet}");
+        assert!(!tablet.contains(h264), "{tablet}");
     }
 
     /// Where 10-bit VP9 was measured (`Caps::vp9_bit_depth` = 10, the webOS 4 family) no VP9

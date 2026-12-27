@@ -7525,6 +7525,10 @@ fn playback_preview_with_capability(
             && d.audio.iter().any(|a| audio_direct_plays(mode, &a.codec, a.channels)))
             .then_some(Preview::DirectPlay);
     }
+    let depth = d.video.as_ref().map_or(0, |v| v.bit_depth);
+    if !part.is_empty() && !video_depth_plays(vcodec, depth, plx_platform::devcaps::caps()) {
+        return Some(Preview::Converts);
+    }
     let p = playback_preview_with_audio(
         part,
         vcodec,

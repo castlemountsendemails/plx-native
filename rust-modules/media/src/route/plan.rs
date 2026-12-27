@@ -1635,7 +1635,9 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
     let dv_decision = dovi.decision_now(plx_data::metadata::dv_video_codec(vcodec));
     let dv = dv_decision.presentation;
     let video_dp = if forced { video_feed_supported(vcodec, dv, plx_platform::devcaps::caps()) } else {
+        let depth = plan.playing.as_ref().map_or(0, |p| p.video_bit_depth);
         video_direct_plays(vcodec, src_w, src_h, dv, plx_platform::devcaps::caps())
+            && video_depth_plays(vcodec, depth, plx_platform::devcaps::caps())
     };
     // Carried to the session so the quality menu can say whether "Original" means anything for
     // this item without evaluating the gate a second time against a different set of facts.
@@ -3531,6 +3533,14 @@ pub(super) fn video_direct_plays(
     codec_ok && row_ok && src_w <= bw as i64 && src_h <= bh as i64 && dv.refusal().is_none()
 }
 
+pub(super) fn video_depth_plays(vcodec: &str, depth: i64, caps: &plx_platform::devcaps::Caps) -> bool {
+    let limit = match vcodec {
+        "h264" => caps.h264_bit_depth,
+        "hevc" => caps.hevc_bit_depth,
+        _ => 0,
+    };
+    limit == 0 || depth <= i64::from(limit)
+}
 
 /// The detail page's "how this plays" answer, BEFORE anything is played — the same FOUR gates
 /// `build_stream` will apply (codec+resolution via [`video_direct_plays`], container via

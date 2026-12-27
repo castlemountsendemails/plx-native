@@ -89,3 +89,19 @@ fn vp9_direct_plays_with_the_row_and_is_bounded_by_it() {
     // and VP9 never loosens another codec's gate
     assert!(!video_direct_plays("av1", 1920, 1080, dp, &roomy_row));
 }
+
+#[test]
+fn a_source_deeper_than_the_decoder_does_not_direct_play() {
+    let tablet = plx_platform::devcaps::Caps {
+        h264_bit_depth: 8,
+        hevc_bit_depth: 8,
+        ..plx_platform::devcaps::Caps::assumed()
+    };
+    let phone = plx_platform::devcaps::Caps { hevc_bit_depth: 10, ..tablet.clone() };
+    assert!(!video_depth_plays("hevc", 10, &tablet));
+    assert!(video_depth_plays("hevc", 10, &phone));
+    assert!(!video_depth_plays("h264", 10, &phone));
+    assert!(video_depth_plays("h264", 8, &phone));
+    assert!(video_depth_plays("hevc", 0, &tablet), "an unsaid source depth passes");
+    assert!(video_depth_plays("h264", 10, &plx_platform::devcaps::Caps::assumed()), "a device that states none");
+}
