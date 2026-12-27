@@ -950,33 +950,10 @@ impl Bridge {
         self.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx).is_some()).unwrap_or(false)
     }
 
-    /// The catalog row Home's focus is on, when it is on a card of one (`None`: the billboard, a
-    /// heading, the top bar or no Home mounted).
+    /// The catalog row Home's focus is on, when it is on a card of one (`None`: the
+    /// read-out, the top bar or no Home mounted).
     pub(crate) fn home_focused_hub(&self, d: &Dispatcher<AppHost>) -> Option<usize> {
         self.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)).flatten().map(|(row, _)| row)
-    }
-
-    #[cfg(feature = "devtriggers")]
-    pub(crate) fn home_grid_position(&self, d: &Dispatcher<AppHost>) -> Option<(usize, usize)> {
-        self.with_home(d, |home, cx, focus| home.grid_position::<AppHost>(focus, cx)).flatten()
-    }
-
-    #[cfg(feature = "devtriggers")]
-    pub(crate) fn home_motion_witness(&self, d: &Dispatcher<AppHost>) -> Option<[f32; 3]> {
-        self.with_home(d, |home, _, _| home.motion_witness(0)).flatten()
-    }
-
-    #[cfg(feature = "devtriggers")]
-    pub(crate) fn home_shelf_len(&self, d: &Dispatcher<AppHost>, row: usize) -> Option<usize> {
-        self.with_home(d, |home, _, _| home.shelf_len(row)).flatten()
-    }
-
-    pub(crate) fn home_snap_target(&self, d: &Dispatcher<AppHost>) -> f32 {
-        self.with_home(d, |home, _, _| home.snap_target()).unwrap_or(0.0)
-    }
-
-    pub(crate) fn home_snap_pos(&self, d: &Dispatcher<AppHost>) -> f32 {
-        self.with_home(d, |home, _, _| home.snap_pos()).unwrap_or(0.0)
     }
 
     fn capture_chrome(&mut self, d: &mut Dispatcher<AppHost>) {
@@ -1095,7 +1072,7 @@ impl Bridge {
         // Retain data-dependent boot intentions until the first catalog arrives. A command
         // is addressed only after the Home body exists; no UI state is mutated by this queue.
         while let Some(command) = self.home_commands.front().copied() {
-            if !ready && matches!(command, HomeCmd::FocusGrid { .. } | HomeCmd::SelectHero(_) | HomeCmd::PinHero(_) | HomeCmd::Flip(_) | HomeCmd::ItemMenu) {
+            if !ready && matches!(command, HomeCmd::FocusGrid { .. } | HomeCmd::ItemMenu) {
                 break;
             }
             self.home_commands.pop_front();
@@ -1397,7 +1374,7 @@ impl Bridge {
     /// `true` when a feed came back after a gap, so the caller owes the covered pages a re-read.
     pub(crate) fn notify_pump(&mut self, pages: &[ContentArg], shown: plx_data::stores::notify_map::Shown) -> bool {
         let out = self.stores.notify_pump();
-        let spent = self.stores.notify_map(&out, pages, shown, self.directory.view());
+        let spent = self.stores.notify_map(&out, pages, shown);
         if !spent.refetched.is_empty() || !spent.invalidated.is_empty() {
             plx_base::eventlog::log(&format!(
                 "notify: refetched {} source(s) invalidated {} server(s)", spent.refetched.len(), spent.invalidated.len()));
@@ -1502,11 +1479,10 @@ impl Bridge {
         self.stores.hubs.source_settled(sid)
     }
 
-    /// Synchronous addressed Hubs command against this owner's retained Browse directory. Used by
-    /// callers outside the per-frame dispatch (server activation, boot).
+    /// Synchronous addressed Hubs command, for callers outside the per-frame dispatch (server
+    /// activation, boot).
     pub(crate) fn hubs_run(&mut self, cmd: plx_data::stores::hubs::HubsCmd) -> plx_data::stores::StoreOutcome {
-        let directory = self.directory.view();
-        self.stores.hubs.run_with_directory(cmd, directory)
+        self.stores.hubs.run(cmd)
     }
 
     /// One store's generation, for the recorder's per-frame landing scan
@@ -1620,12 +1596,6 @@ impl Bridge {
         self.stores.hubs.refetch_count_for_test()
     }
 
-    /// [`seed_hubs_for_test`](Self::seed_hubs_for_test) as a grid of `rows` shelves of `items` cards.
-    #[cfg(all(test, feature = "hostsim"))]
-    pub(crate) fn seed_hub_grid_for_test(&mut self, rows: usize, items: usize) {
-        self.stores.hubs.seed_grid_for_test(rows, items);
-    }
-
     /// Make the shelf card `rk` a collection: the item menu has nothing to offer it, so a hold on it
     /// is the one the app declines.
     #[cfg(all(test, feature = "hostsim"))]
@@ -1634,14 +1604,13 @@ impl Bridge {
     }
 
     #[cfg(test)]
-    pub(crate) fn seed_hubs_for_directory_test(
+    pub(crate) fn seed_hubs_source_for_test(
         &mut self,
         sid: plx_plex::plex::ServerId,
         items: usize,
         hub_state: plx_data::pms::HubState,
     ) {
-        let directory = self.directory.view();
-        self.stores.hubs.seed_for_directory_test(sid, items, hub_state, directory);
+        self.stores.hubs.seed_source_for_test(sid, items, hub_state);
     }
 
     #[cfg(test)]
@@ -1789,8 +1758,7 @@ impl Bridge {
         if let Some(io) = &mut self.home_io {
             match msg {
                 AppMsg::Store(StoreCmd::Hubs(cmd)) => {
-                    let directory = self.directory.view();
-                    let due = io.hubs_with_directory(&mut self.stores.hubs, Some(cmd.clone()), 0.0, directory).endpoints;
+                    let due = io.hubs(&mut self.stores.hubs, Some(cmd.clone()), 0.0).endpoints;
                     return Self::carry(&mut self.endpoint_carry, due);
                 }
                 AppMsg::Store(StoreCmd::Browse(plx_data::stores::browse::BrowseCmd::Discovery(result))) => {
@@ -1807,8 +1775,7 @@ impl Bridge {
                     return Self::carry(&mut self.endpoint_carry, endpoints);
                 }
                 AppMsg::StoreWork(plx_data::stores::StoreWork::Hubs) => {
-                    let directory = self.directory.view();
-                    let due = io.hubs_with_directory(&mut self.stores.hubs, None, parts.tick.dt(), directory).endpoints;
+                    let due = io.hubs(&mut self.stores.hubs, None, parts.tick.dt()).endpoints;
                     return Self::carry(&mut self.endpoint_carry, due);
                 }
                 AppMsg::StoreWork(plx_data::stores::StoreWork::BrowseDiscovery) => {
@@ -1851,19 +1818,16 @@ impl Bridge {
                 Handled::Yes
             }
             AppMsg::Store(StoreCmd::Hubs(c)) => {
-                let directory = self.directory.view();
-                let due = self.stores.hubs.run_with_directory(c.clone(), directory).endpoints;
+                let due = self.stores.hubs.run(c.clone()).endpoints;
                 Self::carry(&mut self.endpoint_carry, due)
             }
             AppMsg::Store(cmd) => step_store(cmd, &cx, fx),
             AppMsg::HubsResult(result) => {
-                let directory = self.directory.view();
-                let due = self.stores.hubs.land_with_directory(result, directory).endpoints;
+                let due = self.stores.hubs.land(result).endpoints;
                 Self::carry(&mut self.endpoint_carry, due)
             }
             AppMsg::StoreWork(plx_data::stores::StoreWork::Hubs) => {
-                let directory = self.directory.view();
-                let due = self.stores.hubs.tick_with_directory(parts.tick.dt(), directory).endpoints;
+                let due = self.stores.hubs.tick(parts.tick.dt()).endpoints;
                 Self::carry(&mut self.endpoint_carry, due)
             }
             AppMsg::StoreWork(plx_data::stores::StoreWork::BrowseDiscovery) => {
@@ -1900,13 +1864,13 @@ impl Rig<AppHost> for Bridge {
         self.rail_hint.draw(p, &self.measure);
     }
     /// A rail item's DRAWN rect: where the account menu grows from and shrinks back into.
-    fn bar_member_rect(&self, elem: u32, _presented: plx_ui::screen::NavPresentation) -> Option<plx_ui::Rect> {
+    fn bar_member_rect(&self, elem: u32) -> Option<plx_ui::Rect> {
         self.rail.item_rect_of(self.chrome.items(), elem)
     }
     /// The account menu's opener lift (the dispatcher's `Z::OPENER` pass): the Profile item drawn
     /// again, lit, above the dim, on the chrome pass's own alpha.
     fn lift_bar_member(&mut self, elem: u32, presented: plx_ui::screen::NavPresentation,
-        _material: Option<plx_gfx::gfx::GlassFace>, _ground: &plx_ui::underlay::UnderlayField) {
+        _ground: &plx_ui::underlay::UnderlayField) {
         let p = plx_ui::Painter::root().alpha(presented.chrome_alpha);
         self.rail.draw_item(p, self.chrome.items(), elem, None, Some(elem), None);
     }
@@ -1920,7 +1884,6 @@ impl Rig<AppHost> for Bridge {
             chrome_alpha: plx_ui::nav::chrome_alpha(),
             view_tab: u32::try_from(plx_ui::nav::view_tab(-1)).ok(),
             blur_amount: plx_ui::nav::blur_amount(),
-            chrome_lift: 0.0,
         }
     }
     fn surface_scope(&mut self) -> Option<plx_ui::popover::host::Live> {
@@ -2150,7 +2113,7 @@ impl Bridge {
 fn step_store(cmd: &StoreCmd, _cx: &Cx<'_, AppHost>, _fx: &mut Effects<'_, AppHost>) -> Handled {
     match cmd {
         StoreCmd::Browse(_) => unreachable!("Browse is stepped by Bridge's owned store"),
-        StoreCmd::Hubs(_) => unreachable!("Hubs is stepped by Bridge with its Browse directory"),
+        StoreCmd::Hubs(_) => unreachable!("Hubs is stepped by Bridge"),
         StoreCmd::Metadata(_) => unreachable!("Metadata is stepped by Bridge's owned store"),
         StoreCmd::Search(_) => unreachable!("Search is stepped by Bridge with its Browse directory"),
         StoreCmd::Person(_) => unreachable!("Person is stepped by Bridge's owned store"),
@@ -2555,10 +2518,10 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             plx_ui::widgets::TopFocus::Pill(i) => -(i as i64 + 2),
             plx_ui::widgets::TopFocus::Away => focus.filter(|key| key.elem < 2).map_or(-1, |key| key.elem as i64),
         };
-        let grid = home.snap_target() >= 0.5;
+        let grid = home.has_cards();
         let mut out = format!(" snapt={} snapp={} hf={hf} row={row} col={col}", grid as u8,
             (!<plx_screens::home::HomeScreen as Screen<AppHost>>::strip_reachable(home)) as u8);
-        crate::focusprobe::push_item(&mut out, if grid { home.focused_item::<AppHost>(focus, &cx) } else { home.hero_item::<AppHost>(&cx) });
+        crate::focusprobe::push_item(&mut out, home.focused_item::<AppHost>(focus, &cx));
         // `plxnative-focusx`: where the focused card is DRAWN, in whole canvas pixels. It moves
         // every frame a row scrolls, so an armed run logs a line per frame: that is the point.
         // `tests/paging_link.py` reads a row that jumps under the focus (the trailing-edge to
@@ -2598,13 +2561,12 @@ fn page_probe(d: &Dispatcher<AppHost>, rig: &Bridge) -> String {
             let _ = write!(out, "{} rk=", item.sid.raw());
             crate::focusprobe::push_rk(&mut out, &item.rk);
         } else { out.push_str("- rk=-"); }
-        // `plxnative-focusx`: the handoff's two drawn alphas (chrome, capsule) -- off by default, so
+        // `plxnative-focusx`: the handoff's drawn chrome alpha -- off by default, so
         // the fingerprint grammar the replay recordings pin does not change.
         #[cfg(feature = "devtriggers")]
         if plx_base::devtrig::flag("focusx") {
             if let Some(library) = library {
-                let (chrome, capsule) = library.probe_handoff();
-                let _ = write!(out, " hand={chrome:.3},{capsule:.3}");
+                let _ = write!(out, " hand={:.3}", library.probe_handoff());
             }
         }
         return out;
@@ -2975,7 +2937,7 @@ pub(crate) fn open_item_menu(d: &mut Dispatcher<AppHost>, arg: plx_screens::regi
     d.request(MachineId::Nav, NavOp::Present(AppArg::ItemMenu(arg)));
 }
 
-/// Is a Library Sort/Filter/Sources menu up (any phase)?
+/// Is a Library Sort/Filter menu up (any phase)?
 pub(crate) fn library_menu_up(d: &Dispatcher<AppHost>) -> bool {
     surface_up(d, |a| matches!(a, AppArg::LibraryMenu(_)))
 }
@@ -3477,8 +3439,7 @@ fn rail_up_jump(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, tick: Tick, mut i
 /// Every other pill drops focus into the page it opens (a tab mint seats the first element and
 /// animates the arrival). The Home pill used to keep it on the strip, so one pill of the four
 /// answered a press differently: Home returned with focus restored to wherever the press had left
-/// it, which is the strip, or did nothing at all on Home. It seats the hero's action row instead,
-/// the same place the strip's DOWN link goes. The BACK key is not a press on the pill and still
+/// it, which is the strip, or did nothing at all on Home. The BACK key is not a press on the pill and still
 /// lands on the strip pill the user came from ([`nav_tab`]'s `focus_pill`).
 pub(crate) fn nav_home_pill(
     d: &mut Dispatcher<AppHost>, rig: &mut Bridge, ret: Option<ReturnState<u32, PageMemory>>,

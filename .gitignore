@@ -189,14 +189,14 @@ __pycache__/
 # after it had been removed. Both forms are covered without the slash.
 vendor/ffmpeg-build-host
 vendor/ffmpeg-prefix-host
-# The Fire TV build (`ANDROID=1 ci/build-ffmpeg.sh`).
-vendor/ffmpeg-build-android
-vendor/ffmpeg-prefix-android
-# The Fire TV libcurl (`ci/build-android-curl.sh vendor/curl-prefix-android`).
-vendor/curl-prefix-android
-# The Fire TV libass (`ci/build-android-libass.sh`).
-vendor/libass-build-android
-vendor/libass-prefix-android
+# The Android builds (`ANDROID=1 ci/build-ffmpeg.sh`).
+vendor/ffmpeg-build-android-*
+vendor/ffmpeg-prefix-android-*
+# The Android libcurl (`ci/build-android-curl.sh vendor/curl-prefix-android-<ABI>`).
+vendor/curl-prefix-android-*
+# The Android libass (`ci/build-android-libass.sh`).
+vendor/libass-build-android-*
+vendor/libass-prefix-android-*
 pkg/*.dylib
 pkg/.ffabi-host-ok
 rust-modules/target-sym/

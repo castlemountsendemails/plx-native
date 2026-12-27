@@ -16,7 +16,6 @@ fn item(label: &str, value: Option<&str>) -> HeaderItem {
 fn header(value: &str) -> PageHeader {
     let spec = PageHeaderSpec {
         left: vec![item("Films", None), item("Shows", None)],
-        overflow: 2,
         right: vec![item("Collections", Some("12")), item("Recommended", None), HeaderItem { fold_glyph: true, ..item("Sort", Some(value)) }],
         ..Default::default()
     };
@@ -41,7 +40,6 @@ fn right_cluster_width_does_not_change_with_the_value() {
     let a = header("Title").layout(1920.0, &Fixed);
     let b = header("Date added").layout(1920.0, &Fixed);
     assert_eq!(a.cluster_w, b.cluster_w);
-    assert_eq!(a.left_budget, b.left_budget);
 }
 
 /// The focusable items' slots in focus order: the stops [`HeaderFocus`] seats, read off the layout
@@ -51,11 +49,11 @@ fn stops(layout: &HeaderLayout) -> Vec<Slot> {
 }
 
 #[test]
-fn overflow_is_an_item_between_the_names_and_the_controls_and_read_outs_take_no_focus() {
+fn the_controls_follow_the_left_items_and_read_outs_take_no_focus() {
     let h = header("Title");
     let l = h.layout(1920.0, &Fixed);
-    assert_eq!(l.items[2].slot, Slot::Overflow);
-    assert_eq!(l.items[3].slot, Slot::Right(0));
+    assert_eq!(l.items[1].slot, Slot::Left(1));
+    assert_eq!(l.items[2].slot, Slot::Right(0));
     let mut spec = h.spec().clone();
     spec.right.insert(0, HeaderItem { focusable: false, ..item("312 of 1,284", None) });
     let l = PageHeader::new(spec, &[], &Fixed).layout(1920.0, &Fixed);
@@ -115,7 +113,6 @@ fn a_focused_pill_leaves_sm_of_air_before_its_neighbours_plate() {
     let m = ShippedMeasure;
     let spec = PageHeaderSpec {
         left: vec![real("Movies", true), real("LDN Films bamx23", false), real("A Very Long Library Name Indeed", false)],
-        overflow: 3,
         right: vec![item("Collections", Some("12")), item("Recommended", None),
             HeaderItem { fold_glyph: true, ..item("Sort & Filter", Some("Date added")) }],
         ..Default::default()
@@ -156,7 +153,7 @@ fn the_filtered_readout_is_half_white_and_64_left_of_collections() {
     spec.right.insert(0, HeaderItem { readout: true, ..item("24 of 27", None) });
     let h = PageHeader::new(spec, &[], &Fixed);
     let l = h.layout(1920.0, &Fixed);
-    let (readout, collections) = (l.items[3].text, l.items[4].text);
+    let (readout, collections) = (l.items[2].text, l.items[3].text);
     assert_eq!(collections.x - (readout.x + readout.w), READOUT_GAP);
     assert_eq!(READOUT_GAP, 64.0);
     let runs = crate::draw_census::capture_runs(|| h.draw(Painter::recording(), &l, &TabStrip::new(), 1.0, None));
@@ -259,9 +256,9 @@ fn the_selection_plate_travels_to_the_new_item_and_is_never_cut() {
 fn a_lifted_control_wears_no_focus_capsule_but_the_selection_plate_stays() {
     let page = header("Title");
     let layout = page.layout(1920.0, &Fixed);
-    let (capsules, pop) = settled(&layout, 0, 3);
+    let (capsules, pop) = settled(&layout, 0, 2);
     let on = rrects(&page, &layout, &capsules, &pop, None);
-    let off = rrects(&page, &layout, &capsules, &pop, Some(3));
+    let off = rrects(&page, &layout, &capsules, &pop, Some(2));
     assert!(focus_capsule(&on).is_some() && focus_capsule(&off).is_none());
     assert_eq!(selection_plate(&on), selection_plate(&off));
 }
@@ -273,13 +270,13 @@ fn a_lifted_control_wears_no_focus_capsule_but_the_selection_plate_stays() {
 fn a_lifted_control_leaves_no_label_on_the_page() {
     let page = header("Title");
     let layout = page.layout(1920.0, &Fixed);
-    let (capsules, pop) = settled(&layout, 0, 3);
+    let (capsules, pop) = settled(&layout, 0, 2);
     let words = |lifted: Option<usize>| crate::draw_census::capture_text(|| {
         page.draw(Painter::recording(), &layout, &capsules, pop.scale_with(0, 0.0), lifted)
     }).into_iter().map(|(text, _)| text).collect::<Vec<_>>();
     let kept = words(None);
     assert!(kept.iter().any(|t| t == "Collections"), "{kept:?}");
-    let away = words(Some(3));
+    let away = words(Some(2));
     assert!(!away.iter().any(|t| t == "Collections"), "the opener lift draws it: {away:?}");
     assert_eq!(away.len() + 3, kept.len(), "only that item's label, separator and value went");
 }
@@ -314,16 +311,16 @@ fn a_title_is_full_white_plain_text_with_no_plate_and_no_stop() {
 fn the_opener_is_painted_as_the_focused_control() {
     let page = header("Title");
     let layout = page.layout(1920.0, &Fixed);
-    let (_, pop) = settled(&layout, 0, 3);
-    let plate = layout.items[3].plate;
+    let (_, pop) = settled(&layout, 0, 2);
+    let plate = layout.items[2].plate;
     let scale = pop.scale_with(0, 0.0);
-    let rects = crate::draw_census::capture(|| page.draw_opener(Painter::recording(), &layout, 3, scale))
+    let rects = crate::draw_census::capture(|| page.draw_opener(Painter::recording(), &layout, 2, scale))
         .into_iter().filter(|(tag, _)| *tag == 2).map(|(_, r)| r).collect::<Vec<_>>();
     let want = focus_pill(plate);
     assert!(rects.len() == 1 && (rects[0].x - want.x).abs() < 0.01 && (rects[0].y - want.y).abs() < 0.01
         && (rects[0].w - want.w).abs() < 0.01 && (rects[0].h - want.h).abs() < 0.01,
         "one accent pill, at the focused pill's extent: {rects:?} vs {want:?}");
-    let runs = crate::draw_census::capture_runs(|| page.draw_opener(Painter::recording(), &layout, 3, scale));
+    let runs = crate::draw_census::capture_runs(|| page.draw_opener(Painter::recording(), &layout, 2, scale));
     assert!(runs.iter().any(|run| run.text == "Collections"), "{runs:?}");
     assert!(runs.iter().all(|run| run.ink.iter().zip(crate::ACCENT_INK).all(|(a, b)| (a - b).abs() < 0.01)), "the focused ink on every run: {runs:?}");
 }
@@ -377,7 +374,7 @@ fn the_header_focus_seats_the_selected_stop_then_the_nearest_one() {
         let page = PageHeader::new(spec, &widest, &Fixed);
         let layout = page.layout(1920.0, &Fixed);
         // Films, Shows, then Collections / Recommended / Sort: elements 10.. in focus order.
-        row_of(page, layout, &[(10, 0), (11, 1), (12, 3), (13, 4), (14, 5)])
+        row_of(page, layout, &[(10, 0), (11, 1), (12, 2), (13, 3), (14, 4)])
     };
     let clip = Rect::new(0.0, 0.0, 1920.0, 1080.0);
     let seat = |row: &HeaderRow, x: f32| row.focus(ENTRY, GroupId(3), (0.0, 0.0), clip).seat(from_x(x)).elem;
@@ -398,7 +395,7 @@ fn the_header_focus_walks_its_stops_without_wrapping_and_reconciles_to_a_stop() 
     const ENTRY: EntryId = EntryId(7);
     let page = header("Title");
     let layout = page.layout(1920.0, &Fixed);
-    let row = row_of(page, layout, &[(10, 0), (11, 1), (12, 3)]);
+    let row = row_of(page, layout, &[(10, 0), (11, 1), (12, 2)]);
     let focus = row.focus(ENTRY, GroupId(3), (0.0, 20.0), Rect::new(0.0, 0.0, 1920.0, 1080.0));
     let key = |elem| FocusKey { entry: ENTRY, elem };
     assert!(matches!(focus.neighbour(key(10), Dir::Right), Step::Move(to) if to == key(11)));
@@ -525,7 +522,7 @@ fn row_with(value: Option<&str>) -> HeaderRow {
 
 /// **A slotted control is placed by what it DRAWS, so the row has one gap** (the owner's photo: a
 /// wide gap before "Recommended" and a narrow one after it). The slot is the widest the count ever
-/// is and sizes the cluster's BUDGET (`cluster_w`, `left_budget`: the room the names may use never
+/// is and sizes the cluster's BUDGET (`cluster_w`, which never
 /// changes with the count); it is no air inside the row. Whatever the control holds, the next item
 /// stands exactly one [`GAP`] from the ink, the cluster ends at [`TEXT_X1`], the items after the
 /// control do not move (the cluster is anchored at its right edge), and the plate hugs the text.
@@ -541,8 +538,7 @@ fn a_slotted_control_is_placed_by_what_it_draws_so_the_row_has_one_gap() {
         assert_eq!(recommended.text, rows[0].layout.items[1].text, "everything after the control stands where it stood");
         assert_eq!(collections.plate.w, collections.text.w + 2.0 * OVERHANG, "the plate hugs the text drawn");
         assert!((recommended.text.x + recommended.text.w - TEXT_X1).abs() < 0.01, "and the cluster still ends at the right text edge");
-        assert_eq!((row.layout.cluster_w, row.layout.left_budget), (rows[0].layout.cluster_w, rows[0].layout.left_budget),
-            "the budget the names pack into is the widest case's, whatever the count is");
+        assert_eq!(row.layout.cluster_w, rows[0].layout.cluster_w, "the budget is the widest case's, whatever the count is");
     }
     let x = |at: usize| rows[at].layout.items[0].text.x;
     assert_eq!(x(0) - x(1), 8.0, "one more digit moves the label one digit's width left (Fixed: 8 px a glyph)");

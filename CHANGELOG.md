@@ -1,5 +1,58 @@
 # Changelog
 
+## [1.3.4] - 2026-12-26
+
+### Fixed
+- Choosing another library on the nav rail now keeps your place in the one you left, so you return to the same title. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
+## [1.3.3] - 2026-12-25
+
+### Removed
+- Home no longer downloads the rows it stopped showing (the banner and every row but Continue Watching), so it asks your server for less. Nothing should look different. Not yet tried on a device. Shared code: the LG app gets the same.
+
+## [1.3.2] - 2026-12-25
+
+### Updated
+- Home's Continue Watching now shows every part-watched movie and show, including ones in libraries switched off in Favorite libraries, and that screen's wording says so. Translations not yet checked by a native speaker. Not yet tried on a device. Shared code: the LG app gets the same.
+
+### Fixed
+- When a server gives the app a new sign-in token, Continue Watching now starts from its beginning instead of keeping the previous place. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
+## [1.3.1] - 2026-12-25
+
+### Removed
+- Home's empty, error and loading screens no longer have the old banner's dark gradient behind them. Not yet tried on a device. Shared code: the LG app gets the same.
+
+## [0.2.50] - 2026-12-25
+
+### Fixed
+- On a library's Recommended page, pressing Right from the nav rail should now go into the rows. Before, it did nothing if you had pressed Up while the page was still loading. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
+## [0.2.49] - 2026-12-25
+
+### Fixed
+- On Home, the highlight should no longer go onto an invisible Play button, where OK started the first Continue Watching title straight away. It now goes to the first card, or to Home on the nav rail when there are no cards. Confirmed in automated tests; not yet tried on a device. Shared code: the LG app gets the same.
+
+## [0.2.48] - 2026-12-25
+
+### Fixed
+- When the app is recognizing your server by its saved key (for example because the device clock is wrong), seeking in a video should no longer be refused. Confirmed in automated tests; not yet tried on a device.
+
+## [0.2.47] - 2026-12-25
+
+### Updated
+- On Samsung phones and tablets the app now sits centered at its 16:9 shape, with bars around it where the screen is a different shape, and taps are scaled to match. Fire TV and LG are unchanged. Not yet tried on a device.
+
+## [0.2.46] - 2026-12-25
+
+### Updated
+- On Samsung phones and tablets the app signs in to Plex as "PlxNative (your device's name)", with Samsung and the model number, instead of as an Amazon Fire TV. Fire TV and LG are unchanged. Not yet tried on a device.
+
+## [0.2.45] - 2026-12-25
+
+### Added
+- CI builds, signs and checks an Android app package for Samsung phones and tablets (arm64, Android 11 and later) beside the Fire TV one. Not released and not yet tried on any device; playback on these devices is not expected to work yet.
+
 ## [0.2.44] - 2026-11-29
 
 ### Updated

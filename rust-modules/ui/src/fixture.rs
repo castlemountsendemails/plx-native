@@ -338,9 +338,6 @@ pub struct FixtureScreen {
     /// The element this page says is departing (`Screen::opener_departing`): a removed card it
     /// still draws as it goes.
     pub departing: Option<u32>,
-    /// How far this page answers that it has tucked the top chrome away (`Screen::chrome_tuck`);
-    /// 0 for every page until a test sets it.
-    pub tuck: f32,
 }
 
 crate::focusable_via_composed!(FixtureScreen, FixtureHost);
@@ -496,9 +493,6 @@ impl Screen<FixtureHost> for FixtureScreen {
     }
     fn strip_reachable(&self) -> bool {
         self.arg != FixtureArg::Snapped
-    }
-    fn chrome_tuck(&self) -> f32 {
-        self.tuck
     }
     fn focus_source(&self) -> super::screen::FocusSource {
         if self.arg == FixtureArg::Legacy {
@@ -672,7 +666,7 @@ impl FixtureModal {
                                 },
                                 draw_at: 0,
                                 recorded_draws: 0, recorded_at: 0, speculative_draws: 0, lifted: None,
-                                redrawn_at: Default::default(), redraws: Default::default(), departing: None, tuck: 0.0,
+                                redrawn_at: Default::default(), redraws: Default::default(), departing: None,
                             }),
                             inflight: Vec::new(),
                             staged: false,
@@ -854,7 +848,7 @@ impl Screen<FixtureHost> for FixtureModal {
         self.last_draw_alpha = f.page_alpha;
         self.last_navigation = super::screen::NavPresentation {
             page_alpha: f.page_alpha, chrome_alpha: f.chrome_alpha,
-            view_tab: f.view_tab, blur_amount: f.blur_amount, chrome_lift: 0.0,
+            view_tab: f.view_tab, blur_amount: f.blur_amount,
         };
         let p = f.painter;
         // One string, so a test can see whether this surface's text reached the glyph cache or
@@ -964,7 +958,7 @@ impl Mounter<FixtureHost> for FixtureMounter {
             },
             draw_at: 0,
             recorded_draws: 0, recorded_at: 0, speculative_draws: 0, lifted: None,
-            redrawn_at: Default::default(), redraws: Default::default(), departing: None, tuck: 0.0,
+            redrawn_at: Default::default(), redraws: Default::default(), departing: None,
         })
     }
 }
@@ -1036,8 +1030,7 @@ pub struct FixtureRig {
     pub chrome_alpha: f32,
     pub chrome_draws: usize,
     /// Make [`Rig::draw_chrome`] declare ONE live glass at the bar's REST rect, at the nav's
-    /// `chrome_alpha` and whatever its `chrome_lift` says: the shared bar's track, as a tucked
-    /// page with the lift forced to 0 would leave it.
+    /// `chrome_alpha`.
     pub chrome_glass: bool,
     pub view_tab: Option<u32>,
     pub blur_amount: f32,
@@ -1090,7 +1083,7 @@ impl Rig<FixtureHost> for FixtureRig {
         self.navigation_reads.set(self.navigation_reads.get() + 1);
         super::screen::NavPresentation {
             page_alpha: self.page_alpha, chrome_alpha: self.chrome_alpha,
-            view_tab: self.view_tab, blur_amount: self.blur_amount, chrome_lift: 0.0,
+            view_tab: self.view_tab, blur_amount: self.blur_amount,
         }
     }
     fn draw_chrome(&mut self, _arg: &FixtureArg, _parts: &CxParts<u32>,
@@ -1115,12 +1108,12 @@ impl Rig<FixtureHost> for FixtureRig {
             );
         }
     }
-    /// A bar member the fixture draws at a fixed resting rect, through the page's tuck.
-    fn bar_member_rect(&self, _elem: u32, presented: super::screen::NavPresentation) -> Option<super::Rect> {
-        Some(presented.chrome_rect(super::Rect::new(76.0, 40.0, 60.0, 60.0)))
+    /// A bar member the fixture draws at a fixed rect.
+    fn bar_member_rect(&self, _elem: u32) -> Option<super::Rect> {
+        Some(super::Rect::new(76.0, 40.0, 60.0, 60.0))
     }
     fn lift_bar_member(&mut self, elem: u32, presented: super::screen::NavPresentation,
-        _material: Option<plx_gfx::gfx::GlassFace>, _ground: &super::underlay::UnderlayField) {
+        _ground: &super::underlay::UnderlayField) {
         self.bar_lifts.push((elem, presented));
     }
     fn split(&mut self) -> Split<'_, FixtureHost> {

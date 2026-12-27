@@ -43,51 +43,6 @@
       "comment": "Warm the grid head, a middle row and the deepest row (rows 0, 6 and 12 at most; sized to the booted Library grid) under an explicit texture ceiling of 1.5x the measured warm window, never above 12 MiB (`phase=ceiling`), reverse quickly across the actually evicted rows, then require them to rearm and render fully. The source retains 64 slots; this scene exercises real byte-LRU eviction before source identity recycling, and the grade requires real evictions, evicted refusals in the reversal and rearms at rest. Needs 2x rows_per_screen grid rows (6 rows = 31+ items at six columns, 1080p); a smaller grid fails as UNFIT CATALOG. No activation or viewing-history writes. The scene arms `plxnative-cardspeed=120`: the shipping app no longer declines a moving card, and this scene grades exactly that decline, so it turns the old gate back on. It also pins `plxnative-lookahead=0`: the shipping app warms the next rows at rest, and this scene's premise (the poster_gate.rs plan) is that the settled window was never warmed, so it turns the at-rest lookahead off."
     },
     {
-      "name": "poster-hero-grid-dive",
-      "tier": "ui",
-      "route": "home",
-      "loop_floor": 50,
-      "run_secs": 30,
-      "warmup_s": 4,
-      "poster_gate": {
-        "kind": "dive",
-        "moving_fps_floor": 55
-      },
-      "triggers": {
-        "plxnative-postergate": "dive",
-        "plxnative-cardspeed": "120",
-        "plxnative-lookahead": "0"
-      },
-      "comment": "Warm Home shelf 0 at its deepest card (column 11 at most), return to the hero, then dive back down the page's vertical travel. The shelf keeps its horizontal offset through all of it (a shelf draws at the offset it holds; the dive does not scale it), so the motion the dive hands the cards is the vertical alone. Shelf 0 is the only one the hero's DOWN door lands on, so the column, not the shelf, is sized to the catalog. The explicit 12 MiB texture ceiling makes the hero's art evict card art, so the dive must refuse the evicted art that comes back on screen while the page travels (`refused_*` in the dive phase, `moving_frames` >= 10, no admission while moving) and refill it at rest. Needs Home shelf 0 to hold the graded 1000 px offset, i.e. >=10 cards: the grader holds the shelf spring still through hero, dive and settle, which a shelf with no offset could not show; a shorter shelf fails as UNFIT CATALOG. Seeding focus onto a card activates nothing: no OK, no play, no viewing-history writes. The scene arms `plxnative-cardspeed=120`: the shipping app no longer declines a moving card, and this scene grades exactly that decline, so it turns the old gate back on. It also pins `plxnative-lookahead=0`: the shipping app warms the next rows at rest, and this scene's premise (the poster_gate.rs plan) is that the settled window was never warmed, so it turns the at-rest lookahead off."
-    },
-    {
-      "name": "home-hero",
-      "tier": "ui",
-      "route": "home",
-      "loop_floor": 50,
-      "run_secs": 18,
-      "warmup_s": 5,
-      "triggers": {
-        "plxnative-heroidx": 0,
-        "plxnative-heroosc": true
-      },
-      "fps_floor": 50,
-      "comment": "Pages the real rotating Hero every 700ms, faster than the slide can become an idle screen. Both loop= and actual swapped fps= must therefore remain at least 50/s; a frozen carousel cannot pass through the idle keepalive."
-    },
-    {
-      "name": "home-fold",
-      "tier": "ui",
-      "route": "home",
-      "loop_floor": 50,
-      "fps_floor": 50,
-      "run_secs": 18,
-      "warmup_s": 5,
-      "triggers": {
-        "plxnative-homefoldosc": true
-      },
-      "comment": "Alternates the product's real Hero↔first-shelf snap every 700ms. This is the DOWN-to-cards motion the row-sweeping home-grid scene starts after and therefore could never grade."
-    },
-    {
       "name": "home-grid",
       "tier": "ui",
       "route": "home",
@@ -1161,21 +1116,6 @@
       "_ceiling_note": "bench_missed_max=0 is the frame budget itself: a frame is a visible drop once its present interval spans 1.5 refreshes (25 ms), and none is tolerated. worst_ms is reported, not graded: Top->Swap includes the vsync wait, so a 19 ms worst frame (p50 of the settled cycles) is not a drop, while the former bench_worst_ms=20.0 failed it. MEASURED 2026-09-28 on the television, panel off: 28 missed refreshes in the first 17 cycles before the held-page text prewarm and idle font warming (cycle 1 alone: 7, an 82 ms cold Detail capture frame); 12 in 8 of 100 cycles after (cycle 1: 4). The rest are single frames whose own CPU work is 1-2 ms and which wait 22-39 ms in their first framebuffer command during a held-image phase — GPU/compositor backlog, attributed in docs/backdrop-blur-profiling.md, unfixed, and left failing on purpose rather than hidden by a tolerance."
     },
     {
-      "name": "hero-pong",
-      "tier": "ui",
-      "route": "home",
-      "bench": "hero",
-      "run_secs": 120,
-      "warmup_s": 8,
-      "bench_missed_max": 0,
-      "mock": {},
-      "triggers": {
-        "plxnative-herobench": "60,600",
-        "plxnative-framedrop": true
-      },
-      "comment": "The Home hero carousel flipped back and forth over three titles (0-1-2-1-0-...) every 600 ms, faster than a slide settles, through the same HomeCmd::Flip the Left/Right key lands on (dev::scenarios::bench::HeroBench). 60 cycles of two flips each, one `bench: kind=hero` line per cycle with the missed refreshes of both flips, graded by grade_bench like push-100. Needs at least three heroes in the Home carousel (a shorter carousel wraps and the A-B-A walk degenerates). `herobench=<n>,<period_ms>`: the period is clamped to 400 ms, the carousel's own flip cooldown. bench_missed_max 0 is the frame budget, not a measured baseline. Under the deferral-aware metric (this PR) it reads 10-12 missed per 60 cycles with iv max 37-47 ms on 2026-10-08, the same before and after the menu-open fix; the 0 limit is unchanged."
-    },
-    {
       "name": "grid-pong",
       "tier": "ui",
       "route": "home",
@@ -1185,11 +1125,11 @@
       "bench_missed_max": 0,
       "mock": {},
       "triggers": {
-        "plxnative-herobench": "60,600,grid",
+        "plxnative-herobench": "60,600",
         "plxnative-grid": true,
         "plxnative-framedrop": true
       },
-      "comment": "The same ping-pong as hero-pong, but on the first shelf: Left/Right key presses across its first three cards, 0-1-2-1-0 (focus ring, caption and wash colour change), seated with plxnative-grid. One `bench: kind=hero` line per cycle. bench_missed_max 0 is the frame budget, not a measured baseline. Under the deferral-aware metric (this PR) it reads 10-12 missed per 60 cycles with iv max 37-47 ms on 2026-10-08, the same before and after the menu-open fix; the 0 limit is unchanged."
+      "comment": "Left/Right key presses across its first three cards, 0-1-2-1-0 (focus ring, caption and wash colour change), seated with plxnative-grid. One `bench: kind=hero` line per cycle. bench_missed_max 0 is the frame budget, not a measured baseline. Under the deferral-aware metric (this PR) it reads 10-12 missed per 60 cycles with iv max 37-47 ms on 2026-10-08, the same before and after the menu-open fix; the 0 limit is unchanged."
     },
     {
       "name": "home-hold",
@@ -1596,11 +1536,10 @@
       "warmup_s": 5,
       "triggers": {
         "plxnative-acct": true,
-        "plxnative-acctosc": true,
-        "plxnative-heroidx": 0
+        "plxnative-acctosc": true
       },
       "_floor_note": "The Account menu now freezes its host page and takes one cached glass snapshot per open. The old scene deliberately animated Home under a dynamic backdrop and measured 42–43 loop/s; that was the hidden work visible as navigation lag. acctosc moves only the real menu TableView at a human D-pad cadence, so both the event loop and presented animation are held to the same strict 50/s floor as the Settings/onboarding surfaces.",
-      "_trigger_note": "acctosc is load-bearing: the frozen host is supposed to remain still, so the former homeosc trigger would correctly produce no motion and grade only the idle keepalive. heroidx pins the stationary host image so an unrelated hero auto-rotation cannot change the sample.",
+      "_trigger_note": "acctosc is load-bearing: the frozen host is supposed to remain still, so the former homeosc trigger would correctly produce no motion and grade only the idle keepalive.",
       "fps_floor": 50,
       "_fps_floor_note": "The oscillator keeps the profile menu's own selection spring moving and the present gate awake. A frozen white plate cannot pass this floor, while the removed repeated backdrop captures are no longer part of the intended composition.",
       "_route_note": "`route: home` + `overlay: account` since UI-restructure phase 10. The Account popover WAS a route of its own (`Route::Account { over: BarHost }`) and this scene was keyed `route: account`; it is a `Style::Sheet` surface on the shared ModalStack now, so the heartbeat prints the HOST page's word as `route=` and the surface's own `Screen::name` as ` overlay=`. tests/run.py's LOOP_RE matches the two groups independently, so a scene keyed on the retired word would match zero samples and fail as \"never entered this screen\" \u2014 which is exactly what the first run of this scene did, from the other direction."

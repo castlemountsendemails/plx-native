@@ -284,8 +284,7 @@ struct Page {
     header_capsules: plx_ui::widgets::TabStrip,
     header_pop: plx_ui::widgets::CtlPop<1>,
     /// The top chrome as drawn (and the header row with it): decided from the stack's scroll target and
-    /// run on the swap clock (`plx_ui::scroll_chrome`), stepped by the screen's tick. This page wears
-    /// no capsule.
+    /// run on the swap clock (`plx_ui::scroll_chrome`), stepped by the screen's tick.
     handoff: plx_ui::scroll_chrome::Handoff,
     /// The row itself, held by the one rule every header row is held by
     /// (`plx_ui::page_header::SharedRow`): built when the options, the count or the locale change,
@@ -815,7 +814,7 @@ impl WatchlistScreen {
     /// The heartbeat word, byte-identical to the route word (`tests/manifest.json` selects on it).
     pub const WORD: &'static str = "watchlist";
 
-    pub const SHAPE: &'static str = "WatchlistScreen{entry:u32,next_elem:u32,list:{tag:u32,total:u64},options:{type:u32,sort:u32,descending:bool,show:u32},tiles:[{guid:str,state:u32,elem:u32}],stack:Stack{scroll:{pos:f32,vel:f32},target:f32,sections:[Grid{bands,pop,landing}]},header_capsules:TabStrip{sel:Capsule{x:Spring{pos:f32,vel:f32},w:Spring{pos:f32,vel:f32},a:Spring{pos:f32,vel:f32},at:u32},foc:Capsule{x:Spring{pos:f32,vel:f32},w:Spring{pos:f32,vel:f32},a:Spring{pos:f32,vel:f32},at:u32}},header_pop:{sp:[Spring{pos:f32,vel:f32};1],focused:Option<u32>},handoff:Handoff{tucked:bool,chrome:f32,capsule:f32}}";
+    pub const SHAPE: &'static str = "WatchlistScreen{entry:u32,next_elem:u32,list:{tag:u32,total:u64},options:{type:u32,sort:u32,descending:bool,show:u32},tiles:[{guid:str,state:u32,elem:u32}],stack:Stack{scroll:{pos:f32,vel:f32},target:f32,sections:[Grid{bands,pop,landing}]},header_capsules:TabStrip{sel:Capsule{x:Spring{pos:f32,vel:f32},w:Spring{pos:f32,vel:f32},a:Spring{pos:f32,vel:f32},at:u32},foc:Capsule{x:Spring{pos:f32,vel:f32},w:Spring{pos:f32,vel:f32},a:Spring{pos:f32,vel:f32},at:u32}},header_pop:{sp:[Spring{pos:f32,vel:f32};1],focused:Option<u32>},handoff:Handoff{tucked:bool,chrome:f32}}";
 
     /// A page over `rows` (a snapshot already ordered and filtered by `options`), landed. The
     /// entry is unset: mount with [`at_entry`](Self::at_entry).
@@ -1113,7 +1112,7 @@ impl WatchlistScreen {
         self.release_count_hold();
         self.page.header_row(cx.measure).step(self.page.entry, cx.focus.current, &mut self.page.header_capsules, &mut self.page.header_pop, t.dt());
         // The stack stepped the scroll on this tick already (`step` runs it first).
-        self.page.handoff.step(t.dt(), self.stack.scroll(), self.stack.target(), grid_spec().pitch(), false);
+        self.page.handoff.step(t.dt(), self.stack.scroll(), self.stack.target(), grid_spec().pitch());
         let held = self.ground_seeded && self.landing_in_flight();
         let target = self.ground_target();
         self.ground_applied = target;
@@ -1253,21 +1252,26 @@ impl WatchlistScreen {
 
     /// How far the page has tucked the top chrome: the Library's handoff, decided from the scroll
     /// target (the first scrolled rest is a whole row, one pitch, down) and run on the swap clock.
-    /// The header row leaves with it, on the same clock; this page has no capsule to hand over to.
+    /// The header row leaves with it, on the same clock.
     fn tuck(&self) -> f32 {
         self.page.handoff.tuck()
     }
 
+    /// [`Self::tuck`] for a route test.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn probe_tuck(&self) -> f32 {
+        self.tuck()
+    }
+
     /// The page's own top edge once the chrome has tucked away: the eased 72 px fade of the ground, as
-    /// the Library draws it. No capsule: the header names no library, so there is nothing to restate
-    /// (`plx_ui::scroll_chrome::capsule_shown(0)` is false; the Library asks it of its own header).
+    /// the Library draws it.
     fn draw_chrome<H: ContentLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
         let tuck = self.tuck();
         if tuck <= 0.0 {
             return;
         }
         let ground = self.ground.sample(Rect::FULL, SCR_W * 0.5, 0.0);
-        plx_ui::scroll_capsule::draw_top_fade(f.painter.alpha(f.page_alpha), SCR_W, ground, tuck, None);
+        plx_ui::top_fade::draw_top_fade(f.painter.alpha(f.page_alpha), SCR_W, ground, tuck);
     }
 
     /// Test support: register the stops the grid draws (`Grid::record_stops`).
@@ -1306,7 +1310,7 @@ impl WatchlistScreen {
     pub(crate) fn jump_scroll(&mut self, y: f32) {
         self.stack.jump_to(y);
         // A jump lands on the decided state, as the next tick's step would see it.
-        self.page.handoff.step(0.0, y, y, grid_spec().pitch(), false);
+        self.page.handoff.step(0.0, y, y, grid_spec().pitch());
     }
 
     /// Test support: the alpha the header row is drawn with at the page's scroll (it leaves with the
@@ -1577,10 +1581,6 @@ impl<H: ContentLike> Screen<H> for WatchlistScreen {
     }
     fn name(&self) -> &'static str {
         Self::WORD
-    }
-    /// The top chrome tucks away as the first row scrolls off (the Library's rule).
-    fn chrome_tuck(&self) -> f32 {
-        self.tuck()
     }
     fn state(&self) -> &dyn LogicalState {
         self

@@ -60,7 +60,7 @@ longer mirrors a C header, and `ui/` has grown from the four modules this table 
 |------|----------|
 | `ui/mod.rs` | `Rect`, `Size`, `Spring`, `Env`, the `View` trait, the `Painter` |
 | `ui/consts.rs` | layout/input/spring constants mirroring `ui_home.h` (one source of truth) |
-| `ui/widgets.rs` | reusable leaves: `PillButton`, `CircleButton`, `PageDots`, `ProgressBar` + poster/text helpers |
+| `ui/widgets.rs` | reusable leaves: `PillButton`, `CircleButton`, `ProgressBar` + poster/text helpers |
 | `ui/home.rs` | `Backdrop`, `Hero`, `Grid`/`Shelf`/`Card`, `Home`, and the `#[no_mangle]` C ABI |
 | `ui/player.rs` | *(later)* the HUD, built from `ProgressBar`+`Stack`+`Label` — proves cross-screen reuse |
 

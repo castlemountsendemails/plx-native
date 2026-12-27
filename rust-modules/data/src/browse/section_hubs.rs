@@ -58,7 +58,8 @@
 #![allow(dead_code)] // the accessors are Landing 3's; see the Dormant note above
 
 use plx_plex::plex::ServerId;
-use crate::pms::{clamp_hold, PmsMovie, HOLD_ROWS, MAX_SHELF_ITEMS};
+use crate::pms::{PmsMovie, MAX_SHELF_ITEMS};
+use plx_base::hold::{clamp_hold, HOLD_ROWS};
 use crate::stores::paging::{self, Ask, PageInfo, Row, RowMode, RowState};
 use std::panic::catch_unwind;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1367,7 +1368,6 @@ fn parse_window(out: &mut Vec<Shelf>, hubs: &[plx_plex::plex::Hub], sid: ServerI
             ),
             total: hub.total(),
             title: plx_plex::plex::hub_title::localized_hub_title(
-                plx_plex::plex::hub_title::Scope::Section,
                 &hub.hub_identifier,
                 &hub.title,
             ),
@@ -1446,19 +1446,10 @@ fn is_episode_shelf(items: &[PmsMovie]) -> bool {
     !items.is_empty() && items.iter().all(|m| m.kind == 3)
 }
 
-/// Is this the section's own Continue Watching row?
-///
-/// **It is not `home.continue`**, and that is the whole reason this function exists rather than a
-/// call to `pms::hub_is_continue`: that id is the WHOLE-SERVER hub's and does not appear on this
-/// route at all. A per-section deck is `movie.inprogress.N` / `tv.inprogress.N`, or its
-/// `key=/hubs/sections/N/continueWatching/items` (§3a). Both are matched, because the id is the
-/// part a server could plausibly spell differently and the key is the route it must answer at.
-///
-/// **The key match is SECTION-SCOPED on purpose.** The whole-server deck's key is
-/// `/hubs/continueWatching/items` — the same tail — so a bare `contains` on it answers `true` for a
-/// hub belonging to a different question entirely. Nothing puts that hub on this route today, so
-/// the loose form was harmless and would have stayed harmless right up until somebody reached for
-/// this function from the `/hubs` side.
+/// Is this the section's own Continue Watching row? Matches either the section deck id (`movie.inprogress.N`
+/// / `tv.inprogress.N`) or its `/hubs/sections/N/continueWatching/items` key, since a server could spell
+/// either one differently. Not `home.continue`, whose whole-server id never appears on this route. The
+/// key is section-scoped: the whole-server deck's key ends in the same tail, so a bare `contains` matches it.
 pub fn shelf_is_continue(id: &str, key: &str) -> bool {
     id.contains(".inprogress.")
         || (key.contains("/hubs/sections/") && key.contains("/continueWatching/items"))

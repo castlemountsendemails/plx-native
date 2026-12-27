@@ -329,8 +329,7 @@ fn show_detail_open(stores: &mut Stores, sid: ServerId) {
 }
 
 fn map(stores: &mut Stores, out: &crate::stores::notify::NotifyOut, pages: &[crate::stores::ContentArg]) {
-    let directory = DirectorySnapshot::default();
-    let _ = stores.notify_map(out, pages, crate::stores::notify_map::Shown::default(), directory.view());
+    let _ = stores.notify_map(out, pages, crate::stores::notify_map::Shown::default());
 }
 
 /// **A show's open Detail learns of an episode played elsewhere.** The page holds its own item
@@ -377,9 +376,8 @@ fn detail_item_stop_routes_via_detail_reconcile_delivery() {
         items: vec![Item::Media(PmsMovie { sid, rk: "3".into(), ..Default::default() })],
     }]);
     let page = crate::stores::ContentArg::Detail { sid, rk: "m".into() };
-    let directory = DirectorySnapshot::default();
     let _ = stores.notify_map(&stranger_stops(sid, &["m", "3"]), &[page],
-        crate::stores::notify_map::Shown { search: true, ..Default::default() }, directory.view());
+        crate::stores::notify_map::Shown { search: true, ..Default::default() });
     drive(&mut stores, settled);
     assert_eq!(stores.take_landed_views(), [(sid, "m".to_string())],
         "only the Detail's item reaches reconcile_details; the card's read-back (and its season and show) was quiet");

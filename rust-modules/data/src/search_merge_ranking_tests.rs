@@ -266,8 +266,7 @@ fn a_duplicate_at_the_windows_last_depth_still_augments_a_displayed_tags_count()
 
 /// An unclassified row ranks as a FAVOURITE, in both directions — the server said nothing
 /// about its library, or the section table has not enumerated it yet. Demoting what cannot be
-/// classified would push a user's own results down the shelf on the frame the app boots, which
-/// is the same trap `pms::item_pinned` documents at the same join.
+/// classified would push a user's own results down the shelf on the frame the app boots.
 #[test]
 fn an_unclassified_row_ranks_as_a_favourite_rather_than_being_demoted() {
     let sid = ServerId::from_raw(0);

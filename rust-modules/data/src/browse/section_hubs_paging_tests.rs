@@ -598,3 +598,89 @@ fn a_withdrawn_ask_is_discarded_when_its_read_lands() {
     assert!(step(&mut hubs, &ask, listing));
     assert_ne!(keys(&hubs.committed[0]), window);
 }
+
+fn assert_each_once(windows: &[Vec<String>], expected: usize) {
+    let mut seen = std::collections::HashSet::new();
+    let mut previous = std::collections::HashSet::new();
+    for window in windows {
+        for key in window {
+            if !previous.contains(key) { assert!(seen.insert(key.clone()), "{key} was shown twice"); }
+        }
+        previous = window.iter().cloned().collect();
+    }
+    assert_eq!(seen.len(), expected, "every item was reached");
+}
+
+#[test]
+fn a_1000_item_section_listing_that_reshuffles_is_walked_to_its_last_item_and_back() {
+    let len = 1000;
+    let mut requests = 0;
+    let mut listing = move |start: usize, size: usize| {
+        requests += 1;
+        let key = |p: usize| if requests <= 3 { p } else { (p * 7 + requests * 13) % len };
+        Some(container(start, len, (start..(start + size).min(len)).map(key)))
+    };
+    let mut hubs = published(&one_row(&(0..12).collect::<Vec<_>>(), len));
+    let mut windows = vec![keys(&hubs.committed[0])];
+    for _ in 0..2000 {
+        if !hubs.want_page(hubs.revision, ID, KEY, false) { break; }
+        let ask = hubs.next_ask().unwrap();
+        let mut reads = 0;
+        step(&mut hubs, &ask, |start, size| { reads += 1; listing(start, size) });
+        assert!(reads <= 8, "an ask read the listing {reads} times");
+        assert!(hubs.committed[0].items.len() <= MAX_SHELF_ITEMS);
+        windows.push(keys(&hubs.committed[0]));
+    }
+    assert_each_once(&windows, len);
+    let mut steps = 0;
+    while hubs.want_page(hubs.revision, ID, KEY, true) {
+        let ask = hubs.next_ask().unwrap();
+        step(&mut hubs, &ask, &mut listing);
+        assert!(hubs.committed[0].items.len() <= MAX_SHELF_ITEMS);
+        steps += 1;
+        assert!(steps < 2000, "the way back must end");
+    }
+    assert_eq!(keys(&hubs.committed[0])[..12], windows[0][..], "back at the first cards");
+}
+
+#[test]
+fn a_300_card_section_row_whose_server_ignores_the_window_is_walked_to_its_last_item_and_back() {
+    let len = 300;
+    let ignoring = move |_: usize, _: usize| Some(container(0, len, 0..len));
+    let mut hubs = published(&one_row(&(0..12).collect::<Vec<_>>(), len));
+    let out = walk(&mut hubs, false, ignoring);
+    assert_each_once(&out, len);
+    assert_eq!(hubs.committed[0].items.last().unwrap().rk, "299", "the last item is reached");
+    walk(&mut hubs, true, ignoring);
+    assert_eq!(hubs.committed[0].offset, 0);
+    assert_eq!(keys(&hubs.committed[0])[0], "0", "and the first item again");
+}
+
+#[test]
+fn a_500_card_collection_section_row_pages_to_its_end_and_back() {
+    let len = 500;
+    let id = "custom.collection.1.42.0";
+    let listing = move |start: usize, size: usize| Some(container(start, len, start..(start + size).min(len)));
+    for key in ["/library/collections/42/children", "/library/collections/42/children?includeGuids=1"] {
+        let mc: Container = serde_json::from_value(serde_json::json!({"Hub": [{
+            "hubIdentifier": id, "title": "Collection", "type": "movie", "key": key, "more": true, "size": 12,
+            "totalSize": len, "Metadata": (0..12).map(item).collect::<Vec<_>>()}]})).unwrap();
+        let mut hubs = published(&mc);
+        let walk_row = |hubs: &mut SecHubs, before: bool| {
+            let mut windows = vec![keys(&hubs.committed[0])];
+            for _ in 0..400 {
+                if !hubs.want_page(hubs.revision, id, key, before) { break; }
+                let ask = hubs.next_ask().unwrap();
+                step(hubs, &ask, listing);
+                windows.push(keys(&hubs.committed[0]));
+            }
+            windows
+        };
+        let out = walk_row(&mut hubs, false);
+        assert_each_once(&out, len);
+        assert_eq!(out.last().unwrap().last().unwrap(), "499", "{key}");
+        let back = walk_row(&mut hubs, true);
+        assert_eq!(back.last().unwrap()[0], "0", "{key}");
+        assert_eq!(hubs.committed[0].offset, 0);
+    }
+}

@@ -1,6 +1,6 @@
-// The Fire TV APK. Native libraries, SDL's Java sources and the assets are built or staged outside
-// Gradle (the `firetv` job in .github/workflows/ci.yml) and passed in as directories:
-//   gradle assembleDebug -Pplx.sdlJava=<dir> -Pplx.jniLibs=<dir> -Pplx.assets=<dir>
+// The Fire TV and Samsung APKs, one product flavor each. Native libraries, SDL's Java sources and the assets
+// are built or staged outside Gradle (.github/workflows/build-firetv.yml) and passed in as directories:
+//   gradle assembleFiretvDebug -Pplx.sdlJava=<dir> -Pplx.jniLibs=<dir> -Pplx.assets=<dir>
 // -Pplx.versionCode and -Pplx.versionName override the dev build's 900 and 0.10.0-dev.
 // Signing reads FIRETV_{DEBUG,RELEASE}_KEYSTORE (a file path), _KEYSTORE_PASSWORD, _KEY_ALIAS and
 // _KEY_PASSWORD from the environment. Unset, debug falls back to AGP's own debug key and release is
@@ -21,10 +21,21 @@ android {
 
     defaultConfig {
         applicationId = "com.beb.plxnative"
-        minSdk = 25
-        targetSdk = 28
         versionCode = providers.gradleProperty("plx.versionCode").orNull?.toInt() ?: 900
         versionName = providers.gradleProperty("plx.versionName").orNull ?: "0.10.0-dev"
+    }
+
+    flavorDimensions += "device"
+    productFlavors {
+        create("firetv") {
+            minSdk = 25
+            targetSdk = 28
+        }
+        // 35 is the lowest target Play Protect accepts on Android 17 without an old-app warning.
+        create("samsung") {
+            minSdk = 30
+            targetSdk = 35
+        }
     }
 
     signingConfigs {

@@ -2,7 +2,7 @@
 //!
 //! Each widget answers the query protocol through a small VIEW over its live state plus the
 //! frame arguments its draw takes — [`Shelf`] over a `CardRow`, [`Table`] over a `TableView`,
-//! [`TabRow`] over the shared top strip's drawn pills, [`Grid`] over a column of shelves, and
+//! [`Grid`] over a column of shelves, and
 //! [`Document`] over a `DocumentReader` — built by the screen for the frame, exactly as it builds
 //! the draw call. The rule that makes these honest is that the DRAW reads the same formula:
 //! `card_row::tile_rect` is what `cards::Shelf` places tiles by and what `Shelf::place` answers;
@@ -237,68 +237,6 @@ where
             }
         }
         key(self.entry, best.1.max(0) as usize)
-    }
-}
-
-/// The shared top strip's pills as DRAWN (their recorded rects): a `Row` group the container
-/// contributes above the page's (spec §6.2). Until the pills come from `Cx`, the rects are read
-/// off the last draw (`StripRender::pill_rects`, owned by `app::bridge::Bridge`).
-pub struct TabRow<'a> {
-    pub rects: &'a [Rect],
-    pub group: GroupId,
-    pub entry: EntryId,
-}
-
-impl<H: Host> Focusable<H> for TabRow<'_>
-where
-    H::Elem: IndexElem,
-{
-    fn groups(&self, _cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
-        let extent = self
-            .rects
-            .iter()
-            .fold(None::<Rect>, |acc, r| Some(acc.map_or(*r, |a| a.union(*r))))
-            .unwrap_or(Rect::new(0.0, 0.0, 0.0, 0.0));
-        out.push(GroupSpec {
-            id: self.group,
-            kind: GroupKind::Row { wrap: false },
-            seat: Seat::Nearest,
-            reachable: AxisMask::VERTICAL,
-            edge: [EdgeRule::Geometric; 4],
-            extent,
-            len: self.rects.len(),
-            elem: ElemKind::Control,
-        });
-    }
-    fn group_of(&self, key: &H::Elem, _cx: &Cx<'_, H>) -> Option<GroupId> {
-        ((key.index()? as usize) < self.rects.len()).then_some(self.group)
-    }
-    fn neighbour(&self, k: FocusKey<H::Elem>, dir: Dir, _cx: &Cx<'_, H>) -> Step<H::Elem> {
-        step_index(self.entry, k, dir, self.rects.len(), true)
-    }
-    fn place(&self, key: &H::Elem, _cx: &Cx<'_, H>, _at: At) -> Option<Placed> {
-        let i = key.index()?;
-        let r = *self.rects.get(i as usize)?;
-        Some(Placed {
-            rect: r,
-            rest_rect: r,
-            clip: Rect::FULL,
-            index: Some(i),
-        })
-    }
-    fn reconcile(&self, want: FocusKey<H::Elem>, _cx: &Cx<'_, H>) -> FocusKey<H::Elem> {
-        clamp_index(self.entry, want, self.rects.len())
-    }
-    fn seat(&self, _g: GroupId, from: Placed, _cx: &Cx<'_, H>) -> FocusKey<H::Elem> {
-        let cx_ = from.rect.x + from.rect.w * 0.5;
-        let mut best = (f32::MAX, 0usize);
-        for (i, r) in self.rects.iter().enumerate() {
-            let d = (r.x + r.w * 0.5 - cx_).abs();
-            if d < best.0 {
-                best = (d, i);
-            }
-        }
-        key(self.entry, best.1)
     }
 }
 
@@ -598,14 +536,5 @@ mod tests {
         for foreign in [NAMESPACE_FLOOR, 0x2000_0004, 0x4000_0100, crate::dispatch::STRIP_BASE + 4, u32::MAX] {
             assert_eq!(clamp_plain_index(foreign, 4), 0, "{foreign:#x} is not an index");
         }
-        let cx_m = FixtureMeasure;
-        let v = FixtureView::default();
-        let cx = cx(&cx_m, &v);
-        let rects = [Rect::new(0.0, 0.0, 10.0, 10.0), Rect::new(20.0, 0.0, 10.0, 10.0), Rect::new(40.0, 0.0, 10.0, 10.0)];
-        let row = TabRow { rects: &rects, group: GroupId(1), entry: E };
-        let strip_pill = FocusKey { entry: E, elem: crate::dispatch::STRIP_BASE + 4 };
-        assert_eq!(Focusable::<FixtureHost>::reconcile(&row, strip_pill, &cx).elem, 0);
-        let stale = FocusKey { entry: E, elem: 7u32 };
-        assert_eq!(Focusable::<FixtureHost>::reconcile(&row, stale, &cx).elem, 2);
     }
 }

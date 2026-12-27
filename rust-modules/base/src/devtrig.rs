@@ -106,8 +106,8 @@ pub fn flag(_name: &str) -> bool {
 ///
 /// ```ignore
 /// crate::devtrig::latched_flag!(
-///     /// `/tmp/plxnative-flattabs` — the material off, for an A/B against the flat capsule.
-///     fn flat_tabs_armed = "flattabs";
+///     /// `/tmp/plxnative-<name>` — what arming it does.
+///     fn my_trigger_armed = "<name>";
 /// );
 /// ```
 #[macro_export]

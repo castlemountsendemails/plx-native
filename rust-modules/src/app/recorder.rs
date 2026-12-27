@@ -2193,7 +2193,7 @@ mod tests {
         rig.seed_registered_browse_for_test([own, shared]);
         assert!(!rig.browse_directory().sections().is_empty(),
             "a Bridge Hubs landing fixture requires its retained Browse bootstrap");
-        rig.seed_hubs_for_directory_test(own, 1, plx_data::pms::HubState::Ready);
+        rig.seed_hubs_source_for_test(own, 1, plx_data::pms::HubState::Ready);
         let init = AppInit { route: "home", session: false, servers: 1, consent_asked: 0,
             consent_errors: false, consent_usage: false, seed: 0 };
         let sink = plx_ui::rec::MemSink::default();
@@ -2217,7 +2217,7 @@ mod tests {
         assert_eq!(results[0]["to"], "store:1");
         let decoded = plx_data::pms::record::decode(results[0]["payload"].clone(), |_| None).unwrap();
         assert_eq!(decoded.request_id(), request);
-        assert_eq!(results[0]["payload"]["build"]["shelves"][0]["items"].as_array().unwrap().len(), 3);
+        assert_eq!(results[0]["payload"]["build"]["cw"].as_array().unwrap().len(), 3);
         for event in ["mount", "enter"] {
             assert!(records.iter().any(|r| r["t"] == "life" && r["ev"] == event));
         }
@@ -2365,10 +2365,11 @@ mod tests {
         // moving main's census (0x4687_2768_0762_9a4d, above; 0x3b46_89f3_2380_2be7 before the
         // collections member count) to 0xa1e4_897f_3373_3a4e.
         //
-        // **A collection shelf's total moves it to this value.** A Home shelf and a hub row carry
-        // the hub's `totalSize` (the linked heading's "· N"), in both the hubs record and the
-        // hubs initial state.
-        assert_eq!(plx_ui::rec::state_fp(APP_SHAPES), 0x68eb_d05d_f046_ba72);
+        // **A collection shelf's total moved it to 0x68eb_d05d_f046_ba72**: a Home shelf and a hub row
+        // carried the hub's `totalSize` in the hubs record and the hubs initial state.
+        //
+        // **Home keeping only Continue Watching moves it to this value**: neither record carries the other rows.
+        assert_eq!(plx_ui::rec::state_fp(APP_SHAPES), 0xba6f_6c90_28b6_450c);
     }
 
     /// The gate at the REAL hubs landing site, through the recording the driver loads: a result
@@ -2665,7 +2666,8 @@ mod fixture_preflight_tests {
             let dir = root.join(name);
             let manifest = std::fs::read_to_string(dir.join("manifest.json")).unwrap();
             let segment = std::fs::read(dir.join("rec-0000.jsonl")).unwrap();
-            let mut recording = Recording::parse(&manifest, &[segment.as_slice()], state_fp()).unwrap();
+            let recorded_fp = serde_json::from_str::<Value>(&manifest).unwrap()["state_fp"].as_u64().unwrap();
+            let mut recording = Recording::parse(&manifest, &[segment.as_slice()], recorded_fp).unwrap();
             let initial = super::super::bootstrap::Initial::decode(recording.header.init_data.clone(), recording.header.init_hash)
                 .expect("recorded initial state must retain its canonical hash");
             // Host unit tests omit the simulator feature; this check covers the wire preflight.

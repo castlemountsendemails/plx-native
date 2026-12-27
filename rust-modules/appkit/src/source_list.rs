@@ -1,24 +1,6 @@
-//! **The Sources ROW MODEL** — one list of libraries grouped by server, drawn on two surfaces.
-//!
-//! The Library toolbar's Source panel (`screens::library::menu`, deliverable A) and the Favorite libraries
-//! editor — first run, and its Settings twin (`crate::screens::onboard`, deliverable F) — show
-//! the SAME list:
-//! your servers, each server's libraries, and which of them are favorites. The canvas says so in as
-//! many words — F "is the same list as A's On Home level, in the flow's own frame rather than a
-//! panel" — so it is one builder, and the two screens differ only in the frame around it, in the
-//! LEVEL they ask for, and in whether the roster-refresh row rides along.
-//!
-//! **They no longer differ in a control.** The panel used to carry a `TabPill::segment` pair at its
-//! top swapping its own two levels; the levels are now a property of the SURFACE, one each and
-//! fixed — the panel is a picker, the editor is the switches — so there is nothing to swap and the
-//! pills are gone. That was never only a tidy-up: with the switch governing the whole app rather
-//! than Home alone, a picker that could turn into an editor would let a library be un-favourited
-//! from inside the list of favourites and then vanish out of it under the cursor.
-//!
-//! Building it twice would have been the ordinary thing to do and the wrong one: the two would
-//! have drifted on exactly the details that make the list readable — which column carries a mark,
-//! which carries a word, what an unreachable group says and where it says it — and each drift
-//! would read as a bug on whichever screen you saw second.
+//! **The Sources ROW MODEL** — one list of libraries grouped by server: your servers, each server's
+//! libraries, and which of them are favorites. The Favorite libraries editor — first run, and its
+//! Settings twin (`crate::screens::onboard`) — draws it.
 //!
 //! Pure over its inputs, so it is host-testable without a live section table (which is also why
 //! `browse` hands out owned [`SrcGroup`](plx_data::browse::SrcGroup)/[`SrcRow`](plx_data::browse::SrcRow)
@@ -29,37 +11,12 @@ use plx_ui::form::{Form, FormId, FormSection, RowKey, RowKind};
 use plx_ui::table::{Row, Section};
 use std::convert::Infallible;
 
-/// The two levels of the Sources list — **one per surface now, and not swappable from either.**
-/// They were the two halves of one panel, exchanged by segmented pills at its top; see the module
-/// doc for why that control is gone.
-///
-/// They differ in MEDIUM as well as in position, and that is the design's rule: a **mark** says
-/// where you are, a **word** says what is set, and no row ever says both. So Browse draws one tick
-/// and no words, OnHome draws every row's word and no ticks — neither level mirrors the other's
-/// marks.
-///
-/// The Library panel is [`Level::Browse`] and nothing else, and is scoped to the FAVOURITES of the
-/// type being browsed. The Favorite libraries editor is [`Level::OnHome`] and nothing else — it has
-/// no current library to point at, because first run happens before there is a Library screen to
-/// have been on, and it is the one surface that lists every granted library so a non-favourite has
-/// a way back.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Level {
-    /// a picker: one tick, on the library you are looking at; OK closes the panel
-    Browse,
-    /// toggles: `On`/`Off` at the trailing edge; OK flips and the panel stays open
-    OnHome,
-}
-
 /// What a row of the Sources list IS — and so what pressing it does: its identity in the
-/// [`SrcForm`] the list is declared as. The separator above the roster-refresh row is an inert
-/// slot ([`FormSection::separator`]): it takes a layout index and has no identity, so it can never
-/// be focused or pressed.
+/// [`SrcForm`] the list is declared as.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SrcTarget {
-    /// browse (Browse level) or favourite (OnHome level) this section
+    /// favourite this section
     Library(usize),
-    Recheck,
     /// Save setup row, appended by the onboard screen rather than this list.
     SaveSetup,
     /// Restore setup row, also offered on the first-run list.
@@ -68,12 +25,11 @@ pub enum SrcTarget {
 
 /// The hand-assigned focus key of each row: a library's key is its directory section index (the
 /// section, not the row's position in a group-ordered list, so a server's libraries landing later
-/// moves no other row's key); the roster refresh sits far above any section index.
+/// moves no other row's key); the setup rows sit far above any section index.
 impl FormId for SrcTarget {
     fn key(&self) -> RowKey {
         RowKey(match self {
             SrcTarget::Library(section) => *section as u32,
-            SrcTarget::Recheck => 0x0100_0000,
             SrcTarget::SaveSetup => 0x0100_0001,
             SrcTarget::RestoreSetup => 0x0100_0002,
         })
@@ -82,18 +38,6 @@ impl FormId for SrcTarget {
 
 /// The Sources list as a form: an item's action IS its identity.
 pub type SrcForm = Form<SrcTarget, SrcTarget, Infallible>;
-
-/// Does the list end with the roster-refresh row?
-///
-/// The panel's does. **The first-run route's does not**, and that is a design call rather than an
-/// omission: a share that arrives later must not reopen a first-run screen, so there is nothing
-/// for a refresh to be FOR there — it appears unpinned in the Library chip's list, "which is where
-/// 'Check for shared libraries' already lives" (`Shared Sources.dc.html` §F).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tail {
-    Recheck,
-    None,
-}
 
 /// The word a group's state is said in — `None` for the two states that say nothing.
 ///
@@ -117,9 +61,7 @@ fn state_word(s: SourceState) -> Option<&'static str> {
 ///
 /// It has to read as a different KIND of fault from [`unreachable`], because it has a different
 /// remedy and the wrong word costs the user an evening — "not reachable" sends somebody to look at
-/// a router for something no router was ever part of. The remedy is in this same panel, one row
-/// down: *Check for shared libraries* is the `/api/v2/resources` refetch that reissues the per-(user,
-/// server) `accessToken`, which is why this run does not have to carry an instruction as well.
+/// a router for something no router was ever part of.
 fn unauthorized() -> &'static str { plx_platform::i18n::msg::widgets_source_unauthorized() }
 /// Did not answer at all — refused, timed out, or unresolvable.
 fn unreachable() -> &'static str { plx_platform::i18n::msg::widgets_source_unreachable() }
@@ -223,21 +165,9 @@ fn header_accessory(sec: Section, g: &SrcGroup) -> Section {
     }
 }
 
-/// Build the list.
-///
-/// The levels never mirror each other's marks. **Browse** is a picker: one tick, on the library you
-/// are looking at, and no words. **On Home** is a set of switches: every row states its value as
-/// the word `On`/`Off` at the trailing edge, and no ticks. A mark says where you are, a word says
-/// what is set, and no row is allowed to say both.
-///
-/// Returns the list as a [`SrcForm`]: every library row declared with its [`SrcTarget`], and the
-/// separator above the roster-refresh row an inert slot.
-pub fn form(
-    level: Level,
-    groups: &[plx_data::browse::SrcGroup],
-    rows: &[plx_data::browse::SrcRow],
-    tail: Tail,
-) -> SrcForm {
+/// Build the list: a set of switches, every row stating its value as the word `On`/`Off` at the
+/// trailing edge, and no ticks. Every library row is declared with its [`SrcTarget`].
+pub fn form(groups: &[plx_data::browse::SrcGroup], rows: &[plx_data::browse::SrcRow]) -> SrcForm {
     let mut out: Vec<FormSection<SrcTarget, SrcTarget, Infallible>> = Vec::new();
     for (gi, g) in groups.iter().enumerate() {
         let mine = rows.iter().filter(|r| r.src == gi);
@@ -251,63 +181,25 @@ pub fn form(
         // is named, and the reason every other surface can say only the handle. A group that is not
         // working also SAYS so there, and says it FIRST — see [`accessory`]. It is a state in the
         // same register as the rows' own `On`/`Off`.
-        //
-        // The Browse picker (the header's "+N" list) names a shared group by what it IS, "Shared
-        // with you", and puts the owner's handle on each row, dimmed (library-redesign board
-        // `LibraryMore`); the group's own state words still lead its header.
-        let shared_pick = level == Level::Browse && !g.handle.is_empty();
-        let head = if shared_pick {
-            let (words, _) = accessory_parts(g);
-            let sec = Section::new(plx_platform::i18n::msg::widgets_source_shared_with_you());
-            (if words.is_empty() { sec } else { sec.accessory(words) }).dim(!usable(g))
-        } else {
-            header_accessory(Section::new(g.name.clone()).server_header(), g).dim(!usable(g))
-        };
+        let head = header_accessory(Section::new(g.name.clone()).server_header(), g).dim(!usable(g));
         let mut sec = FormSection::from_head(head);
         for r in mine {
-            let mut row = Row::new(r.title.clone()).server_label();
-            let kind = match level {
-                Level::Browse => {
-                    // One line a row: the +N list holds only libraries the fold hid, so no tick
-                    // (the library on view is never in it) and no count line.
-                    if shared_pick {
-                        row = row.value(g.handle.clone()).server_value().value_dim(true);
-                    }
-                    RowKind::Choice
-                }
-                Level::OnHome => {
-                    row = row
-                        .toggle(r.pinned)
-                        // the LAST pinned library: the value dims, the label keeps live ink, and the
-                        // sub-line states the rule. Not the whole row — dim means unavailable, and this
-                        // is the library that works.
-                        .value_dim(r.last_pinned)
-                        .detail(if r.last_pinned {
-                            plx_platform::i18n::msg::widgets_source_needs_library().to_string()
-                        } else {
-                            r.count_line.clone()
-                        });
-                    RowKind::Toggle
-                }
-            };
+            let row = Row::new(r.title.clone())
+                .server_label()
+                .toggle(r.pinned)
+                // the LAST pinned library: the value dims, the label keeps live ink, and the
+                // sub-line states the rule. Not the whole row — dim means unavailable, and this
+                // is the library that works.
+                .value_dim(r.last_pinned)
+                .detail(if r.last_pinned {
+                    plx_platform::i18n::msg::widgets_source_needs_library().to_string()
+                } else {
+                    r.count_line.clone()
+                });
             let target = SrcTarget::Library(r.section);
-            sec = sec.item(target, kind, target, row);
+            sec = sec.item(target, RowKind::Toggle, target, row);
         }
         out.push(sec);
-    }
-    // …and the one row that is not a library, last, under a separator. It rides BOTH levels, which
-    // is what keeps their row counts — and therefore the panel's height — identical.
-    if tail == Tail::Recheck {
-        if let Some(last) = out.pop() {
-            // no leading glyph, deliberately: on the Browse level that column carries the picker's
-            // tick, and an action mark in it would be a second grammar for one column
-            out.push(last.separator().item(
-                SrcTarget::Recheck,
-                RowKind::Button,
-                SrcTarget::Recheck,
-                Row::new(plx_platform::i18n::msg::widgets_source_new_shares()),
-            ));
-        }
     }
     out.into_iter().fold(Form::new(), Form::section)
 }
@@ -319,15 +211,13 @@ mod tests {
     use plx_ui::form::FormTable;
 
     /// The built list as a table sees it: the drawn sections, and the target of every FOCUSABLE row
-    /// in layout order (separators and notes have none).
+    /// in layout order (notes have none).
     fn sections(
-        level: Level,
         groups: &[SrcGroup],
         rows: &[plx_data::browse::SrcRow],
-        tail: Tail,
     ) -> (Vec<Section>, Vec<SrcTarget>) {
         let mut built = FormTable::<SrcTarget, SrcTarget, Infallible>::new(plx_ui::table_screen::BAND_BASE);
-        built.set(form(level, groups, rows, tail), None);
+        built.set(form(groups, rows), None);
         let targets = (0..built.table.n_rows() as usize)
             .filter_map(|i| built.id_at(i).copied())
             .collect();
@@ -345,7 +235,7 @@ mod tests {
 
     /// **The four states, as four different sentences.** The two that say nothing say nothing for
     /// two different reasons (see [`state_word`]), and the two that speak must not be confusable:
-    /// a 401 is a sharing-grant problem whose remedy is in this panel, and calling it "not
+    /// a 401 is a sharing-grant problem, and calling it "not
     /// reachable" sends the user to look at a router.
     #[test]
     fn every_source_state_gets_its_own_word() {
@@ -453,17 +343,16 @@ mod tests {
     /// the group header (`server_header`), a handle-bearing accessory (`server_accessory`) and the
     /// row label (`server_label`) are marked Server and exempt, EXCEPT that the accessory's app-owned
     /// `state · tier ·` lead is declared (`accessory_app_prefix`) and checked; an accessory with no
-    /// handle is wholly App. The "needs a library" sub-line and the roster-refresh row are checked
-    /// too, at both surfaces' widths: the Library panel's `MENU_MAX_W` cap
-    /// (`screens::library::menu::LibraryMenu::frame`) and the Favorite libraries editor's full
-    /// table width (`RouteLayout::screen().sectioned_table()`, `screens::onboard`).
+    /// handle is wholly App. The "needs a library" sub-line is checked too, at the
+    /// shared menu cap `MENU_MAX_W` and at the Favorite libraries editor's full table width
+    /// (`RouteLayout::screen().sectioned_table()`, `screens::onboard`).
     #[test]
     fn every_app_owned_run_fits_its_column_in_every_language() {
         use plx_platform::i18n::{language_on_this_thread_for_test, SHIPPED};
         use plx_ui::route_screen::RouteLayout;
         use plx_ui::table::TableView;
         let widths = [
-            ("library panel", plx_ui::table::MENU_MAX_W),
+            ("menu cap", plx_ui::table::MENU_MAX_W),
             ("favourites editor", RouteLayout::screen().sectioned_table().w),
         ];
         let groups = vec![
@@ -485,13 +374,11 @@ mod tests {
             let _guard = language_on_this_thread_for_test(language);
             let tag = language.tag();
             for (surface, w) in widths {
-                for (level_name, level, tail) in [("browse", Level::Browse, Tail::Recheck), ("on_home", Level::OnHome, Tail::None)] {
-                    let (secs, _) = sections(level, &groups, &rows, tail);
-                    let mut table = TableView::new();
-                    table.compact = false;
-                    table.set_sections(secs, 0, false);
-                    out.extend(table.app_fit_failures(w, &format!("{tag} {surface} {level_name}")));
-                }
+                let (secs, _) = sections(&groups, &rows);
+                let mut table = TableView::new();
+                table.compact = false;
+                table.set_sections(secs, 0, false);
+                out.extend(table.app_fit_failures(w, &format!("{tag} {surface}")));
             }
         }
         plx_ui::table::assert_no_fit_failures(&out);
@@ -500,7 +387,7 @@ mod tests {
     fn one_group_sections(g: SrcGroup) -> Vec<Section> {
         let rows = vec![plx_data::browse::SrcRow { src: 0, section: 0, title: "Movies".into(), count_line: "1 film".into(),
             pinned: true, last_pinned: false, current: false }];
-        sections(Level::OnHome, &[g], &rows, Tail::None).0
+        sections(&[g], &rows).0
     }
 
     /// **Who owns the accessory.** No handle: the whole run is the app's `state · tier` words, so

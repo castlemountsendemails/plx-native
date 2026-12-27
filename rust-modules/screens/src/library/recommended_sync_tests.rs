@@ -301,13 +301,12 @@ fn the_key_table_stays_bounded_over_many_rotating_refreshes() {
 fn the_registry_counts_each_region_as_a_scan_of_the_table_does() {
     use plx_plex::plex::ServerId;
     let section = |key| LibrarySectionIdentity { sid: ServerId::from_raw(1), key };
-    let regions = [KeyRegion::Library, KeyRegion::Shelf, KeyRegion::Grid, KeyRegion::Rail, KeyRegion::Control];
+    let regions = [KeyRegion::Shelf, KeyRegion::Grid, KeyRegion::Rail, KeyRegion::Control];
     let scan = |keys: &KeyRegistry, region: KeyRegion| keys.keys().iter().filter(|key| keys.region(key.elem) == Some(region)).count();
     let identity = |rng: &mut Rng| -> LibraryIdentity {
         let (sid, rk, n) = (ServerId::from_raw(1 + rng.next(2) as u16), format!("rk{}", rng.next(60)), rng.next(60) as u32);
         match rng.next(9) {
-            0 => LibraryIdentity::Library(section(n as i64)),
-            1 => LibraryIdentity::Shelf { section: section(1), hub: format!("hub{}", n % 7), sid, rk },
+            0 | 1 => LibraryIdentity::Shelf { section: section(1), hub: format!("hub{}", n % 7), sid, rk },
             2 => LibraryIdentity::ShelfSlot { section: section(1), hub: format!("hub{}", n % 7), publication: n % 3, slot: n },
             3 => LibraryIdentity::Grid { section: section(1), sid, rk },
             4 => LibraryIdentity::GridSlot { section: section(1), query: n % 3, slot: n },
@@ -344,4 +343,28 @@ fn the_registry_counts_each_region_as_a_scan_of_the_table_does() {
         }
         assert!(pruned > 0 && !keys.keys().is_empty(), "seed {seed}: premise: the mix pruned and minted");
     }
+}
+
+#[test]
+fn a_page_rebuilt_from_its_memory_keeps_focus_on_the_collection_heading() {
+    let _guard = plx_base::testlock::serial();
+    let hub = |id: &str, key: &str, title: &str| (id.to_owned(), key.to_owned(), title.to_owned());
+    let recent = hub("movie.recentlyadded.1", "/hubs/sections/1/recentlyAdded", "Recently Added");
+    let collection = hub("custom.collection.1.50001.50001", "/library/collections/50001/children", "Toy Story Collection");
+    let mut fixture = Fixture::named_shelves(&[recent.clone(), collection.clone()], 5);
+    let page = fixture.screen();
+    let (_, heading) = page.shelves[1].heading.expect("the collection shelf is linked");
+    let want = page.key(heading);
+    let memory = page.page_memory();
+
+    reseed(&mut fixture, &[collection, recent], 5);
+    fixture.republish();
+    let cx = fixture.cx(Some(want));
+    let unrestored = fixture.screen();
+    assert_ne!(unrestored.shelves[0].heading.map(|(_, elem)| elem), Some(heading), "premise: only the memory holds the key");
+    let mut restored = RecommendedScreen::new(super::recommended_tests::ENTRY, InstanceId(19), SecKind::Movie);
+    restored.restore(&memory);
+    restored.sync(&cx);
+    assert_eq!(restored.shelves[0].heading.map(|(_, elem)| elem), Some(heading));
+    assert_eq!(Focusable::<super::recommended_tests::HostFixture>::reconcile(&restored, want, &cx), want);
 }

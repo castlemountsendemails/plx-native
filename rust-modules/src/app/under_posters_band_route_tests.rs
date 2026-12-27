@@ -174,15 +174,31 @@ fn grade_shelf_bands(w: &mut World, surface: &str, focused: &str, next: &str) {
     }
 }
 
-/// Home: the Continue Watching deck is the focused shelf, Recently Added the one below it.
 #[test]
 fn home_opens_the_band_its_setting_asks_for() {
-    let mut w = World::home_with_disc("band-home", [7; 12]);
-    w.bridge.stores.hubs.seed_deck_home_for_test(1);
-    w.frames(30);
-    w.press(super::Key::Down);
-    w.frames(60);
-    grade_shelf_bands(&mut w, "Home", "Continue Watching", "Recently Added");
+    use plx_screens::registry::caption_policy_of;
+    use plx_ui::{caption_policy::band_h, screen::Focusable};
+    let mut w = World::home_deck("band-home", 3);
+    let _cell = Cell::default();
+    plx_data::pms::edit_test_item(w.bridge.stores.hubs.state_mut(), "1", &|m| {
+        (m.title, m.year, m.genre) = ("Heat".into(), 1995, Some("Crime".into()));
+    });
+    for (title, details, band, lines) in [(true, Details::YearLength, 112.0, 2), (false, Details::YearLength, 80.0, 1),
+        (true, Details::None, 80.0, 1), (false, Details::None, 0.0, 0), (true, Details::Genre, 112.0, 2)] {
+        set(&mut w, title, details);
+        let setting = format!("title {title}, {details:?}");
+        assert_eq!(band_h(&caption_policy_of(plx_plex::plex::session::UnderPosters { title, details })), band, "premise: {setting}");
+        let card = w.bridge.with_home(&w.d, |home, cx, focus| Focusable::<super::AppHost>::place(home,
+            &focus.expect("a card holds focus").elem, cx, super::At::SpringTarget).expect("the page places it").rest_rect)
+            .expect("Home is on top");
+        let drawn = w.drawn();
+        assert_eq!(drawn.caption_lines().len(), lines, "{setting}: {:?}", drawn.caption_lines());
+        for run in drawn.runs.iter().filter(|run| run.label) {
+            let bottom = run.at.y + run.at.h.max(run.size as f32);
+            assert!(run.at.y >= card.y + card.h && bottom <= card.y + card.h + band,
+                "{setting}: {:?} stands from {} to {bottom}, outside the {band} px under the card's foot at {}", run.text, run.at.y, card.y + card.h);
+        }
+    }
 }
 
 /// Recommended: its first poster shelf is focused on arrival, a second one sits below it.

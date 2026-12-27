@@ -3586,14 +3586,10 @@ pub const TAB_KINDS: [SecKind; 2] = [SecKind::Movie, SecKind::Show];
 // (a serde alias reads the old name, but the next whole-`Session` write emits only the new one and
 // an older build then silently applies defaults).
 //
-// **It governed Home ALONE until 2026-09-05 and this header said so.** Owner's direction: the
-// setting affects the whole app. Three browsing surfaces read it now — Home's shelves
-// (`pms::item_pinned`), the top tab STRIP (`tab_has_favorite`: a type with no favourite draws no
-// pill at all) and the Library's own Sources picker (`source_rows`). `all_source_rows` stays
-// unscoped and is the Favorite libraries editor's list, which is the one way a non-favourite comes
-// back. Search deliberately stays GRANT-scoped and only RANKS by this: a browsing preference is not
-// an authorization boundary, and removing results would turn "I don't browse this often" into
-// "this does not exist".
+// The setting covers the whole app except Home: the top tab strip (`tab_has_favorite`) and the
+// Library's Sources picker (`source_rows`) read it, while Continue Watching includes every library.
+// `all_source_rows` stays unscoped and is the Favorite libraries editor's list. Search stays
+// grant-scoped and only ranks by this, because a browsing preference is not an authorization boundary.
 //
 // The rules are `plex::pins` — pure, host-graded, and deliberately holding no store. This half is
 // the plumbing: project the section table into what those rules take, apply what they answer, and
@@ -3610,9 +3606,8 @@ pub const TAB_KINDS: [SecKind; 2] = [SecKind::Movie, SecKind::Show];
 /// the section table cannot express.
 ///
 /// The table only ever holds sources that have answered, while Home/Library/Search/Onboard
-/// enumerate the granted roster asynchronously. During that window a share can have no row here;
-/// `pms::feeds_home` must still recover its recorded answer by machine identity.
-/// Their answer is on disk keyed by machine, which is exactly the join that settles it.
+/// enumerate the granted roster asynchronously. During that window a share can have no row here,
+/// but its recorded answer is on disk keyed by machine, which is exactly the join that settles it.
 ///
 /// `None` means "nothing has been read yet", never "nothing was recorded" — the same distinction
 /// [`library_pins`] and `Session::home_pins` both turn on. Written by [`resolve_pins`] and

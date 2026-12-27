@@ -566,11 +566,8 @@ pub fn scroll_into_view(cur: f32, fc: usize, n: usize, w: f32, gap: f32, vw: f32
 ///
 /// [`heading_clearance`] is this number tapered by a proximity ramp, so it is the CEILING of that
 /// function and never a value it merely happens to reach. It is named and public because a screen
-/// has to RESERVE room for it: the home grid rests the focused shelf with its heading at
-/// `GRID_TOP_Y − TITLE_DY` and `GRID_TOP_Y` clears the chip by this lift (a row travelling to that
-/// destination still crosses the shared top band, under chrome drawn after it, exactly as its cards
-/// do, and its heading fades there by where it stands: `scroll_chrome::clearance_under_shown_chrome`),
-/// and it can only do that arithmetic if the lift is a fact it can ask for rather than one that
+/// has to RESERVE room for it: Home rests its shelf with its heading at
+/// `GRID_TOP_Y − TITLE_DY` and `GRID_TOP_Y` clears the chip by this lift, and it can only do that arithmetic if the lift is a fact it can ask for rather than one that
 /// lives inside a draw. Written out by hand at the call site it would be the same three terms in two
 /// places, and a change to `focus_scale` would move the drawn heading while leaving the layout that
 /// makes room for it behind.
@@ -1229,15 +1226,9 @@ pub const BAND_OPEN: f32 = UNDER_LABEL_H - LABEL_BAND_COLLAPSED;
 /// GOING and both springs run one fixed distance, so their difference (which is what the eye sees:
 /// the row's screen y) is itself a single critically-damped move.
 pub fn settled_top(r: usize, focus: Option<usize>, pitch_fixed: f32) -> f32 {
-    settled_top_for(r, focus, pitch_fixed, BAND_OPEN)
-}
-
-/// [`settled_top`] for a focused row that opens by `band_open` (40 px for a one-line band of 80,
-/// 72 for two lines of 112, 0 for none: `under_band_for(band_h, 1.0) - LABEL_BAND_COLLAPSED`).
-pub fn settled_top_for(r: usize, focus: Option<usize>, pitch_fixed: f32, band_open: f32) -> f32 {
     r as f32 * (pitch_fixed + LABEL_BAND_COLLAPSED)
         + if focus.is_some_and(|f| f < r) {
-            band_open
+            BAND_OPEN
         } else {
             0.0
         }

@@ -5,9 +5,7 @@
 //!
 //! The four pages are one column of regions, NAV (the container's strip), HEADER (one row of
 //! stops), CONTENT and, on the Library, the RAIL. What a key does between the regions is the same
-//! on every page, so it is asserted ONCE, here, row by row, not once per screen: the first seat, Up
-//! from the content to the header, Up from the header onto the page's OWN pill, Down back, the ends
-//! of the header row, and BACK from deep in the content, from the header and from the nav.
+//! on every page, so it is asserted ONCE, here, row by row, not once per screen.
 //!
 //! **The regions are judged here, independently of the code under test.** NAV is `elem >=
 //! STRIP_BASE` (a strip key carries the PAGE's entry, so the entry says nothing); HEADER is "the
@@ -19,11 +17,11 @@
 //! a `mount`. Everything a row needs is in `Rig`: `press`, `place`, `stop`, `frames`.
 
 use super::*;
-use super::test_support::{pump_navigation, tick};
+use super::test_support::{pump_navigation, tick, World};
 use plx_machine::machine::GroupId;
 use plx_screens::library::{LibraryScreen, RecommendedScreen};
 use plx_screens::watchlist::page::WatchlistScreen;
-use plx_ui::widgets::{TAB_KEY_MOVIES, TAB_KEY_WATCHLIST};
+use plx_ui::widgets::{tab_key_library, TAB_KEY_WATCHLIST};
 
 /// Where focus is, in the model's terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,7 +56,7 @@ struct Row {
     /// holds a single library, so the stop is the row's own first arrival).
     up_lands: Option<&'static str>,
     /// The strip pill that is the page's own.
-    own_pill: u32,
+    own_pill: fn() -> u32,
     /// BACK pressed repeatedly from deep in the content.
     back_from_content: &'static [Out],
     /// …from the header row.
@@ -73,30 +71,30 @@ struct Row {
 
 const ROWS: [Row; 4] = [
     Row {
-        name: "Library", mount: movies_library, arrival: Place::Content, up_lands: Some("collections"), own_pill: TAB_KEY_MOVIES,
+        name: "Library", mount: movies_library, arrival: Place::Content, up_lands: Some("collections"), own_pill: || tab_key_library(0),
         back_from_content: &[Out::Stay(Place::Content), Out::Stay(Place::Header), Out::Stay(Place::Nav), Out::Leave("library:BackToHome")],
         back_from_header: &[Out::Stay(Place::Nav), Out::Leave("library:BackToHome")],
         back_from_nav: &[Out::Leave("library:BackToHome")],
         leaves_to: AppArg::Home, opener: None,
     },
     Row {
-        name: "Collections", mount: collections, arrival: Place::Content, up_lands: Some("crumb"), own_pill: TAB_KEY_MOVIES,
+        name: "Collections", mount: collections, arrival: Place::Content, up_lands: Some("crumb"), own_pill: || tab_key_library(0),
         back_from_content: &[Out::Stay(Place::Content), Out::Leave("content:Back")],
         back_from_header: &[Out::Leave("content:Back")],
         back_from_nav: &[Out::Leave("content:Back")],
         leaves_to: AppArg::Library, opener: Some("collections"),
     },
     Row {
-        name: "Recommended", mount: recommended, arrival: Place::Content, up_lands: Some("crumb"), own_pill: TAB_KEY_MOVIES,
+        name: "Recommended", mount: recommended, arrival: Place::Content, up_lands: Some("crumb"), own_pill: || tab_key_library(0),
         back_from_content: &[Out::Stay(Place::Content), Out::Leave("content:Back")],
         back_from_header: &[Out::Leave("content:Back")],
         back_from_nav: &[Out::Leave("content:Back")],
         leaves_to: AppArg::Library, opener: Some("recommended"),
     },
     Row {
-        name: "Watchlist", mount: watchlist, arrival: Place::Content, up_lands: Some("sort"), own_pill: TAB_KEY_WATCHLIST,
-        back_from_content: &[Out::Stay(Place::Content), Out::Leave("watchlist:Back")],
-        back_from_header: &[Out::Leave("watchlist:Back")],
+        name: "Watchlist", mount: watchlist, arrival: Place::Content, up_lands: Some("sort"), own_pill: || TAB_KEY_WATCHLIST,
+        back_from_content: &[Out::Stay(Place::Content), Out::Stay(Place::Nav), Out::Leave("watchlist:Back")],
+        back_from_header: &[Out::Stay(Place::Nav), Out::Leave("watchlist:Back")],
         back_from_nav: &[Out::Leave("watchlist:Back")],
         leaves_to: AppArg::Home, opener: None,
     },
@@ -303,7 +301,6 @@ fn back_sequence(r: &mut Rig, row: &Row, what: &str, expected: &[Out], f: &mut F
     }
 }
 
-/// Up from the content head onto the header, then onto the nav, and the way back down.
 fn columns(row: &Row, f: &mut Fails) {
     let mut r = (row.mount)();
     let name = row.name;
@@ -320,17 +317,18 @@ fn columns(row: &Row, f: &mut Fails) {
     f.check(want.is_some() && r.stop() == want, || format!("{name}: Up from the content lands on the {want:?} stop, not {:?}", r.stop()));
     let header_stop = r.elem();
     r.press(Key::Up);
-    f.check(r.region() == Some(Place::Nav), || format!("{name}: Up from the header reaches the nav, focus is {:?}", r.place()));
-    f.check(r.elem() == Some(row.own_pill), || format!(
-        "{name}: Up lands on the page's own pill {:#x}, not {:?}", row.own_pill, r.elem().map(|e| format!("{e:#x}"))));
-    r.press(Key::Down);
     f.check(r.region() == Some(Place::Header) && r.elem() == header_stop, || format!(
-        "{name}: Down from the nav returns to the header stop it left ({header_stop:?}), focus is {:?}", r.place()));
-    // The ends of the header row: no wrap, no leaving it.
+        "{name}: Up from the header stays on the stop ({header_stop:?}), focus is {:?}", r.place()));
     let (_, stops) = r.header();
-    for _ in 0..stops.len() + 1 { r.press(Key::Left); }
-    f.check(r.elem() == Some(stops[0].1) && r.region() == Some(Place::Header), || format!(
-        "{name}: Left stops at the first header stop {:?}, focus is {:?}", stops[0], r.place()));
+    for _ in 0..stops.len() { if r.elem() != Some(stops[0].1) { r.press(Key::Left); } }
+    f.check(r.elem() == Some(stops[0].1), || format!("{name}: Left reaches the first header stop {:?}, focus is {:?}", stops[0], r.place()));
+    r.press(Key::Left);
+    let own = (row.own_pill)();
+    f.check(r.region() == Some(Place::Nav) && r.elem() == Some(own), || format!(
+        "{name}: Left from the first header stop lands on the page's own rail item {own:#x}, focus is {:?}", r.place()));
+    r.press(Key::Right);
+    f.check(r.region() == Some(Place::Header) && r.elem() == Some(stops[0].1), || format!(
+        "{name}: Right from the rail returns to the header stop it left, focus is {:?}", r.place()));
     for (index, (stop, elem)) in stops.iter().enumerate().skip(1) {
         r.press(Key::Right);
         f.check(r.elem() == Some(*elem), || format!("{name}: Right #{index} reaches the {stop} stop, focus is {:?}", r.place()));
@@ -360,7 +358,7 @@ fn back(row: &Row, f: &mut Fails) {
     back_sequence(&mut header, row, "from the header", row.back_from_header, f);
 
     let mut nav = (row.mount)();
-    for _ in 0..2 { if nav.region() != Some(Place::Nav) { nav.press(Key::Up); } }
+    for _ in 0..2 { if nav.region() != Some(Place::Nav) { nav.press(Key::Left); } }
     f.check(nav.region() == Some(Place::Nav), || format!("{}: premise for BACK from the nav: focus is {:?}", row.name, nav.place()));
     back_sequence(&mut nav, row, "from the nav", row.back_from_nav, f);
 }
@@ -456,33 +454,15 @@ fn every_route_that_wears_the_tab_bar_owns_the_pointer() {
     assert!(wearers >= 4, "the loop saw the Library family and the Watchlist, not {wearers} routes");
 }
 
-/// **Home follows the same landing rule** (the strip seat is shared by every page that wears the
-/// bar): Up from a card at the far right of the grid lands on the HOME pill — the page's own — and
-/// not on whichever pill sits above that card (it used to be the nearest by x, which from there is
-/// the Watchlist or Search).
 #[test]
-fn home_up_from_a_far_card_lands_on_the_home_pill() {
-    let _guard = plx_base::testlock::serial();
-    let mut d = Dispatcher::<AppHost>::new();
-    let mut rig = Bridge::for_test(|| 0);
-    rig.stores.hubs.seed_grid_for_test(3, 24);
-    let mut i = 0;
-    fn run(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, i: &mut u32, key: Option<Key>, n: u32) {
-        for k in 0..n {
-            let inputs = match key { Some(key) if k == 0 => script_key(key, tick(*i)), _ => vec![] };
-            super::test_support::frame(d, rig, AppArg::Home, tick(*i), inputs);
-            *i += 1;
-        }
-    }
-    run(&mut d, &mut rig, &mut i, None, 40);
-    assert!(rig.home_command(HomeCmd::FocusGrid { row: 0, col: 18 }));
-    run(&mut d, &mut rig, &mut i, None, 40);
-    let start = d.focus().expect("a card is focused");
-    assert!(start.elem < plx_ui::dispatch::STRIP_BASE, "premise: focus starts in the page, not on the strip");
-    for _ in 0..4 {
-        if d.focus().is_some_and(|k| k.elem >= plx_ui::dispatch::STRIP_BASE) { break; }
-        run(&mut d, &mut rig, &mut i, Some(Key::Up), 30);
-    }
-    assert_eq!(d.focus().map(|k| k.elem), Some(plx_ui::widgets::TAB_KEY_HOME),
-        "Up from the page reaches the nav on the Home pill");
+fn home_left_from_the_first_card_lands_on_the_home_item() {
+    let mut w = World::home_deck("home-rail-landing", 12);
+    for _ in 0..6 { w.press(Key::Right); }
+    assert_eq!(w.home_card().0, Some((0, 6)), "premise: focus is on a far card");
+    w.press(Key::Up);
+    assert_eq!(w.home_card().0, Some((0, 6)), "Up from the row leaves focus on the card");
+    for _ in 0..6 { w.press(Key::Left); }
+    assert_eq!(w.home_card().0, Some((0, 0)), "Left walks the row before it leaves it");
+    w.press(Key::Left);
+    assert_eq!(w.elem(), Some(plx_ui::widgets::TAB_KEY_HOME), "Left from the first card reaches the rail on the Home item");
 }

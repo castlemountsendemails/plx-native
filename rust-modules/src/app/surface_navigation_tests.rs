@@ -691,7 +691,7 @@ fn page_damage_frames_across_a_taken_holds_spring(lift_owns_the_card: bool) -> (
         damage
     };
     run(&mut d, &mut rig, &mut t);
-    rig.seed_hub_grid_for_test(3, 4);
+    rig.seed_hubs_for_test(4, plx_data::pms::HubState::Ready);
     for _ in 0..6 { run(&mut d, &mut rig, &mut t); }
     let host = d.nav.top_page().unwrap().id;
     let instance = d.nav.instance_of(host).unwrap();

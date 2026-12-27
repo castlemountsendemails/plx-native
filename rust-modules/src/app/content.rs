@@ -9,7 +9,7 @@
 
 use super::*;
 use super::run::Frame;
-use plx_screens::registry::{AppMsg, ContentArg, ContentReq, HomeHubIdentity, HomeItemIdentity, HomeReq, HomeTab, PageMemory};
+use plx_screens::registry::{AppMsg, ContentArg, ContentReq, HomeItemIdentity, HomeReq, HomeTab, PageMemory};
 use plx_machine::machine::{Delivery, EntryId, Fx, InputOwner, MachineId, NavOp};
 use plx_ui::screen::{ReturnState, ScreenEvent};
 
@@ -623,20 +623,6 @@ pub(crate) fn content_requests(app: &mut App, fr: &Frame) {
     }
 }
 
-/// **Home's BACK fold, performed**: the screen owns the fold (its dive), the input engine owns the
-/// hero group's last control. Restore that cursor without introducing a Home-local focus copy. The
-/// loop runs this from [`home_requests`] and the route-test world's pump from its own, so a BACK on a
-/// shelf lands focus on the billboard in both.
-pub(crate) fn fold_to_hero(pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>, source: MachineId, entry: EntryId) {
-    let remembered = pages.input.engine.remembered_for(entry).into_iter()
-        .find(|(group, _)| *group == plx_machine::machine::GroupId(0)).map(|(_, elem)| elem);
-    let focus = remembered.map(|elem| plx_ui::screen::FocusTarget::Elem(
-        plx_machine::machine::FocusKey { entry, elem }))
-        .unwrap_or(plx_ui::screen::FocusTarget::ContainerGroup(plx_machine::machine::GroupId(0)));
-    pages.emit(MachineId::Nav, Fx::Deliver(source,
-        Delivery::Screen(ScreenEvent::Enter(plx_ui::screen::Enter::Fresh { focus }))));
-}
-
 /// Home chooses an action and a stable item; only the application performs navigation,
 /// playback or legacy-modal work. Recheck the emitting entry before every queued action.
 fn home_requests(app: &mut App, now: u32) {
@@ -646,7 +632,6 @@ fn home_requests(app: &mut App, now: u32) {
         if app.pages.nav.input_owner() != Some(InputOwner::Entry(entry))
             || !matches!(app.route(), AppArg::Home) { continue; }
         match request {
-            HomeReq::FoldToHero => fold_to_hero(&mut app.pages, source, entry),
             HomeReq::Account => chip_activate(&mut app.pages),
             HomeReq::Tab(tab) => {
                 // A pointer may name the last presented map after favourites changed. The
@@ -654,7 +639,7 @@ fn home_requests(app: &mut App, now: u32) {
                 if !home_tab_available(app.bridge.browse_directory(), tab) { continue; }
                 match tab {
                     // The Home pill ON Home: nothing to navigate to, but a transition queued a
-                    // moment ago is still withdrawable, and focus drops into the hero like every
+                    // moment ago is still withdrawable, and focus drops into the page like every
                     // other pill's arrival.
                     HomeTab::Home => {
                         bridge::nav_cancel(&mut app.pages);
@@ -919,7 +904,7 @@ pub(crate) fn library_publish_shelves(
 }
 
 /// **The rest of a Library-family page's requests, performed** — the ones [`library_navigation`] left
-/// undone: the "+N" and Sort & Filter menus (`Menu`), a held poster's card menu (`ItemMenu`) and a
+/// undone: the Sort & Filter menu (`Menu`), a held poster's card menu (`ItemMenu`) and a
 /// poster press (`Detail`, `Play`), the last two through `Bridge::library_selection`, which reads the
 /// card from whichever Library-family page asked. The loop (`library_requests`) and the app-tier
 /// tests' pump (`test_support::Pump`) both call this, so a test that presses OK on a poster drives
@@ -944,10 +929,10 @@ pub(crate) unsafe fn library_page_request(
         LibraryReq::PublishShelves { .. } => unreachable!("`library_requests` publishes them"),
         LibraryReq::OpenListing { .. } | LibraryReq::BackToHome { .. } | LibraryReq::Tab(_) | LibraryReq::Account =>
             unreachable!("`library_navigation` performed it"),
-        LibraryReq::Menu { kind, anchor, target, folded, control } => {
+        LibraryReq::Menu { kind, anchor, target, control } => {
             pages.nav.next_style = plx_ui::containers::modal::Style::Compact;
             pages.request(source, NavOp::Present(AppArg::LibraryMenu(LibraryMenuArg {
-                host: instance, target, kind, anchor, folded,
+                host: instance, target, kind, anchor,
                 opener: Some((entry, control)),
             })));
         }
@@ -2554,10 +2539,10 @@ mod library_publication_tests {
     }
 }
 
-fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
+pub(super) fn home_menu_from_deck(ret: &ReturnState<u32, PageMemory>) -> bool {
     let (Some(focus), PageMemory::Home(memory)) = (ret.focus, &ret.memory) else { return false };
     memory.items.iter().any(|key| key.elem == focus.elem && matches!(&key.identity,
-        HomeItemIdentity::Item { hub: HomeHubIdentity::ContinueWatching, .. }))
+        HomeItemIdentity::Item { .. }))
 }
 
 #[allow(clippy::too_many_arguments)]

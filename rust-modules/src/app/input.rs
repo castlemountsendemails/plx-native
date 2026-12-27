@@ -1209,11 +1209,6 @@ pub(crate) fn maybe_ask_consent(pages: &mut plx_ui::dispatch::Dispatcher<super::
 pub(crate) fn enter_home_from_onboard(pages: &mut plx_ui::dispatch::Dispatcher<super::bridge::AppHost>) {
     // The consent pair is NOT asked here any more: it is the sign-in's decision, shared by every
     // profile on the account, and is put before the profile picker, which is upstream of this whole step. See `maybe_ask_consent`.
-    // The selection just recorded is an input to Home's merge (`pms::feeds_home`), and the merge
-    // re-runs off `browse`'s section generation — which `apply_pins` (the editor's one commit
-    // write) has already bumped. Nothing to kick here; Home builds from the answer on its first
-    // frame.
-    //
     // `Root(Home)` IS the reset: it retires every entry, the onboarding gate included, and mints
     // Home as the sole survivor.
     super::bridge::nav_root_if_unsettled(pages, AppArg::Home);

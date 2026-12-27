@@ -22,11 +22,11 @@ pub fn emit(repo: &Path) {
     // the HOST: its own `cfg!` would answer for the script, not for the crate being built. Same
     // trap the `CARGO_FEATURE_*` env vars exist for.
     let target_arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
-    if target_arch == "arm" {
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    // android/build.rs links libmain.so's own libraries, on either architecture.
+    if target_arch == "arm" || target_os == "android" {
         return;
     }
-
-    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
 
     if let Some(libdirs) = sdl_search_paths(&target_os) {
         for libdir in libdirs {

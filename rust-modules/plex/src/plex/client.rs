@@ -242,7 +242,7 @@ pub fn decode_ip(c: u8) -> Option<IpVersion> {
 
 /// The device facts of the playback identity. Shared with the plex.tv transport — see
 /// [`identity`](super::identity) for why these stopped being literals in this file.
-use super::identity::{device_name, DEVICE, MODEL, PROVIDES};
+use super::identity::{device, device_name, model, PROVIDES};
 
 impl Client {
     #[cfg(any(test, feature = "test-support"))]
@@ -348,9 +348,9 @@ impl Client {
                 "X-Plex-Platform-Version",
                 super::identity::platform_version(),
             )
-            .str("X-Plex-Device", DEVICE)
+            .str("X-Plex-Device", device())
             .str("X-Plex-Device-Name", device_name())
-            .str("X-Plex-Model", MODEL)
+            .str("X-Plex-Model", model())
             .str("X-Plex-Provides", PROVIDES)
     }
 

@@ -34,7 +34,7 @@
 //! `App` directly (`app.dev.<flag>`), it now calls [`crate::dev::scenarios::each_frame`] — one
 //! call at the same position `dev_scripts` occupied — and the per-arm state lives on
 //! `app.scenarios`. The oscillator continuations invoked from `update()` (`nav_osc_tick`,
-//! `hero_osc_tick`, `search_osc_tick`, …) and the replay-after-EOS check in `playback_tick` moved
+//! `search_osc_tick`, …) and the replay-after-EOS check in `playback_tick` moved
 //! the same way; see `dev::scenarios`'s own module doc for the full inventory.
 use super::*;
 
@@ -2393,8 +2393,6 @@ pub(crate) unsafe fn update(app: &mut App, fr: &mut Frame) {
         if !super::bridge::host_frozen(&app.pages) && super::bridge::wears_tab_bar(&app.route()) {
             match app.route() {
                 AppArg::Home => {
-                    crate::dev::scenarios::hero_osc_tick(app, fr.now);
-                    crate::dev::scenarios::home_fold_osc_tick(app, fr.now);
                     crate::dev::scenarios::home_osc_tick(app, fr.now);
                 }
                 // (Each tick gates itself on the pages it drives: the sweep on the library family,
@@ -3108,11 +3106,9 @@ pub(crate) unsafe fn report(app: &mut App, fr: &mut Frame) {
             let spans = plx_base::diag::spans::take();
             for line in app.instr.frame_drop_lines(&|| {
                 format!(
-                    "route={rn} dip={} load={} snapt={:.2} snap={:.3} {spans}{}",
+                    "route={rn} dip={} load={} {spans}{}",
                     app.pages.dip_word(),
                     plx_ui::glassload::step_index(),
-                    app.bridge.home_snap_target(&app.pages),
-                    app.bridge.home_snap_pos(&app.pages),
                     plx_platform::tv::window::frame_probe_fields()
                 )
             }) {
@@ -3482,9 +3478,6 @@ mod lifecycle_regression_tests {
             poster_gate: Default::default(),
                 pick_user: Default::default(),
                 home_osc_last: Default::default(),
-                hero_osc_last: Default::default(),
-                home_fold_osc_last: Default::default(),
-                home_fold_down: Default::default(),
                 lib_osc_last: Default::default(),
                 lib_switch_last: Default::default(),
                 lib_switch_step: Default::default(),
@@ -3545,8 +3538,6 @@ mod lifecycle_regression_tests {
                 dev: crate::dev::scenarios::DevFlags {
                     detail_osc: Default::default(),
                     home_osc: Default::default(),
-                    hero_osc: Default::default(),
-                    home_fold_osc: Default::default(),
                     lib_osc: Default::default(),
                     lib_switch: Default::default(),
                     search_osc: Default::default(),
@@ -3721,16 +3712,15 @@ mod lifecycle_regression_tests {
             step(app, keys, t);
         };
         let focus = |app: &App| app.pages.focus().map(|k| k.elem);
-        // Walk the strip to `want`: UP onto it, then RIGHT from its left end.
         let walk_to = |app: &mut App, want: u32, t: &mut u32| {
             for _ in 0..4 {
                 if focus(app).is_some_and(|e| e >= plx_ui::dispatch::STRIP_BASE) { break; }
-                press(app, Key::Up, t);
+                press(app, Key::Left, t);
             }
-            for _ in 0..app.pages.nav.tabs.strip.len() { press(app, Key::Left, t); }
+            for _ in 0..app.pages.nav.tabs.strip.len() { press(app, Key::Up, t); }
             while focus(app) != Some(want) {
                 let before = focus(app);
-                press(app, Key::Right, t);
+                press(app, Key::Down, t);
                 assert_ne!(focus(app), before, "{want:#x} is on the strip");
             }
         };
@@ -3776,12 +3766,12 @@ mod lifecycle_regression_tests {
             step(&mut app, vec![], &mut t);
             for _ in 0..4 {
                 if focus(&app).is_some_and(|e| e >= plx_ui::dispatch::STRIP_BASE) { break; }
-                press(&mut app, Key::Up, &mut t);
+                press(&mut app, Key::Left, &mut t);
             }
-            for _ in 0..app.pages.nav.tabs.strip.len() { press(&mut app, Key::Left, &mut t); }
+            for _ in 0..app.pages.nav.tabs.strip.len() { press(&mut app, Key::Up, &mut t); }
             while focus(&app) != Some(tab) {
                 let before = focus(&app);
-                press(&mut app, Key::Right, &mut t);
+                press(&mut app, Key::Down, &mut t);
                 assert_ne!(focus(&app), before, "{tab:#x} is on the strip");
             }
             press(&mut app, Key::Ok, &mut t);
@@ -5466,7 +5456,7 @@ mod lifecycle_regression_tests {
         let mut app = app();
         let mut t = 0u32;
         super::super::bridge::show_page(&mut app.pages, AppArg::Home);
-        app.bridge.seed_hub_grid_for_test(3, 4);
+        app.bridge.seed_hubs_for_test(4, plx_data::pms::HubState::Ready);
         if declined {
             // The first card is a collection: the menu has nothing to offer it.
             app.bridge.retag_hub_item_as_collection_for_test("1");
@@ -5562,7 +5552,7 @@ mod lifecycle_regression_tests {
         let mut app = app();
         let mut t = 0u32;
         super::super::bridge::show_page(&mut app.pages, AppArg::Home);
-        app.bridge.seed_hub_grid_for_test(3, 4);
+        app.bridge.seed_hubs_for_test(4, plx_data::pms::HubState::Ready);
         settle(&mut app, &mut t);
         let entry = app.pages.nav.top_page().unwrap().id;
         let instance = app.pages.nav.instance_of(entry).unwrap();
@@ -6490,7 +6480,6 @@ mod lifecycle_regression_tests {
         });
         let slow = plx_plex::plex::register_for_test("slow-friend", "127.0.0.1", hole_port as i32,
             "synthetic", "slow-friend");
-        // (Not in Browse's pin table, so undecided, so it feeds Home: `pms::feeds_home`.)
         let _ = slow;
         back_out_to_the_floor(&mut rig, &mut t);
         let at_floor = t;

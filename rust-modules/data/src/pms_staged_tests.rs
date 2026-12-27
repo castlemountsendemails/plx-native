@@ -14,49 +14,15 @@ struct Rig {
     slots: Vec<u16>,
 }
 
-/// Source 0's first answer: three Continue Watching cards, then two shelves. Catalog rows are
-/// `0` Continue Watching, `1` Recently Added, `2` Top (source 1, when there is one, follows).
-fn first_build(slot: u16) -> SourceBuild {
-    built(slot, &[(30, "c1"), (20, "c2"), (10, "c3")], vec![
-        shelf(slot, "Recently Added", "home.movies.recent", &["a1", "a2", "a3"]),
-        shelf(slot, "Top", "home.top", &["t1", "t2"]),
-    ])
-}
+/// Source 0's first answer: three Continue Watching cards.
+fn first_build(slot: u16) -> SourceBuild { built(slot, &[(30, "c1"), (20, "c2"), (10, "c3")]) }
 
-/// The next read of source 0 when only Continue Watching moved: a new card first.
-fn cw_moved(slot: u16) -> SourceBuild {
-    built(slot, &[(40, "c0"), (30, "c1"), (20, "c2")], vec![
-        shelf(slot, "Recently Added", "home.movies.recent", &["a1", "a2", "a3"]),
-        shelf(slot, "Top", "home.top", &["t1", "t2"]),
-    ])
-}
+/// The next read of source 0: a new card first, the last one gone.
+fn cw_moved(slot: u16) -> SourceBuild { built(slot, &[(40, "c0"), (30, "c1"), (20, "c2")]) }
 
-/// …when only the Top shelf (row 2) changed.
-fn top_moved(slot: u16) -> SourceBuild {
-    built(slot, &[(30, "c1"), (20, "c2"), (10, "c3")], vec![
-        shelf(slot, "Recently Added", "home.movies.recent", &["a1", "a2", "a3"]),
-        shelf(slot, "Top", "home.top", &["t1", "t3"]),
-    ])
-}
+fn no_cards(slot: u16) -> SourceBuild { built(slot, &[]) }
 
-/// …when a shelf is gone (a row removed).
-fn shelf_removed(slot: u16) -> SourceBuild {
-    built(slot, &[(30, "c1"), (20, "c2"), (10, "c3")], vec![
-        shelf(slot, "Recently Added", "home.movies.recent", &["a1", "a2", "a3"]),
-    ])
-}
-
-/// …when the two shelves swapped places.
-fn shelves_swapped(slot: u16) -> SourceBuild {
-    built(slot, &[(30, "c1"), (20, "c2"), (10, "c3")], vec![
-        shelf(slot, "Top", "home.top", &["t1", "t2"]),
-        shelf(slot, "Recently Added", "home.movies.recent", &["a1", "a2", "a3"]),
-    ])
-}
-
-fn other_build(slot: u16) -> SourceBuild {
-    built(slot, &[], vec![shelf(slot, "Theirs", "home.theirs", &["x1", "x2"])])
-}
+fn other_build(slot: u16) -> SourceBuild { built(slot, &[(5, "x1"), (4, "x2")]) }
 
 fn rig(sources: usize) -> Rig {
     rig_of((0..sources).map(|i| Box::new(move |slot| if i == 0 { first_build(slot) } else { other_build(slot) })
@@ -108,6 +74,11 @@ impl Rig {
         let landing = asked.remove(0).complete(Some(build));
         let _ = self.apply(&landing);
         assert!(self.o.state.srcs[i].staged.is_some(), "premise: the answer is staged");
+    }
+
+    /// What a page read of source `i` brings: its lane, and no preview.
+    fn page_answer(&self, i: usize) -> SourceBuild {
+        SourceBuild { lane: self.o.state.srcs[i].last.as_ref().unwrap().lane.clone(), ..SourceBuild::default() }
     }
 
     fn publish(&mut self, visible: bool, focus: Option<usize>, press: bool) -> crate::stores::StoreOutcome {
@@ -184,8 +155,7 @@ fn quiet_refetch_skipped_while_source_fetching_or_paging() {
     r.o.state.srcs[0].fetching = true;
     assert!(r.quiet(0).is_empty(), "the source is out already");
     r.o.state.srcs[0].fetching = false;
-    r.o.state.srcs[0].page = Some(PageQuery { id: "home.movies.recent".into(), key: "k".into(), start: 0,
-        before: false, hidden: Vec::new(), reload: false });
+    r.o.state.srcs[0].page = Some(PageQuery { before: false });
     assert!(r.quiet(0).is_empty(), "a page ask for the source is pending");
     r.o.state.srcs[0].page = None;
     r.o.state.srcs[1].fetching = true; // an ordinary read of ANOTHER source is out
@@ -253,63 +223,59 @@ fn a_reset_clears_staged() {
 fn edit_during_staging_survives_commit() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
-    let sid0 = r.sid(0);
-    let at = ViewAt::leaf(sid0, "a2");
+    r.stage(0, cw_moved(r.slots[0]));
+    let at = ViewAt::leaf(r.sid(0), "c2");
     let outcome = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at, edit: ViewEdit::Watched(true) });
     assert!(outcome.changed);
-    assert!(r.o.state.srcs[0].staged.as_ref().unwrap().shelves[0].items[1].watched,
-        "the edit reached the staged copy as well");
+    assert!(r.o.state.srcs[0].staged.as_ref().unwrap().cw[2].m.watched, "the edit reached the staged copy as well");
     let _ = r.publish(false, None, false);
-    assert!(hub_item(&r.o.state, 1, 1).unwrap().watched, "the committed read still carries the edit");
-    assert_eq!(rks(&r.o.state, 2), ["t1", "t3"], "and what the read brought");
+    assert_eq!(rks(&r.o.state, 0), ["c0", "c1", "c2"], "the commit has what the read brought");
+    assert!(hub_item(&r.o.state, 0, 2).unwrap().watched, "and still carries the edit");
 }
 
 #[test]
 fn edit_item_commit_leaves_staged_alone() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
-    let sid0 = r.sid(0);
-    let _ = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at: ViewAt::leaf(sid0, "a2"), edit: ViewEdit::Watched(true) });
-    assert!(hub_item(&r.o.state, 1, 1).unwrap().watched, "the edit published through `last`");
-    assert_eq!(rks(&r.o.state, 2), ["t1", "t2"], "…without the staged read riding along");
+    r.stage(0, cw_moved(r.slots[0]));
+    let at = ViewAt::leaf(r.sid(0), "c2");
+    let _ = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at, edit: ViewEdit::Watched(true) });
+    assert!(hub_item(&r.o.state, 0, 1).unwrap().watched, "the edit published through `last`");
+    assert_eq!(rks(&r.o.state, 0), ["c1", "c2", "c3"], "…without the staged read riding along");
     let staged = r.o.state.srcs[0].staged.as_ref().expect("the staged copy is still held");
-    assert_eq!(staged.shelves[1].items.iter().map(|m| m.rk.as_str()).collect::<Vec<_>>(), ["t1", "t3"]);
+    assert_eq!(staged.cw.iter().map(|c| c.m.rk.as_str()).collect::<Vec<_>>(), ["c0", "c1", "c2"]);
 }
 
 #[test]
 fn publish_not_visible_commits_at_once() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    r.stage(0, cw_moved(r.slots[0]));
+    r.stage(0, no_cards(r.slots[0]));
     let gen = r.o.state.catalog_gen;
-    // the worst case for a visible Home: a structural change with the focus on the changed row
-    r.o.state.srcs[0].staged = Some(shelf_removed(r.slots[0]));
+    assert!(!r.publish(true, Some(0), true).changed, "premise: the row going away waits while Home is showing");
     let outcome = r.publish(false, Some(0), true);
     assert!(outcome.changed, "the outcome says the catalog moved");
     assert_eq!(r.o.state.catalog_gen, gen.wrapping_add(1), "committed once");
-    assert_eq!(hub_count(&r.o.state), 2);
+    assert_eq!(hub_count(&r.o.state), 0);
     assert!(r.o.state.srcs[0].staged.is_none(), "and nothing is left staged");
-    assert_eq!(r.o.state.srcs[0].last.as_ref().unwrap().shelves.len(), 1);
+    assert!(r.o.state.srcs[0].last.as_ref().unwrap().cw.is_empty());
 }
 
 #[test]
 fn publish_visible_holds_focused_row() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
+    r.stage(0, cw_moved(r.slots[0]));
     let (gen, published) = (r.o.state.catalog_gen, r.rows());
-    for focus in [Some(2), Some(1), Some(0), None] {
-        let outcome = r.publish(true, focus, false);
-        assert!(!outcome.changed, "focus {focus:?}: a held change publishes nothing");
+    for press in [false, true] {
+        let outcome = r.publish(true, Some(0), press);
+        assert!(!outcome.changed, "press {press}: a held change publishes nothing");
         assert_eq!(r.o.state.catalog_gen, gen);
     }
     assert_eq!(r.rows(), published);
     assert!(r.o.state.srcs[0].staged.is_some(), "it waits");
-    // …until Home is covered
     let _ = r.publish(false, None, false);
-    assert_eq!(rks(&r.o.state, 2), ["t1", "t3"]);
+    assert_eq!(rks(&r.o.state, 0), ["c0", "c1", "c2"], "until Home is covered");
 }
 
 #[test]
@@ -319,9 +285,9 @@ fn publish_visible_commits_unfocused_cw() {
     r.stage(0, cw_moved(r.slots[0]));
     let (gen, published) = (r.o.state.catalog_gen, r.rows());
     assert!(!r.publish(true, Some(0), false).changed, "the focus is in Continue Watching");
-    assert!(!r.publish(true, Some(1), true).changed, "a press is armed");
+    assert!(!r.publish(true, None, true).changed, "a press is armed");
     assert_eq!((r.o.state.catalog_gen, r.rows()), (gen, published));
-    assert!(r.publish(true, Some(1), false).changed, "the focus is on another row, nothing is pressed");
+    assert!(r.publish(true, None, false).changed, "the focus has left the row, nothing is pressed");
     assert_eq!(rks(&r.o.state, 0), ["c0", "c1", "c2"], "Continue Watching took the new card");
     assert!(r.o.state.srcs[0].staged.is_none());
 }
@@ -331,50 +297,23 @@ fn publish_visible_commits_cw_when_the_focus_is_not_in_a_row() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
     r.stage(0, cw_moved(r.slots[0]));
-    assert!(r.publish(true, None, false).changed, "the hero or the top bar holds the focus");
+    assert!(r.publish(true, None, false).changed, "the nav rail holds the focus");
 }
 
 #[test]
 fn publish_visible_holds_structural() {
     let _g = plx_base::testlock::serial();
-    for staged in [shelf_removed as fn(u16) -> SourceBuild, shelves_swapped] {
-        let mut r = rig(1);
-        r.o.state.hold = (0, 0); // every changed row is off screen, and it still waits
+    type Answer = fn(u16) -> SourceBuild;
+    let turns: [(Answer, Answer); 2] = [(first_build, no_cards), (no_cards, first_build)];
+    for (first, staged) in turns {
+        let mut r = rig_of(vec![Box::new(first)]);
         r.stage(0, staged(r.slots[0]));
         let (gen, published) = (r.o.state.catalog_gen, r.rows());
-        assert!(!r.publish(true, Some(0), false).changed, "a row added, removed or moved shifts the ground");
+        assert!(!r.publish(true, None, false).changed, "the row added or removed shifts the ground, focused or not");
         assert_eq!((r.o.state.catalog_gen, r.rows()), (gen, published));
         assert!(r.o.state.srcs[0].staged.is_some());
         assert!(r.publish(false, None, false).changed, "and lands when Home is covered");
     }
-}
-
-#[test]
-fn publish_visible_commits_offscreen_rows() {
-    let _g = plx_base::testlock::serial();
-    let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
-    assert!(!r.publish(true, Some(0), false).changed, "row 2 is inside the held window (0..=15)");
-    r.o.state.hold = (0, 1); // the screen holds Continue Watching and Recently Added only
-    assert!(r.publish(true, Some(0), false).changed, "row 2 is outside it: nothing the person can see moves");
-    assert!(r.o.state.srcs[0].staged.is_none());
-}
-
-#[test]
-fn unprompted_visible_commit_preserves_heroes() {
-    let _g = plx_base::testlock::serial();
-    let mut visible = rig(1);
-    assert_eq!(hero_pool_item(&visible.o.state, 0).unwrap().rk, "c1", "premise: the billboard opens on c1");
-    visible.stage(0, cw_moved(visible.slots[0]));
-    assert!(visible.publish(true, Some(1), false).changed);
-    assert_eq!(hero_pool_item(&visible.o.state, 0).unwrap().rk, "c1",
-        "a commit under the person's eyes does not turn the billboard");
-    drop(visible);
-    let mut hidden = rig(1);
-    hidden.stage(0, cw_moved(hidden.slots[0]));
-    assert!(hidden.publish(false, None, false).changed);
-    assert_eq!(hero_pool_item(&hidden.o.state, 0).unwrap().rk, "c0",
-        "a commit while Home is covered takes the new pool");
 }
 
 #[test]
@@ -384,13 +323,12 @@ fn a_staged_commit_is_the_catalog_a_prompted_landing_would_have_made() {
     let mut asked = prompted.run(Some(HubsCmd::RefetchHubs), 0.0).1;
     let landing = asked.remove(0).complete(Some(cw_moved(prompted.slots[0])));
     let _ = prompted.apply(&landing);
-    let want = (prompted.rows(), hero_pool_item(&prompted.o.state, 0).map(|m| m.rk.clone()));
+    let want = prompted.rows();
     drop(prompted);
     let mut staged = rig(1);
     staged.stage(0, cw_moved(staged.slots[0]));
     let _ = staged.publish(false, None, false);
-    let got = (staged.rows(), hero_pool_item(&staged.o.state, 0).map(|m| m.rk.clone()));
-    assert_eq!(got, want, "deck placement and merge are the landing's");
+    assert_eq!(staged.rows(), want, "deck placement and merge are the landing's");
     assert!(staged.o.state.srcs[0].last.as_ref().unwrap().lane.placed, "the deck was placed on the lane");
 }
 
@@ -429,17 +367,14 @@ fn a_quiet_launch_the_system_refused_leaves_the_source_alone() {
 fn a_page_landing_drops_what_was_staged_for_its_source() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
-    r.o.state.srcs[0].staged = Some(top_moved(r.slots[0]));
-    let page = PageQuery { id: "home.movies.recent".into(), key: "k".into(), start: 3, before: false,
-        hidden: Vec::new(), reload: false };
+    r.stage(0, cw_moved(r.slots[0]));
+    let page = PageQuery { before: false };
     {
         let s = &mut r.o.state.srcs[0];
         s.page = Some(page);
         s.fetching = true;
     }
-    land(&r.o.state, &r.o.adapter, r.slots[0], Some(built(r.slots[0], &[], vec![
-        shelf(r.slots[0], "Recently Added", "home.movies.recent", &["a4", "a5"])])));
+    land(&r.o.state, &r.o.adapter, r.slots[0], Some(r.page_answer(0)));
     pump(&mut r.o.state, &r.o.adapter, 0.0);
     assert!(r.o.state.srcs[0].staged.is_none(),
         "the window moved under the staged copy, whose rows would put it back");
@@ -465,7 +400,7 @@ fn many_cw(prefix: &'static str, newest: i64, n: usize) -> impl Fn(u16) -> Sourc
     move |slot| {
         let rks: Vec<String> = (0..n).map(|i| format!("{prefix}{i}")).collect();
         let cw: Vec<(i64, &str)> = rks.iter().enumerate().map(|(i, rk)| (newest - i as i64, rk.as_str())).collect();
-        built(slot, &cw, vec![shelf(slot, "Recently Added", "home.movies.recent", &["a1", "a2", "a3"])])
+        built(slot, &cw)
     }
 }
 
@@ -495,8 +430,9 @@ fn an_unrelated_edit_after_a_waiting_publish_leaves_the_published_deck_alone() {
     let deck = rks(&r.o.state, 0);
     r.stage(0, many_cw("n", 2000, 20)(r.slots[0]));
     assert!(!r.publish(true, Some(0), false).changed);
-    let sid0 = r.sid(0);
-    let _ = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at: ViewAt::leaf(sid0, "a2"), edit: ViewEdit::Watched(true) });
+    let sid1 = r.sid(1);
+    let outcome = run(&mut r.o.state, &r.o.adapter, HubsCmd::ApplyView { at: ViewAt::leaf(sid1, "q0"), edit: ViewEdit::Watched(true) });
+    assert!(outcome.changed, "premise: the edit republished");
     assert_eq!(rks(&r.o.state, 0), deck, "the edit republishes the deck it had, not the waiting read's share");
 }
 
@@ -508,17 +444,15 @@ fn a_page_ask_supersedes_a_deferred_quiet_read() {
         let s = &mut r.o.state.srcs[0];
         s.quiet = true;
         s.deferred = true; // the gate had no room for the quiet ask
-        s.page = Some(PageQuery { id: "home.movies.recent".into(), key: String::new(), start: 3, before: false,
-            hidden: Vec::new(), reload: false }); // …and then a page ask came for the same source
+        s.page = Some(PageQuery { before: false }); // …and then a page ask came for the same source
     }
     let (_, mut asked) = r.run(None, 0.0);
     assert_eq!(asked.len(), 1);
     assert!(asked[0].page_descriptor().is_some(), "the read that went out is the page read");
-    let landing = asked.remove(0).complete(Some(built(r.slots[0], &[], vec![
-        shelf(r.slots[0], "Recently Added", "home.movies.recent", &["a4", "a5"])])));
+    let landing = asked.remove(0).complete(Some(r.page_answer(0)));
     let _ = r.apply(&landing);
     let s = &r.o.state.srcs[0];
-    assert!(s.staged.is_none(), "a page's one-shelf answer is not a source's whole answer to stage");
+    assert!(s.staged.is_none(), "a page's lane-only answer is not a source's whole answer to stage");
     assert!(!s.quiet);
 }
 
@@ -526,15 +460,13 @@ fn a_page_ask_supersedes_a_deferred_quiet_read() {
 fn a_page_landing_that_dropped_the_staging_asks_the_quiet_read_again() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    r.stage(0, top_moved(r.slots[0]));
+    r.stage(0, cw_moved(r.slots[0]));
     {
         let s = &mut r.o.state.srcs[0];
-        s.page = Some(PageQuery { id: "home.movies.recent".into(), key: "k".into(), start: 3, before: false,
-            hidden: Vec::new(), reload: false });
+        s.page = Some(PageQuery { before: false });
         s.fetching = true;
     }
-    land(&r.o.state, &r.o.adapter, r.slots[0], Some(built(r.slots[0], &[], vec![
-        shelf(r.slots[0], "Recently Added", "home.movies.recent", &["a4", "a5"])])));
+    land(&r.o.state, &r.o.adapter, r.slots[0], Some(r.page_answer(0)));
     pump(&mut r.o.state, &r.o.adapter, 0.0);
     assert!(r.o.state.srcs[0].staged.is_none());
     let (_, asked) = r.run(None, 120.0);
@@ -550,8 +482,7 @@ fn a_quiet_ask_refused_for_the_sources_own_page_flight_is_owed() {
     {
         let s = &mut r.o.state.srcs[0];
         s.fetching = true;
-        s.page = Some(PageQuery { id: "home.movies.recent".into(), key: "k".into(), start: 3, before: false,
-            hidden: Vec::new(), reload: false });
+        s.page = Some(PageQuery { before: false });
     }
     assert!(r.quiet(0).is_empty(), "refused while the page read is out");
     {
@@ -568,8 +499,7 @@ fn another_sources_page_flight_does_not_block_a_quiet_ask() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(2);
     r.o.state.srcs[1].fetching = true;
-    r.o.state.srcs[1].page = Some(PageQuery { id: "home.theirs".into(), key: "k".into(), start: 3, before: false,
-        hidden: Vec::new(), reload: false });
+    r.o.state.srcs[1].page = Some(PageQuery { before: false });
     assert_eq!(r.quiet(0).len(), 1, "scrolling a row of one server must not silence the other's update");
 }
 
@@ -610,17 +540,20 @@ fn a_failed_quiet_read_backs_off_before_the_next() {
 fn a_metadata_only_change_commits_even_under_a_visible_home() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
-    let mut build = first_build(r.slots[0]);
-    build.shelves[1].total = 90; // "Top" now reports a longer listing; its cards are the same
+    let (published, mut build) = (r.rows(), first_build(r.slots[0]));
+    build.lane = deck::Lane::preview("c1", "c3", 3, 90, false);
     r.stage(0, build);
     let gen = r.o.state.catalog_gen;
-    assert!(r.publish(true, Some(2), false).changed, "nothing on screen moves, so nothing waits");
+    assert!(!hubs(&r.o.state)[0].more, "premise: the row ended at its last card");
+    assert!(r.publish(true, Some(0), true).changed, "nothing on screen moves, so nothing waits");
     assert_eq!(r.o.state.catalog_gen, gen.wrapping_add(1));
+    assert_eq!(r.rows(), published, "the same cards");
+    assert!(hubs(&r.o.state)[0].more, "with more behind them now");
     assert!(r.o.state.srcs[0].staged.is_none());
 }
 
 #[test]
-fn nothing_staged_is_known_without_a_scope() {
+fn has_staged_says_whether_an_answer_is_waiting() {
     let _g = plx_base::testlock::serial();
     let mut r = rig(1);
     assert!(!has_staged(&r.o.state));

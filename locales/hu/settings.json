@@ -38,10 +38,10 @@
   "settings.retry": "Újra",
   "settings.onboard.failed": "A könyvtárak nem tölthetők be",
   "settings.onboard.failed_reason": "Ellenőrizze a kapcsolatot, majd próbálja újra.",
-  "settings.onboard.copy": "Válassza ki, mely könyvtárak jelenjenek meg a TV-n. A kedvencek töltik meg a Kezdőlap sorait és a Könyvtár lapjait; a Beállításokban az összes elérhető könyvtárat megtalálja.",
+  "settings.onboard.copy": "Válassza ki, mely könyvtárak jelenjenek meg a TV-n. A kedvencek az oldalsó menüben láthatók; a Kezdőlap „Megtekintés folytatása” sora minden könyvtárat tartalmaz. A Beállításokban az összes elérhető könyvtárat megtalálja.",
   "settings.onboard.shared": {
-    "one": "{names} könyvtárakat osztott meg Önnel. Válassza ki a kedvenceit – ezeket mutatja a Kezdőlap és a Könyvtár, és bármikor módosíthatja őket a Beállításokban.",
-    "other": "{names} könyvtárakat osztottak meg Önnel. Válassza ki a kedvenceit – ezeket mutatja a Kezdőlap és a Könyvtár, és bármikor módosíthatja őket a Beállításokban."
+    "one": "{names} könyvtárakat osztott meg Önnel. Válassza ki a kedvenceit – ezeket mutatja az oldalsó menü, és bármikor módosíthatja őket a Beállításokban.",
+    "other": "{names} könyvtárakat osztottak meg Önnel. Válassza ki a kedvenceit – ezeket mutatja az oldalsó menü, és bármikor módosíthatja őket a Beállításokban."
   },
   "settings.onboard.names": "{names} és {last}",
   "settings.language.title": "Nyelv",

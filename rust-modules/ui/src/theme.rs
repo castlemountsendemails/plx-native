@@ -461,9 +461,8 @@ pub const MENU_SHADOW_BLUR: f32 = 30.0;
 /// seconds at a time. `UltraThin`'s zero restores the single fetch exactly, which is what the tab
 /// track takes.
 ///
-/// **The track's frost is NOT read from here** and cannot be: it is solved every frame against the
-/// ground so its labels clear their contrast (`widgets::track_alpha_for`). The track takes this
-/// scale only for its sample radius. Everything else — panels, sheets, the loading capsule — takes
+/// The standing capsules (the account chip, the hold hint) take this scale only for its sample
+/// radius and carry their own scrim. Everything else (panels, sheets, the loading capsule) takes
 /// both halves.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Material {
@@ -722,7 +721,7 @@ pub const fn scrim_black(a: f32) -> [f32; 4] {
 /// [`TINT`] `= 0`.
 pub mod underlay {
     /// A compact menu beside the thing it is about (the card menu, the Library's Sort/Filter
-    /// and "+N" menus, the Watchlist's options, the profile menu): most of the page stays readable, so the dim only separates the panel from it. 0.30 is
+    /// menu, the Watchlist's options, the profile menu): most of the page stays readable, so the dim only separates the panel from it. 0.30 is
     /// the glass menus' 30% scrim (boards `WatchlistOptions` / `HoldMenu`), down from 0.34.
     pub const DIM_COMPACT: f32 = 0.30;
     /// A read-only or picker panel in the middle of the frame (*Also available*, *About*,
@@ -1008,7 +1007,7 @@ pub const GLASS_RIM_LIGHT: [f32; 4] = with_a(WHITE, 0.28);
 /// where the ramp flattens into [`GLASS_RIM_LIGHT`] and there is no travel at all — matches the
 /// look slightly better and the number slightly worse; the extra tenth is kept because this is a
 /// television seen from three metres, and it is the case where the ground is BRIGHT that the ramp
-/// was built for. `/tmp/plxnative-rimmax` sweeps it without a rebuild.
+/// was built for.
 ///
 /// (`line/face` stays far from the reference at every rung, and that is NOT this constant's to fix:
 /// our face is 50 where theirs is 89, which is the density policy, not the edge.)
@@ -1078,69 +1077,14 @@ pub const TAB_TRACK_BOT: [f32; 4] = scrim_black(TAB_TRACK_A_BOT);
 /// which a neutral frost leaves swimming. So it takes a black scrim pair rather than the panel
 /// family's greys — the design system's `--glass-track-top`/`-bot`, the two stops on the existing
 /// ramp nearest the .38/.46 this was first built with.
-///
-/// **These are the FLOOR of a range, not a fixed pair** — [`crate::widgets::track_alpha_for`]
-/// solves the weight per frame from what is actually behind the bar, and this is where it starts.
-///
-/// They were a fixed pair for one afternoon and could not be: both the .38/.46 they were derived
-/// from and the .34/.50 recorded here were tuned against a render that darkened TWICE — the direct
-/// source pass drew the flat track into the glass track's own backdrop (`widgets::draw_tab_row`
-/// holds the account of it), so a nominal .42 was landing at an effective ~.87 and every legibility
-/// judgement was made on the wrong picture. With that fixed the material became honest and the
-/// numbers stopped being enough. Against the worst artwork a hero can be — white — the ground is
-/// `1 - a`, and [`TEXT_TERTIARY`] over it:
-///
-/// | a | contrast | | a | contrast |
-/// |---|---|---|---|---|
-/// | .34 | 1.21 | | .62 | 2.17 |
-/// | .50 | 1.39 | | .67 | 2.64 |
-/// | .56 | 1.73 | | **.72** | **3.23** |
-///
-/// The bar is **3:1** — the same one `widgets`' ground test holds an ambient wash to, and the same
-/// arithmetic that put [`SCRIM_TEXT_A`] and [`TAB_TRACK_A_TOP`] at .72 in the first place. Read as a
-/// CONSTANT that table says the first legal density is the flat track's own, because **a blur
-/// removes DETAIL, not brightness**: a quarter-res Kawase of a white poster is still white. That was
-/// the verdict for a day, and it is the right verdict for a constant.
-///
-/// **The premise was the mistake.** A hero is one picture at a time, not every picture at once, so
-/// the density does not have to survive the worst one — it has to survive THIS one. Solved per
-/// frame it sits here on a dark backdrop and walks up the table only as far as the ground makes it,
-/// which on a bright hero measured .562 and on most heroes is this floor. The ink never moves,
-/// which is what the row's hierarchy is made of.
 pub const TAB_GLASS_TOP: [f32; 4] = scrim_black(0.20);
-/// **The material's LIGHT FLOOR — the amount of itself the glass shows where the page shows
-/// nothing.** Two numbers, both measured against the real thing rather than chosen.
-///
-/// A black scrim can only ever subtract, and at the bottom of the range there is nothing left to
-/// subtract from: over a page at L\*0 the bar's face measures exactly the page — 0% Weber — and the
-/// whole container is carried by one pixel of rim. Over L\*20 it is 28% and darker. The system
-/// container this material is answering does the opposite: measured on the real macOS 26 tab bar
-/// over a near-black page, .071 → .098, **+38% Weber and LIGHTER**. Its edge, meanwhile, is one
-/// antialiased pixel with no rim at all on any ground — it does not need one, because the material
-/// separates itself.
-///
-/// So the material gets a diffuse component, and this is the one number behind it: **the darkest
-/// the glass itself may be, in absolute sRGB, however dark the page gets.** It is a floor, not a
-/// target — the scrim keeps doing all the separating it can, and this only catches the bottom. A
-/// page brighter than the floor takes no lift at all, so every ordinary hero is untouched bit for
-/// bit; `crate::widgets::track_lift` is the rule and records the two shapes that were tried
-/// first and why they were worse.
-///
-/// **This is not the light polarity coming back.** That was a second MATERIAL — a white scrim with
-/// dark ink and a crossover to hunt — and it was deleted with the argument that a bar is one
-/// surface. This is one surface still: same ink, same solve, same scrim, with a floor under how
-/// dark the glass itself is allowed to get.
-pub const TAB_GLASS_LIFT_FLOOR: f32 = 0.045;
 /// The glass track's bottom stop — see [`TAB_GLASS_TOP`].
 pub const TAB_GLASS_BOT: [f32; 4] = scrim_black(0.36);
 /// The standing **hold hint's** glass scrim, top stop — the tab track's own material at a FIXED weight.
 ///
-/// The track solves its weight every frame from a readback of what is behind it ([`TAB_GLASS_TOP`],
-/// `widgets::track_alpha_for`); the hint stands over whatever shelf happens to be under it and takes no
-/// readback, so it cannot solve and has to carry the weight the solve would worst-case to. That is
-/// the track's measured ask over the brightest real hero in the rotation, **.603** (recorded with
-/// the track's density ceiling just below), at which its tertiary-or-brighter ink clears the
-/// room's contrast bar on any real poster. It is a limit, not a taste: lighter and the
+/// The hint stands over whatever shelf happens to be under it and takes no readback, so it carries
+/// the weight measured over the brightest real hero in the rotation, **.603**, at which its
+/// tertiary-or-brighter ink clears the room's contrast bar on any real poster. It is a limit, not a taste: lighter and the
 /// label swims over white artwork, heavier and there is nothing left to see through.
 pub const HINT_GLASS_TOP: [f32; 4] = scrim_black(0.60);
 /// The hold hint's glass scrim, bottom stop: [`TAB_TRACK_TOP`]'s weight, the flat track's own, so
@@ -1151,27 +1095,6 @@ pub const HINT_GLASS_BOT: [f32; 4] = TAB_TRACK_TOP;
 /// the same material and FADES it in with its unfurl (`scrim_black(A * e)`) — one material and one
 /// pair of weights whether it is painted at full strength or on the way in, which is what keeps the
 /// chip's capsule and the tab track reading as one band on the top chrome line.
-/// **The ceiling is a LIMIT, not a policy, and the ladder that went looking for a policy here found
-/// nothing to change.** Swept on the television over five grounds (.72/.55/.42/.32) and then read
-/// back out of the app's own `track_ground` line rather than off the pixels, which is what settled
-/// it: fully eased, the solve asks for **.252** over a flat L\*55 ground, **.550** over L\*85 and
-/// **.603** over the brightest real hero in the rotation (L\*95.7, span 69.8). It does not reach .72
-/// on anything, so lowering the ceiling toward it changes nothing at all until the ceiling drops
-/// BELOW what the solve wants — at which point what is being cut is the labels' contrast, not the
-/// material's weight.
-///
-/// **Two measurements of this bar were wrong before this one and are worth naming**, because both
-/// are easy to repeat. Reading the page from BELOW the bar samples a brighter part of the hero and
-/// reported −52% Weber; capturing 3 s after a `pat:` change catches the density mid-travel and
-/// reported swings of 30 codes between rungs that are in truth identical. Settled and referenced to
-/// the page directly above it, this bar sits at **−15% Weber** on that hero, against the macOS 26
-/// tab bar's −27% on its own page — i.e. ours is CLOSER to its backdrop than the reference is to
-/// its own, which is the opposite of the story these numbers were first told to support.
-///
-/// So the constant stays where it was. `/tmp/plxnative-trackmax` sweeps it, and the honest way to
-/// make this bar lighter is [`super::widgets::TRACK_INK_CONTRAST`] — the 4:1 promise is what puts
-/// the density where it is, and `the_lift_never_spends_the_labels_contrast` marks the boundary: the
-/// guarantee survives a ceiling of .62 and dies at .60.
 pub const TAB_TRACK_A_TOP: f32 = 0.72;
 /// See [`TAB_TRACK_A_TOP`].
 pub const TAB_TRACK_A_BOT: f32 = 0.82;

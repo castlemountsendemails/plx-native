@@ -20,7 +20,7 @@
 //! remember it, and nothing in this module touches a timeline, a stop or a resume point.
 
 use super::client::{pms_headers, Client, QueryBuilder};
-use super::identity::{device_name, DEVICE};
+use super::identity::{device, device_name};
 use plx_net::net::StreamEnd;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -373,7 +373,7 @@ impl Client {
             format!("X-Plex-Version: {}", self.version),
             format!("X-Plex-Platform: {}", self.platform),
             format!("X-Plex-Platform-Version: {}", super::identity::platform_version()),
-            format!("X-Plex-Device: {DEVICE}"),
+            format!("X-Plex-Device: {}", device()),
             format!("X-Plex-Device-Name: {}", device_name()),
         ]
     }

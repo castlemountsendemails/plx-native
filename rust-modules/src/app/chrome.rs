@@ -600,6 +600,65 @@ mod tests {
         }
     }
 
+    fn shared_directory(sources: &[(&str, &str, SourceState, Option<plx_plex::plex::probe::Location>)],
+        libraries: &[(usize, &str)]) -> DirectorySnapshot {
+        let sid = |src: usize| plx_plex::plex::ServerId::from_raw(src as u16);
+        DirectorySnapshot::fixture_with_sources(7, 0,
+            sources.iter().enumerate().map(|(src, &(name, handle, state, tier))| (sid(src),
+                plx_data::browse::SrcGroup { name: name.into(), handle: handle.into(), state, tier })).collect(),
+            libraries.iter().enumerate().map(|(i, &(src, title))| SectionView {
+                sid: Some(sid(src)), key: i as i64 + 1, kind: SecKind::Movie,
+                row: SrcRow { section: i, src, title: title.to_owned(), pinned: true, ..Default::default() },
+            }).collect())
+    }
+
+    fn favorites_on_the_rail(directory: &DirectorySnapshot) -> Vec<(u32, String)> {
+        rail_items(directory.view(), "", "", false, directory.view().favorite_order()).iter()
+            .filter(|item| widgets::library_of_tab_key(item.key).is_some())
+            .map(|item| (item.key, item.label.to_str().unwrap().to_owned())).collect()
+    }
+
+    #[test]
+    fn every_connection_tier_and_source_state_draws_the_same_favorites() {
+        use plx_plex::plex::probe::Location;
+        for tier in [None, Some(Location::Local), Some(Location::Remote), Some(Location::Relay)] {
+            for state in [SourceState::NotProbed, SourceState::Reachable, SourceState::Unauthorized,
+                SourceState::Unreachable, SourceState::InsecureOnly] {
+                let own = ("Cinema server", "", state, tier);
+                let shared = ("Home cinema", "friend", state, tier);
+                assert_eq!(favorites_on_the_rail(&shared_directory(&[own], &[(0, "Movies A")])),
+                    [(widgets::tab_key_library(0), "MOVIES A".to_owned())], "tier={tier:?} state={state:?}");
+                assert_eq!(favorites_on_the_rail(&shared_directory(&[own, shared], &[(0, "Movies A"), (1, "Movies B")])),
+                    [(widgets::tab_key_library(0), "MOVIES A".to_owned()), (widgets::tab_key_library(1), "MOVIES B".to_owned())],
+                    "tier={tier:?} state={state:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn ownership_does_not_change_how_many_favorites_are_drawn() {
+        for (label, roster) in [
+            ("one owned source", vec![("Cinema server", "")]),
+            ("one borrowed source", vec![("Friend's cinema", "friend")]),
+            ("two owned sources", vec![("Cinema server", ""), ("Home cinema", "")]),
+            ("own + borrowed", vec![("Cinema server", ""), ("Friend's cinema", "friend")]),
+        ] {
+            let sources: Vec<_> = roster.iter().map(|&(name, handle)| (name, handle, SourceState::Reachable, None)).collect();
+            assert_eq!(favorites_on_the_rail(&shared_directory(&sources, &[(0, "Movies")])).len(), 1, "{label}: one favorite");
+            let last = sources.len() - 1;
+            assert_eq!(favorites_on_the_rail(&shared_directory(&sources, &[(0, "Movies"), (last, "Kids")])).len(), 2, "{label}: two favorites");
+        }
+    }
+
+    #[test]
+    fn an_unreachable_favorite_stays_on_the_rail_and_still_opens() {
+        let directory = shared_directory(&[("Cinema server", "", SourceState::Reachable, None),
+            ("Friend's cinema", "friend", SourceState::Unreachable, None)], &[(0, "Movies"), (1, "Kids")]);
+        assert_eq!(favorites_on_the_rail(&directory),
+            [(widgets::tab_key_library(0), "MOVIES".to_owned()), (widgets::tab_key_library(1), "KIDS".to_owned())]);
+        assert!(matches!(HomeTab::of_rail_key(widgets::tab_key_library(1)), Some(HomeTab::Library(1))));
+    }
+
     #[test]
     fn same_named_favorites_carry_their_server() {
         let directory = directory(&[(SecKind::Movie, "Movies", true), (SecKind::Movie, "Movies", true)]);

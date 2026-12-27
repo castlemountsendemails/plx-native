@@ -2,7 +2,7 @@
 //! Focus is seeded, then ordinary navigation keys drive measured motion. No media
 //! activation or Plex viewing-history write is performed.
 use crate::app::{bridge::Bridge, App};
-use plx_screens::registry::{AppArg, HomeCmd, LibraryCmd};
+use plx_screens::registry::{AppArg, LibraryCmd};
 use plx_ui::card_motion_metrics::{self as metrics, Stats};
 
 // The mock warm window demanded more than 8 MiB (persistent 44/50 ready probes).
@@ -22,14 +22,12 @@ fn pressure_ceiling(window_bytes: usize) -> usize {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Mode { Settle, Eviction, Dive }
+enum Mode { Settle, Eviction }
 impl Mode {
-    fn word(self) -> &'static str { match self { Self::Settle => "settle", Self::Eviction => "eviction", Self::Dive => "dive" } }
+    fn word(self) -> &'static str { match self { Self::Settle => "settle", Self::Eviction => "eviction" } }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Target { Library(usize), GridSeed(usize), Grid, Hero }
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Stage { name: &'static str, target: Target, seed: bool, handoff_snap: Option<f32>, sweep: Option<(usize, usize)>, min_ms: u32, max_ms: u32, needs_art: bool }
+struct Stage { name: &'static str, row: usize, seed: bool, sweep: Option<(usize, usize)>, min_ms: u32, max_ms: u32, needs_art: bool }
 impl Stage {
     fn sweep_row(self, elapsed: u32) -> Option<usize> {
         self.sweep.map(|(from, to)| {
@@ -42,13 +40,13 @@ impl Stage {
         if elapsed < self.min_ms || !ready && elapsed < self.max_ms { None } else { Some(ready) }
     }
 }
-const fn hold(name: &'static str, target: Target, seed: bool) -> Stage {
-    Stage { name, target, seed, handoff_snap: None, sweep: None, min_ms: 900, max_ms: 8000, needs_art: true }
+const fn hold(name: &'static str, row: usize, seed: bool) -> Stage {
+    Stage { name, row, seed, sweep: None, min_ms: 900, max_ms: 8000, needs_art: true }
 }
 /// A fast sweep of whole rows at one remote-repeat per row, then a grace for its last command.
 const fn sweep(name: &'static str, from: usize, to: usize) -> Stage {
     let rows = if from <= to { to - from } else { from - to } as u32;
-    Stage { name, target: Target::Library(from), seed: false, handoff_snap: None, sweep: Some((from, to)),
+    Stage { name, row: from, seed: false, sweep: Some((from, to)),
         min_ms: rows * ROW_MS, max_ms: rows * ROW_MS + SWEEP_GRACE_MS, needs_art: false }
 }
 
@@ -57,35 +55,22 @@ const fn sweep(name: &'static str, from: usize, to: usize) -> Stage {
 // moves the targets in to rows and columns that exist.
 const SETTLE_END_ROW: usize = 18;
 const EVICTION_END_ROW: usize = 12;
-const DIVE_COL: usize = 11;
 /// One remote key-repeat per row: the sweep's pace, whatever its length.
 const ROW_MS: u32 = 125;
 /// How long after a sweep's last row its endpoint command may take to land.
 const SWEEP_GRACE_MS: u32 = 1000;
-/// The retained-offset bar `tests/poster_gate.py` grades the dive by (`shelf_end_px < 1000`).
-/// Mirrored here so a shelf too short to reach it is refused up front and by name, instead of
-/// failing later as though the renderer had regressed.
-const DIVE_MIN_OFFSET_PX: f32 = 1000.0;
-
-/// What the booted catalog lets a scene address.
+/// The Library grid the scene booted into: its rows, and how many rows one screenful spans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Content {
-    /// The Library grid: its rows, and how many rows one screenful spans.
-    Grid { rows: usize, per_screen: usize },
-    /// Home shelf 0 — the one the hero's DOWN door lands on — and its card count.
-    Shelf { cards: usize },
-}
+struct Content { rows: usize, per_screen: usize }
 
 /// The catalog is too small for the scene to prove its property at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Unfit { what: &'static str, have: usize, need: usize }
 
-fn plan_for(mode: Mode, content: Content) -> Result<Vec<Stage>, Unfit> {
-    match (mode, content) {
-        (Mode::Settle, Content::Grid { rows, per_screen }) => settle_plan(rows, per_screen),
-        (Mode::Eviction, Content::Grid { rows, per_screen }) => eviction_plan(rows, per_screen),
-        (Mode::Dive, Content::Shelf { cards }) => dive_plan(cards),
-        _ => Err(Unfit { what: "content", have: 0, need: 1 }),
+fn plan_for(mode: Mode, Content { rows, per_screen }: Content) -> Result<Vec<Stage>, Unfit> {
+    match mode {
+        Mode::Settle => settle_plan(rows, per_screen),
+        Mode::Eviction => eviction_plan(rows, per_screen),
     }
 }
 
@@ -95,7 +80,7 @@ fn plan_for(mode: Mode, content: Content) -> Result<Vec<Stage>, Unfit> {
 fn settle_plan(rows: usize, per_screen: usize) -> Result<Vec<Stage>, Unfit> {
     let end = SETTLE_END_ROW.min(rows.saturating_sub(1));
     if end < per_screen { return Err(Unfit { what: "library-rows", have: rows, need: per_screen + 1 }); }
-    Ok(vec![hold("warm", Target::Library(0), true), sweep("move", 0, end), hold("settle", Target::Library(end), false)])
+    Ok(vec![hold("warm", 0, true), sweep("move", 0, end), hold("settle", end, false)])
 }
 
 /// Warm three windows — the head, a middle row and the deepest row available (at most 12) — under
@@ -106,52 +91,9 @@ fn eviction_plan(rows: usize, per_screen: usize) -> Result<Vec<Stage>, Unfit> {
     let mid = end.div_ceil(2);
     if mid < per_screen || mid >= end { return Err(Unfit { what: "library-rows", have: rows, need: 2 * per_screen }); }
     Ok(vec![
-        hold("warm", Target::Library(0), true), hold("seed1", Target::Library(mid), true), hold("seed2", Target::Library(end), true),
-        sweep("reverse", end, 0), hold("settle", Target::Library(0), false),
+        hold("warm", 0, true), hold("seed1", mid, true), hold("seed2", end, true),
+        sweep("reverse", end, 0), hold("settle", 0, false),
     ])
-}
-
-/// Where seating column `col` of an `n`-card Home shelf scrolls it, from rest: the same minimal
-/// reveal the shelf's own spring steers to.
-fn shelf_offset(col: usize, n: usize) -> f32 {
-    use plx_ui::cards::{scroll_into_view, RowStyle};
-    let s = RowStyle::HOME;
-    scroll_into_view(0.0, col, n, s.w, s.gap, plx_ui::consts::SCR_W - 2.0 * s.margin_x)
-}
-
-/// Warm Home shelf 0 at its deepest card (at most column 11), go up to the hero, and dive back. The
-/// shelf holds that offset through all of it and the dive does not scale it, so the cards move by the
-/// page's vertical travel alone; the offset is there for the grader to hold the shelf spring still.
-fn dive_plan(cards: usize) -> Result<Vec<Stage>, Unfit> {
-    let col = DIVE_COL.min(cards.saturating_sub(1));
-    if cards == 0 || shelf_offset(col, cards) < DIVE_MIN_OFFSET_PX {
-        let need = (1..=DIVE_COL + 1).find(|&n| shelf_offset(DIVE_COL.min(n - 1), n) >= DIVE_MIN_OFFSET_PX).unwrap_or(DIVE_COL + 1);
-        return Err(Unfit { what: "home-shelf0-cards", have: cards, need });
-    }
-    Ok(vec![
-        hold("warm", Target::GridSeed(col), true),
-        Stage { name: "hero", target: Target::Hero, seed: false, handoff_snap: None, sweep: None, min_ms: 1600, max_ms: 6000, needs_art: false },
-        // Hand off while the dive is still moving, so the natural deceleration and
-        // resulting requests/uploads belong to settle.
-        Stage { name: "dive", target: Target::Grid, seed: false, handoff_snap: Some(0.9), sweep: None, min_ms: 0, max_ms: 4000, needs_art: false },
-        hold("settle", Target::Grid, false),
-    ])
-}
-
-#[derive(Clone, Copy)]
-struct Witness {
-    snap_begin: f32, snap_end: f32,
-    first: f32, last: f32, min: f32, max: f32, max_velocity: f32,
-}
-impl Witness {
-    fn new([snap, x, velocity]: [f32; 3]) -> Self {
-        Self { snap_begin: snap, snap_end: snap, first: x, last: x, min: x, max: x, max_velocity: velocity.abs() }
-    }
-    fn observe(&mut self, [snap, x, velocity]: [f32; 3]) {
-        self.snap_end = snap; self.last = x;
-        self.min = self.min.min(x); self.max = self.max.max(x);
-        self.max_velocity = self.max_velocity.max(velocity.abs());
-    }
 }
 
 #[derive(Default)]
@@ -161,7 +103,6 @@ pub(crate) struct Scene {
     stage: usize,
     started: Option<u32>,
     finished: bool,
-    witness: Option<Witness>,
     /// Derived once, from the catalog the scene actually booted into; empty until it has rows.
     plan: Vec<Stage>,
     /// The texture LRU clock taken after the previous `advance`, i.e. before that iteration's draws.
@@ -174,27 +115,17 @@ pub(crate) struct Scene {
 impl Scene {
     fn plan(&self) -> &[Stage] { &self.plan }
     /// What the catalog on screen lets this scene address, once it has arrived.
-    fn content(app: &App, mode: Mode) -> Option<Content> {
-        match mode {
-            Mode::Settle | Mode::Eviction => Bridge::library_grid_extent(&app.pages)
-                .map(|(rows, per_screen)| Content::Grid { rows, per_screen }),
-            Mode::Dive => app.bridge.home_shelf_len(&app.pages, 0).filter(|&cards| cards > 0)
-                .map(|cards| Content::Shelf { cards }),
-        }
+    fn content(app: &App) -> Option<Content> {
+        Bridge::library_grid_extent(&app.pages).map(|(rows, per_screen)| Content { rows, per_screen })
     }
     /// Size the plan to the catalog, or refuse by name a catalog too small to prove anything.
     /// Returns false while the plan cannot run (content not arrived yet, or refused).
     fn derive(&mut self, app: &App, mode: Mode) -> bool {
         if !self.plan.is_empty() { return true; }
-        let Some(content) = Self::content(app, mode) else { return false };
+        let Some(content) = Self::content(app) else { return false };
         match plan_for(mode, content) {
             Ok(plan) => {
-                let targets: Vec<String> = plan.iter().map(|stage| match stage.target {
-                    Target::Library(row) => format!("{}@row{row}", stage.name),
-                    Target::GridSeed(col) => format!("{}@col{col}", stage.name),
-                    Target::Grid => format!("{}@grid", stage.name),
-                    Target::Hero => format!("{}@hero", stage.name),
-                }).collect();
+                let targets: Vec<String> = plan.iter().map(|stage| format!("{}@row{}", stage.name, stage.row)).collect();
                 plx_base::eventlog::log(&format!("poster-gate: kind={} phase=planned content={content:?} stages={}", mode.word(), targets.join(",")));
                 self.plan = plan;
                 true
@@ -210,7 +141,7 @@ impl Scene {
         if self.checked { return; }
         self.checked = true;
         self.mode = match plx_base::devtrig::read("postergate").as_deref().map(str::trim) {
-            Some("settle") => Some(Mode::Settle), Some("eviction") => Some(Mode::Eviction), Some("dive") => Some(Mode::Dive), _ => None,
+            Some("settle") => Some(Mode::Settle), Some("eviction") => Some(Mode::Eviction), _ => None,
         };
         if let Some(mode) = self.mode {
             metrics::arm();
@@ -222,43 +153,19 @@ impl Scene {
             plx_base::eventlog::log(&format!("poster-gate: kind={} phase=armed budget_mib={}", mode.word(), if mode == Mode::Settle { plx_ui::tex::TEX_RESIDENT_BYTES_MAX >> 20 } else { PRESSURE_MIB }));
         }
     }
-    fn positioned(app: &App, target: Target) -> bool {
-        match target {
-            Target::Library(row) => Bridge::library_grid_position(&app.pages).is_some_and(|(r, _)| r == row),
-            Target::GridSeed(col) => app.bridge.home_grid_position(&app.pages) == Some((0, col)),
-            Target::Grid => app.bridge.home_grid_position(&app.pages).is_some_and(|(row, _)| row == 0),
-            Target::Hero => !app.bridge.home_grid_focused(&app.pages) && app.bridge.home_snap_target(&app.pages) == 0.0,
-        }
+    fn positioned(app: &App, row: usize) -> bool {
+        Bridge::library_grid_position(&app.pages).is_some_and(|(r, _)| r == row)
     }
-    fn drive(app: &mut App, target: Target, seed: bool, now: u32) {
-        if Self::positioned(app, target) { return; }
+    fn drive(app: &mut App, row: usize, seed: bool, now: u32) {
+        if Self::positioned(app, row) { return; }
         if seed {
-            match target {
-                Target::Library(row) => Bridge::library_command(&mut app.pages, LibraryCmd::FocusGrid { row, col: 0 }),
-                Target::GridSeed(col) => { app.bridge.home_command(HomeCmd::FocusGrid { row: 0, col }); }
-                // A plan never seeds its settling grid target; the dive reaches it by key.
-                Target::Grid => {}
-                Target::Hero => { app.bridge.home_command(HomeCmd::Hero); }
-            }
+            Bridge::library_command(&mut app.pages, LibraryCmd::FocusGrid { row, col: 0 });
             return;
         }
         use plx_machine::machine::{Key, Tick};
-        let key = match target {
-            Target::Library(row) => Bridge::library_grid_position(&app.pages)
-                .map(|(current, _)| if current < row { Key::Down } else { Key::Up }),
-            Target::Grid | Target::GridSeed(_) => (!app.bridge.home_grid_focused(&app.pages)).then_some(Key::Down),
-            Target::Hero => app.bridge.home_grid_focused(&app.pages).then_some(Key::Up),
-        };
-        if let Some(key) = key {
+        if let Some((current, _)) = Bridge::library_grid_position(&app.pages) {
+            let key = if current < row { Key::Down } else { Key::Up };
             app.inputs.extend(crate::app::bridge::script_key(key, Tick { ms: now, dt_us: 0 }));
-        }
-    }
-    fn reached(app: &App, target: Target) -> bool {
-        Self::positioned(app, target) && match target {
-            Target::Library(_) => true,
-            Target::GridSeed(_) | Target::Grid => app.bridge.home_motion_witness(&app.pages)
-                .is_some_and(|[snap, _, v]| snap >= 0.99 && v.abs() <= 1.0),
-            Target::Hero => app.bridge.home_motion_witness(&app.pages).is_some_and(|[snap, _, _]| snap <= 0.01),
         }
     }
     fn start_stage(&mut self, now: u32) -> u32 {
@@ -270,7 +177,6 @@ impl Scene {
     fn finish_stage(&mut self, now: u32) {
         self.stage += 1;
         self.started = None;
-        self.witness = None;
         if self.stage == self.plan().len() {
             // The final report includes the last completed present. Later draws
             // are outside this finite scene; there is no successor to reset for.
@@ -288,27 +194,19 @@ impl Scene {
         self.arm();
         let Some(mode) = self.mode else { return };
         if self.finished { return; }
-        let route_ok = matches!((mode, app.route()), (Mode::Dive, AppArg::Home) | (Mode::Settle | Mode::Eviction, AppArg::Library));
-        if !route_ok || !self.derive(app, mode) { return; }
+        if !matches!(app.route(), AppArg::Library) || !self.derive(app, mode) { return; }
         let stage = self.plan()[self.stage];
         let start = self.start_stage(now);
         let elapsed = now.wrapping_sub(start);
-        if mode == Mode::Dive {
-            if let Some(sample) = app.bridge.home_motion_witness(&app.pages) {
-                self.witness.get_or_insert_with(|| Witness::new(sample)).observe(sample);
-            }
-        }
-        let target = stage.sweep_row(elapsed).map_or(stage.target, Target::Library);
+        let row = stage.sweep_row(elapsed).unwrap_or(stage.row);
         // Seed only warm windows. All measured movement and the final natural
         // settle follow the same key path as a remote; reseating would jump scroll.
-        Self::drive(app, target, stage.seed, now);
+        Self::drive(app, row, stage.seed, now);
         let stats = metrics::snapshot();
-        let reached = stage.handoff_snap.map_or_else(|| Self::reached(app, target), |threshold|
-            Self::positioned(app, target) && app.bridge.home_motion_witness(&app.pages)
-                .is_some_and(|[snap, _, _]| snap >= threshold));
+        let reached = Self::positioned(app, row);
         let Some(ready) = stage.completion(elapsed, reached, stats.full()) else { return };
         let window = self.drawn_bytes / plx_ui::tex::render_area();
-        report(mode.word(), stage.name, elapsed, stats, ready, self.witness, window);
+        report(mode.word(), stage.name, elapsed, stats, ready, window);
         if !ready {
             self.finished = true;
             plx_base::eventlog::log(&format!("poster-gate: kind={} phase=failed reason=target-or-art", mode.word()));
@@ -324,14 +222,11 @@ impl Scene {
         self.finish_stage(now);
     }
 }
-fn report(kind: &str, phase: &str, ms: u32, s: Stats, complete: bool, witness: Option<Witness>, window: usize) {
-    let w = witness.unwrap_or(Witness::new([0.0; 3]));
-    plx_base::eventlog::log(&format!("poster-gate: kind={kind} phase={phase} ms={ms} frames={} draws={} ready={} moving={} moving_frames={} moving_ms={} unknown={} requested={} requested_moving={} refused_new={} refused_evicted={} refused_retry={} rearmed={} uploads={} lost={} last_draws={} last_ready={} complete={} snap_begin_milli={} snap_end_milli={} shelf_start_px={} shelf_end_px={} shelf_span_px={} shelf_v_milli={} window_kib={} resident_kib={}",
+fn report(kind: &str, phase: &str, ms: u32, s: Stats, complete: bool, window: usize) {
+    plx_base::eventlog::log(&format!("poster-gate: kind={kind} phase={phase} ms={ms} frames={} draws={} ready={} moving={} moving_frames={} moving_ms={} unknown={} requested={} requested_moving={} refused_new={} refused_evicted={} refused_retry={} rearmed={} uploads={} lost={} last_draws={} last_ready={} complete={} window_kib={} resident_kib={}",
         s.frames, s.draws, s.ready, s.moving, s.moving_frames, s.moving_last_ms.wrapping_sub(s.moving_first_ms), s.unknown,
         s.requested, s.requested_moving, s.refused_new, s.refused_evicted, s.refused_retry, s.rearmed, s.uploads, s.lost, s.last_draws, s.last_ready, complete as u8,
-        (w.snap_begin * 1000.0).round() as i32, (w.snap_end * 1000.0).round() as i32,
-        w.first.round() as i32, w.last.round() as i32, (w.max - w.min).round() as i32,
-        (w.max_velocity * 1000.0).round() as i32, window >> 10, (plx_ui::tex::resident_bytes() / plx_ui::tex::render_area()) >> 10));
+        window >> 10, (plx_ui::tex::resident_bytes() / plx_ui::tex::render_area()) >> 10));
 }
 pub(crate) fn tick(app: &mut App, now: u32) {
     let mut scene = std::mem::take(&mut app.scenarios.poster_gate);
@@ -362,12 +257,11 @@ mod tests {
     }
     /// A catalog at least as large as every cap: the plans the scenes were written against.
     fn large(mode: Mode) -> Vec<Stage> {
-        let content = if mode == Mode::Dive { Content::Shelf { cards: 20 } } else { Content::Grid { rows: 26, per_screen: 3 } };
-        plan_for(mode, content).unwrap()
+        plan_for(mode, Content { rows: 26, per_screen: 3 }).unwrap()
     }
     #[test]
     fn every_phase_owns_its_handoff_draw_before_the_next_tick() {
-        for mode in [Mode::Settle, Mode::Eviction, Mode::Dive] {
+        for mode in [Mode::Settle, Mode::Eviction] {
             let mut scene = Scene { checked: true, mode: Some(mode), plan: large(mode), ..Scene::default() };
             for stage in 0..scene.plan().len() - 1 {
                 scene.stage = stage;
@@ -393,7 +287,7 @@ mod tests {
     }
     #[test]
     fn final_phase_keeps_its_last_present_and_does_not_arm_another_phase() {
-        let mut scene = Scene { checked: true, mode: Some(Mode::Dive), plan: large(Mode::Dive), ..Scene::default() };
+        let mut scene = Scene { checked: true, mode: Some(Mode::Settle), plan: large(Mode::Settle), ..Scene::default() };
         scene.stage = scene.plan().len() - 1;
         scene.start_stage(1000);
         boundary_frame(1016);
@@ -428,48 +322,36 @@ mod tests {
         assert_eq!(s.completion(900, true, true), Some(true));
         assert_eq!(s.completion(8000, true, false), Some(false));
     }
-    fn rows(plan: &[Stage]) -> Vec<(&'static str, Target)> { plan.iter().map(|stage| (stage.name, stage.target)).collect() }
+    fn rows(plan: &[Stage]) -> Vec<(&'static str, usize)> { plan.iter().map(|stage| (stage.name, stage.row)).collect() }
     #[test]
     fn a_large_catalog_keeps_the_plans_the_scenes_were_written_against() {
-        use Target::*;
         let settle = large(Mode::Settle);
-        assert_eq!(rows(&settle), [("warm", Library(0)), ("move", Library(0)), ("settle", Library(18))]);
+        assert_eq!(rows(&settle), [("warm", 0), ("move", 0), ("settle", 18)]);
         assert_eq!((settle[1].sweep, settle[1].min_ms, settle[1].max_ms), (Some((0, 18)), 2250, 3250));
         let eviction = large(Mode::Eviction);
-        assert_eq!(rows(&eviction), [("warm", Library(0)), ("seed1", Library(6)), ("seed2", Library(12)), ("reverse", Library(12)), ("settle", Library(0))]);
+        assert_eq!(rows(&eviction), [("warm", 0), ("seed1", 6), ("seed2", 12), ("reverse", 12), ("settle", 0)]);
         assert_eq!((eviction[3].sweep, eviction[3].min_ms, eviction[3].max_ms), (Some((12, 0)), 1500, 2500));
-        assert_eq!(rows(&large(Mode::Dive)), [("warm", GridSeed(11)), ("hero", Hero), ("dive", Grid), ("settle", Grid)]);
     }
     #[test]
     fn a_small_catalog_moves_every_target_in_to_rows_and_columns_that_exist() {
-        use Target::*;
         // 37 items in a six-column grid: rows 0..=6. Every target must exist, the sweeps keep
         // their per-row pace, and each seed still brings a screenful the head never drew.
         let settle = settle_plan(7, 3).unwrap();
-        assert_eq!(rows(&settle), [("warm", Library(0)), ("move", Library(0)), ("settle", Library(6))]);
+        assert_eq!(rows(&settle), [("warm", 0), ("move", 0), ("settle", 6)]);
         assert_eq!((settle[1].sweep, settle[1].min_ms, settle[1].max_ms), (Some((0, 6)), 750, 1750));
         let eviction = eviction_plan(7, 3).unwrap();
-        assert_eq!(rows(&eviction), [("warm", Library(0)), ("seed1", Library(3)), ("seed2", Library(6)), ("reverse", Library(6)), ("settle", Library(0))]);
+        assert_eq!(rows(&eviction), [("warm", 0), ("seed1", 3), ("seed2", 6), ("reverse", 6), ("settle", 0)]);
         assert_eq!((eviction[3].sweep, eviction[3].min_ms, eviction[3].max_ms), (Some((6, 0)), 750, 1750));
-        // Ten cards: the deepest one is column 9, which still retains more than the graded offset.
-        assert_eq!(rows(&dive_plan(10).unwrap())[0], ("warm", GridSeed(9)));
-        assert!(shelf_offset(9, 10) >= DIVE_MIN_OFFSET_PX);
     }
     #[test]
     fn a_catalog_too_small_to_prove_anything_is_refused_by_name() {
         // Settle: the settled row must lie beyond the head's screenful.
         assert_eq!(settle_plan(3, 3), Err(Unfit { what: "library-rows", have: 3, need: 4 }));
-        assert_eq!(settle_plan(4, 3).map(|plan| plan[2].target), Ok(Target::Library(3)));
+        assert_eq!(settle_plan(4, 3).map(|plan| plan[2].row), Ok(3));
         // Eviction: the middle seed must lie beyond the head's screenful, the deepest beyond it.
         assert_eq!(eviction_plan(5, 3), Err(Unfit { what: "library-rows", have: 5, need: 6 }));
-        assert_eq!(eviction_plan(6, 3).map(|plan| (plan[1].target, plan[2].target)), Ok((Target::Library(3), Target::Library(5))));
+        assert_eq!(eviction_plan(6, 3).map(|plan| (plan[1].row, plan[2].row)), Ok((3, 5)));
         assert_eq!(eviction_plan(1, 3).map(|_| ()), Err(Unfit { what: "library-rows", have: 1, need: 6 }));
-        // Dive: the retained offset must reach the bar the grader holds it to.
-        assert!(shelf_offset(8, 9) < DIVE_MIN_OFFSET_PX);
-        assert_eq!(dive_plan(9), Err(Unfit { what: "home-shelf0-cards", have: 9, need: 10 }));
-        assert_eq!(dive_plan(0), Err(Unfit { what: "home-shelf0-cards", have: 0, need: 10 }));
-        // A catalog of the wrong shape can never be planned against.
-        assert!(plan_for(Mode::Dive, Content::Grid { rows: 26, per_screen: 3 }).is_err());
     }
     #[test]
     fn the_pressure_ceiling_holds_a_window_and_a_half_and_never_exceeds_twelve_mib() {

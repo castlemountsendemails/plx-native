@@ -2,7 +2,7 @@
 //!
 //! Each test draws through the real primitive on the host GL stubs and asks the counter what the
 //! draw said. Each fails when its hook is removed: the draw still happens, the count does not.
-//! The hero logo is tested in `hero_logo.rs`, Home's backdrop in `screens/src/home/placeholder_tests.rs`
+//! The hero logo is tested in `hero_logo.rs`
 //! and the Detail backdrop's condition in `screens/src/detail/placeholder_tests.rs`. The screens'
 //! other sites (spinners, the Loading title, the stale strip, the info panel's still) draw through
 //! GL the host cannot run and are held by `ci/check-placeholders.py` alone.
@@ -176,27 +176,6 @@ fn a_working_readout_counts_with_its_caption() {
 fn a_failed_or_empty_readout_is_an_answer_not_a_wait() {
     assert_eq!(status(StatusKind::Failed).count, 0);
     assert_eq!(status(StatusKind::Empty).count, 0);
-}
-
-// ---- profile chip ------------------------------------------------------------------------------
-
-fn chip(thumb: &str) -> placeholder::Frame {
-    placeholder::capture_declared(|| {
-        let data = ProfileChipRead { src: 0, thumb, initial: c"G", name: c"Guest", name_w: 60.0 };
-        profile_chip_with(Painter::root(), data, 0.0, None)
-    })
-    .1
-}
-
-#[test]
-fn a_profile_chip_whose_picture_is_on_its_way_counts() {
-    let f = chip("/photo/avatar");
-    assert_eq!((f.count, f.of(Reason::ProfileChip)), (1, 1), "{f:?}");
-}
-
-#[test]
-fn a_profile_with_no_picture_is_absence_and_counts_nothing() {
-    assert_eq!(chip("").count, 0);
 }
 
 // ---- the tokens ----------------------------------------------------------------------------------

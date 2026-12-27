@@ -32,29 +32,15 @@ fn home_command(command: &plx_screens::registry::HomeCmd) -> Value {
             HomeTab::Home => "home", HomeTab::Movies => "movies", HomeTab::Shows => "shows", HomeTab::Search => "search",
             HomeTab::Watchlist => "watchlist", HomeTab::Library(_) => "library", HomeTab::More => "more",
             HomeTab::Star(_) => "star" }}),
-        HomeCmd::Flip(delta) => json!({"flip":delta}),
-        HomeCmd::SelectHero(index) => json!({"select_hero":index}),
-        HomeCmd::PinHero(index) => json!({"pin_hero":index}),
         HomeCmd::ItemMenu => json!("itemmenu"),
-    }
-}
-
-fn home_hub(identity: &plx_screens::registry::HomeHubIdentity) -> Value {
-    use plx_screens::registry::HomeHubIdentity;
-    match identity {
-        HomeHubIdentity::ContinueWatching => json!([0]),
-        HomeHubIdentity::Identifier { sid, id, key } => json!([1, sid.raw(), id, key]),
-        HomeHubIdentity::Key { sid, key } => json!([2, sid.raw(), key]),
-        HomeHubIdentity::Ephemeral { generation, ordinal } => json!([3, generation, ordinal]),
     }
 }
 
 fn home_item(identity: &plx_screens::registry::HomeItemIdentity) -> Value {
     use plx_screens::registry::HomeItemIdentity;
     match identity {
-        HomeItemIdentity::Item { hub, sid, rk } => json!([0, home_hub(hub), sid.raw(), rk]),
-        HomeItemIdentity::Slot { hub, generation, ordinal } =>
-            json!([1, home_hub(hub), generation, ordinal]),
+        HomeItemIdentity::Item { sid, rk } => json!([0, sid.raw(), rk]),
+        HomeItemIdentity::Slot { generation, ordinal } => json!([1, generation, ordinal]),
     }
 }
 
@@ -89,18 +75,12 @@ fn page_memory(memory: &plx_screens::registry::PageMemory) -> Result<Value, &'st
             "department":m.department,"preview":m.preview,"keys":m.keys.iter()
                 .map(|k| json!([k.department,k.catalog_id,k.elem])).collect::<Vec<_>>()}}),
         PageMemory::Home(memory) => json!({"home":{
-            "groups":memory.groups.iter().map(|key|
-                json!([home_hub(&key.identity),key.group])).collect::<Vec<_>>(),
             "items":memory.items.iter().map(|key| json!([
-                home_item(&key.identity),key.elem,key.last_row,key.last_col
+                home_item(&key.identity),key.elem,key.last_col
             ])).collect::<Vec<_>>(),
-            "next_group":memory.next_group,
             "next_elem":memory.next_elem,
-            "carousel":memory.carousel.as_ref().map(|(sid,rk)| json!([sid.raw(),rk])),
             "strip_chosen":memory.strip_chosen,
-            "scroll_y_bits":memory.scroll_y.to_bits(),
-            "row_scroll":memory.row_scroll.iter().map(|(group,x)|
-                json!([group,x.to_bits()])).collect::<Vec<_>>(),
+            "shelf_scroll_bits":memory.shelf_scroll.map(f32::to_bits),
         }}),
         _ => return Err("unsupported controlled page memory"),
     })
@@ -202,7 +182,6 @@ pub(crate) fn app(effect: &AppFx) -> Result<Value, &'static str> {
         AppFx::Store(id, command) => json!({"store":id.ord().0,"command":store(command)?}),
         AppFx::StoreWork(work) => json!({"work":work_value(work)?}),
         AppFx::Content(req) => json!({"content":content_request(req)?}),
-        AppFx::Home(plx_screens::registry::HomeReq::FoldToHero) => json!({"home":"fold"}),
         _ => return Err("unsupported Home application effect"),
     })
 }
@@ -221,11 +200,8 @@ fn store(command: &plx_data::stores::StoreCmd) -> Result<Value, &'static str> {
         StoreCmd::Hubs(HubsCmd::Reset) => json!({"hubs":"reset"}),
         StoreCmd::Hubs(HubsCmd::RefetchHubs) => json!({"hubs":"refetch"}),
         // `seen` is the generation of the frame's own view, which the recording already fixes.
-        StoreCmd::Hubs(HubsCmd::Page { sid, id, key, before, seen: _ }) =>
-            json!({"hubs":{"page":[sid.raw(),id,key,before]}}),
-        StoreCmd::Hubs(HubsCmd::CancelPage { sid, id, key }) =>
-            json!({"hubs":{"cancel_page":[sid.raw(),id,key]}}),
-        StoreCmd::Hubs(HubsCmd::Hold { lo, hi }) => json!({"hubs":{"hold":[lo,hi]}}),
+        StoreCmd::Hubs(HubsCmd::Page { before, seen: _ }) => json!({"hubs":{"page":before}}),
+        StoreCmd::Hubs(HubsCmd::CancelPage) => json!({"hubs":"cancel_page"}),
         StoreCmd::Hubs(HubsCmd::Retry) => json!({"hubs":"retry"}),
         StoreCmd::Hubs(HubsCmd::RefetchSourceQuiet { sid }) => json!({"hubs":{"refetch_source_quiet":sid.raw()}}),
         StoreCmd::Browse(BrowseCmd::Reset) => json!({"browse":"reset"}),

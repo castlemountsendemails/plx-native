@@ -87,7 +87,7 @@
 //!    spinner is counter-only for practical purposes: its dots are 6.16 px (page) or 3.36 px
 //!    (inline) radius with antialiased edges, so a page dot is an ~84-pixel blob and never a 64-pixel
 //!    scanline run; only a component scan sees them. COUNTER-ONLY reasons, which no pixel scan can
-//!    see and which the run report must list as such: [`Reason::HomeBackdrop`],
+//!    see and which the run report must list as such:
 //!    [`Reason::DetailBackdrop`], [`Reason::WorkingReadout`] and every other caption,
 //!    [`Reason::HeroLogoText`] (thin strokes), anything under a scrim or glass, and a held image.
 //! 8. **Build the sentinel in CI** (the `site-video-sim` target) and run the plan's negative tests
@@ -132,8 +132,6 @@ pub enum Reason {
     CardGround,
     /// The playing item's still on the player's info panel (`appkit::info_panel`).
     InfoPanelStill,
-    /// The profile chip's avatar whose picture has not arrived (`widgets::profile_chip`).
-    ProfileChip,
     /// One line of text that has not arrived (`widgets::skeleton_bar`, the Person page header).
     SkeletonBar,
     /// Artwork that has not arrived, as a swept sheet (`widgets::skeleton_sheet`).
@@ -163,8 +161,6 @@ pub enum Reason {
     /// not a wait. Reported in [`Frame::absent`] only, so a driver whose storyboard promises a
     /// logo can fail fast on it instead of reading the frame as clean.
     HeroLogoAbsent,
-    /// The Home hero's backdrop art (path non-empty) has no texture yet.
-    HomeBackdrop,
     /// The Detail page's backdrop art (path non-empty) has no texture yet.
     DetailBackdrop,
 }
@@ -176,7 +172,6 @@ impl Reason {
             Reason::CardSkeleton => "card-skeleton",
             Reason::CardGround => "card-ground",
             Reason::InfoPanelStill => "info-panel-still",
-            Reason::ProfileChip => "profile-chip",
             Reason::SkeletonBar => "skeleton-bar",
             Reason::SkeletonSheet => "skeleton-sheet",
             Reason::DetailSpinner => "detail-spinner",
@@ -188,7 +183,6 @@ impl Reason {
             Reason::StaleEpisodes => "stale-episodes",
             Reason::HeroLogoText => "hero-logo-text",
             Reason::HeroLogoAbsent => "hero-logo-absent",
-            Reason::HomeBackdrop => "home-backdrop",
             Reason::DetailBackdrop => "detail-backdrop",
         }
     }
@@ -216,11 +210,9 @@ impl Reason {
             Reason::CardSkeleton
             | Reason::CardGround
             | Reason::InfoPanelStill
-            | Reason::ProfileChip
             | Reason::PageSpinner
             | Reason::HeroLogoText
             | Reason::HeroLogoAbsent
-            | Reason::HomeBackdrop
             | Reason::DetailBackdrop => false,
         }
     }
@@ -658,7 +650,7 @@ mod tests {
             skeleton(Painter::root(), Reason::CardSkeleton, "/library/metadata/1/thumb", rect(), 8.0);
             ground(Painter::root(), Reason::CardGround, "/p", rect(), 8.0);
             flat(Painter::root(), Reason::InfoPanelStill, "", rect(), 8.0);
-            face(Painter::root(), Reason::ProfileChip, "/a", rect(), 8.0, theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
+            face(Painter::root(), Reason::SkeletonBar, "/a", rect(), 8.0, theme::CONTROL_IDLE_FILL, theme::CONTROL_IDLE_FILL);
         });
         assert_eq!(f.count, 4);
         assert_eq!(
@@ -667,7 +659,7 @@ mod tests {
                 (Reason::CardSkeleton, "/library/metadata/1/thumb"),
                 (Reason::CardGround, "/p"),
                 (Reason::InfoPanelStill, ""),
-                (Reason::ProfileChip, "/a"),
+                (Reason::SkeletonBar, "/a"),
             ]
         );
     }

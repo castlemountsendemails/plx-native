@@ -1,5 +1,5 @@
 //! **PageHeader** — the one row of plain-text controls a library page wears under the top bar:
-//! the library names on the left (with a "+N" for the ones that do not fit) or a breadcrumb
+//! the page's own name on the left (the Watchlist) or a breadcrumb
 //! ("Films › Collections"), and the page's own controls on the right ("Collections · 12",
 //! "Recommended", "Sort & Filter · Title ▾"). The Library, its Collections and Recommended pages
 //! and the Watchlist all wear THIS row: one layout, one draw, one focus group ([`HeaderFocus`]).
@@ -8,7 +8,7 @@
 //! [`OVERHANG`] (20), so the container is left 76, right 129, and a focus pill stands a constant
 //! [`PILL_FOCUS_OUTSET`] (2) past its plate, whatever its label (never a scale of the label's width). The row is
 //! [`HEIGHT`] (56) tall at [`TOP`] (148). The right cluster's BUDGET is sized ONCE from its widest
-//! case (`widest`), so the room the left group may use never changes when a value changes; the
+//! case (`widest`), so a read-out leading it never moves when a value changes; the
 //! items inside the cluster are placed by what they DRAW, one [`GAP`] apart (a read-out: at least
 //! [`READOUT_GAP`]), right-anchored at [`TEXT_X1`].
 //!
@@ -42,7 +42,7 @@ use super::widgets::{focus_pill_popped, paint_inked, CtlPop, PillInk, SelMark, T
 use super::xfade::Xfade;
 use super::{icons::{self, Icon}, theme, Painter, Rect};
 
-/// Left text edge of the first library name.
+/// Left text edge of the first item.
 pub const TEXT_X0: f32 = 96.0;
 /// Right text edge of the last right-cluster item.
 pub const TEXT_X1: f32 = 1771.0;
@@ -55,8 +55,7 @@ pub const HEIGHT: f32 = 56.0;
 /// this far below the row's top, at [`GRID_TOP`].
 pub const BLOCK_H: f32 = 96.0;
 /// Where the first grid row's posters stand under a header at rest (244): the line a focused row
-/// of a scrolled grid comes back to (`cards::GridSpec::resting`, the Library's `Layout::row_reveal`),
-/// well clear of the scroll capsule (`scroll_capsule::Y + H`, 118).
+/// of a scrolled grid comes back to (`cards::GridSpec::resting`, the Library's `Layout::row_reveal`).
 pub const GRID_TOP: f32 = TOP + BLOCK_H;
 /// **The text-edge gap between two adjacent items**, whatever their names: the first one's plate
 /// overhang, the focused pill's [`PILL_FOCUS_OUTSET`] past that plate, [`theme::space::SM`] of air,
@@ -99,8 +98,8 @@ pub struct HeaderItem {
     /// the next item.
     pub readout: bool,
     /// A control whose value is a count that comes and goes ("Collections · 4"): the widest value it
-    /// ever wears, measured once. The slot sizes the cluster's BUDGET (`cluster_w`, `left_budget`:
-    /// the room the library names may use does not change with the count); it is no air inside the
+    /// ever wears, measured once. The slot sizes the cluster's BUDGET (`cluster_w`,
+    /// which does not change with the count); it is no air inside the
     /// row, where the control is placed by the text it DRAWS, one [`GAP`] from its neighbour, and the
     /// plate hugs that text. Its value, and its being on the row at all, ride the row's
     /// [`HeaderSwap`]: a changed count cross-fades in place, a control the next row does not have
@@ -114,13 +113,11 @@ pub struct HeaderItem {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PageHeaderSpec {
     /// The breadcrumb that replaces the left side on a page pushed from a library page
-    /// ("Films › Collections"). `left` is empty and `overflow` is 0 when this is set.
+    /// ("Films › Collections"). `left` is empty when this is set.
     pub crumb: Option<Crumb>,
-    /// The libraries, in order; `selected_plate` marks the current one. Empty on a single-library
-    /// page (the row then carries only the right cluster).
+    /// The left group, in order: the Watchlist's title. Empty on the Library page (the row then
+    /// carries only the right cluster).
     pub left: Vec<HeaderItem>,
-    /// The "+N" count of libraries folded out of `left`; 0 = no "+N" item.
-    pub overflow: usize,
     /// The page's controls, left to right.
     pub right: Vec<HeaderItem>,
 }
@@ -129,7 +126,6 @@ pub struct PageHeaderSpec {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
     Left(usize),
-    Overflow,
     Right(usize),
     /// The breadcrumb's root link: focusable, no plate of its own.
     CrumbRoot,
@@ -147,7 +143,7 @@ pub struct ItemRect {
     pub focusable: bool,
 }
 
-/// The row's geometry. `items` is in reading (and focus) order: left names, "+N", right controls.
+/// The row's geometry. `items` is in reading (and focus) order: left items, right controls.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HeaderLayout {
     pub items: Vec<ItemRect>,
@@ -156,9 +152,6 @@ pub struct HeaderLayout {
     /// The right cluster's budget width (text only), measured from the widest case. The cluster
     /// DRAWN is narrower whenever a value slot goes unused.
     pub cluster_w: f32,
-    /// The width the left group may fill, text edge to text edge, before it would meet the
-    /// cluster: what the caller packs library names (and the "+N") into.
-    pub left_budget: f32,
 }
 
 impl HeaderLayout {
@@ -183,7 +176,7 @@ fn text_w(s: &str, measure: &dyn Measure) -> f32 {
 /// The room an item is BUDGETED in the row: its drawn run, or for a control with a
 /// [`HeaderItem::value_slot`] the label and the separator and the slot (the count it holds may be
 /// wider than the slot, never narrower, so the budget never changes while the count is a few
-/// digits). It sizes `cluster_w` and `left_budget`; the items are placed by [`ink_w`].
+/// digits). It sizes `cluster_w`; the items are placed by [`ink_w`].
 fn run_w(item: &HeaderItem, measure: &dyn Measure) -> f32 {
     let w = |s: &str| text_w(s, measure);
     let value = match (&item.value_slot, &item.value) {
@@ -228,7 +221,7 @@ fn drawn_cluster_width(items: &[HeaderItem], measure: &dyn Measure) -> f32 {
 
 impl PageHeader {
     /// `widest` is the right cluster in its widest case (every value at its longest): it sizes the
-    /// cluster's BUDGET (`cluster_w`, and so `left_budget`), whatever `spec.right` holds now. The
+    /// cluster's BUDGET (`cluster_w`), whatever `spec.right` holds now. The
     /// live items are placed by what they draw.
     pub fn new(spec: PageHeaderSpec, widest: &[HeaderItem], measure: &dyn Measure) -> Self {
         let live = cluster_width(&spec.right, measure);
@@ -246,7 +239,7 @@ impl PageHeader {
         let mut items = Vec::new();
         let mut glyph = None;
         if let Some(crumb) = &self.spec.crumb {
-            debug_assert!(self.spec.left.is_empty() && self.spec.overflow == 0, "a crumb replaces the left side");
+            debug_assert!(self.spec.left.is_empty(), "a crumb replaces the left side");
             let placed = crumb.layout(measure);
             items.push(ItemRect { slot: Slot::CrumbRoot, text: placed.root_text, plate: placed.root_plate, focusable: true });
             items.push(ItemRect { slot: Slot::CrumbPage, text: placed.page_text, plate: placed.page_plate, focusable: false });
@@ -257,12 +250,8 @@ impl PageHeader {
             let plate = Rect::new(x - OVERHANG, TOP, w + 2.0 * OVERHANG, HEIGHT);
             items.push(ItemRect { slot, text, plate, focusable });
         };
-        let mut left: Vec<(Slot, f32, bool)> = self.spec.left.iter().enumerate()
+        let left: Vec<(Slot, f32, bool)> = self.spec.left.iter().enumerate()
             .map(|(i, it)| (Slot::Left(i), run_w(it, measure), it.focusable && !it.title)).collect();
-        if self.spec.overflow > 0 {
-            let more = HeaderItem { label: format!("+{}", self.spec.overflow), ..Default::default() };
-            left.push((Slot::Overflow, run_w(&more, measure), true));
-        }
         let mut x = TEXT_X0;
         for (n, &(slot, w, focusable)) in left.iter().enumerate() {
             place(slot, x, w, focusable);
@@ -287,11 +276,10 @@ impl PageHeader {
             items,
             glyph,
             cluster_w: self.cluster_w,
-            left_budget: (cluster_x0 - CLUSTER_GAP - TEXT_X0).max(0.0),
         }
     }
 
-    /// What `slot` says about its item: the label (a crumb's parts and the "+N" are the row's own,
+    /// What `slot` says about its item: the label (a crumb's parts are the row's own,
     /// not spec items) and the flags the paint reads.
     fn face(&self, slot: Slot) -> Face<'_> {
         let of = Self::face_of;
@@ -301,7 +289,6 @@ impl PageHeader {
         match slot {
             Slot::Left(i) => self.spec.left.get(i).map_or_else(|| plain(String::new(), false), of),
             Slot::Right(i) => self.spec.right.get(i).map_or_else(|| plain(String::new(), false), of),
-            Slot::Overflow => plain(format!("+{}", self.spec.overflow), false),
             Slot::CrumbRoot => plain(self.spec.crumb.as_ref().map(|c| c.root.clone()).unwrap_or_default(), false),
             Slot::CrumbPage => plain(self.spec.crumb.as_ref().map(|c| c.page.clone()).unwrap_or_default(), true),
         }
@@ -552,7 +539,7 @@ impl HeaderRow {
 
     /// **The opener, focused, above its menu's scrim** (design review S12): stop `elem` as the
     /// focused control the menu grew out of, `scroll` px up from its document position. The ONE
-    /// paint of an opener for every header menu (Sort & Filter, `+N`): the page's pass leaves the
+    /// paint of an opener for every header menu (Sort & Filter): the page's pass leaves the
     /// control out of the row ([`Self::draw`]'s `lifted`) and `Screen::redraw_focused` calls this
     /// from the dispatcher's lift pass, which runs after the last surface on every plan (above the
     /// dim AND the menu's panel; `Z::OPENER`), so the panel never covers it. `pop` is the

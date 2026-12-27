@@ -369,7 +369,7 @@ fn controlled_hubs_replays_refusal_retry_and_success() {
                 let (epoch,req,sid,instance,token_gen) = request.descriptor();
                 completion = Some((frame,serde_json::json!({"kind":"hubs","version":1,
                     "gen":epoch,"seq":req,"sid":sid,"client":instance,"token_gen":token_gen,
-                    "build":{"cw":[],"shelves":[]}})));
+                    "build":{"cw":[]}})));
                 true
             });
             if let Some((at,wire)) = &completion {

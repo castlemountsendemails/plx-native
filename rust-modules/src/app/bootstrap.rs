@@ -40,32 +40,15 @@ impl HomeIo {
         self.requests.push(recorded);
         admitted
     }
-    #[cfg(test)]
-    pub fn hubs(&mut self, hubs: &mut plx_data::stores::hubs::HubsStore,
+    pub(crate) fn hubs(&mut self, hubs: &mut plx_data::stores::hubs::HubsStore,
         cmd: Option<plx_data::stores::hubs::HubsCmd>, dt: f32) -> plx_data::stores::StoreOutcome {
         let adapter = hubs.adapter();
         self.hubs_with(hubs, cmd, dt, &mut |request| plx_data::pms::spawn_fetch(&adapter, request))
     }
-    #[cfg(test)]
     fn hubs_with(&mut self, hubs: &mut plx_data::stores::hubs::HubsStore,
         cmd: Option<plx_data::stores::hubs::HubsCmd>, dt: f32,
         launch: &mut dyn FnMut(plx_data::pms::HubRequest) -> bool) -> plx_data::stores::StoreOutcome {
         hubs.controlled(cmd, dt, &mut |request| {
-            self.admit(hubs_descriptor(&request), || launch(request))
-        })
-    }
-    pub(crate) fn hubs_with_directory(&mut self, hubs: &mut plx_data::stores::hubs::HubsStore,
-        cmd: Option<plx_data::stores::hubs::HubsCmd>, dt: f32,
-        directory: plx_data::stores::browse::DirectoryView<'_>) -> plx_data::stores::StoreOutcome {
-        let adapter = hubs.adapter();
-        self.hubs_with_directory_and_launch(hubs, cmd, dt, directory,
-            &mut |request| plx_data::pms::spawn_fetch(&adapter, request))
-    }
-    fn hubs_with_directory_and_launch(&mut self, hubs: &mut plx_data::stores::hubs::HubsStore,
-        cmd: Option<plx_data::stores::hubs::HubsCmd>, dt: f32,
-        directory: plx_data::stores::browse::DirectoryView<'_>,
-        launch: &mut dyn FnMut(plx_data::pms::HubRequest) -> bool) -> plx_data::stores::StoreOutcome {
-        hubs.controlled_with_directory(cmd, dt, directory, &mut |request| {
             self.admit(hubs_descriptor(&request), || launch(request))
         })
     }
@@ -81,7 +64,7 @@ impl HomeIo {
     }
 }
 
-pub(crate) const ADMISSION_SHAPE: &str = "HomeAdmissionV1{frame:u64,ordered_request:Home|Discovery,epoch:u32,sid:u16,client:u32,token_gen:u32,page:Option<{id:str,key:str,start:u64,before:bool,hidden:[i64]}>,admitted:bool}";
+pub(crate) const ADMISSION_SHAPE: &str = "HomeAdmissionV1{frame:u64,ordered_request:Home|Discovery,epoch:u32,sid:u16,client:u32,token_gen:u32,page:Option<{before:bool}>,admitted:bool}";
 pub(crate) fn validate_admission(value: &serde_json::Value, client: u32) -> Result<(), &'static str> {
     let object = value.as_object().ok_or("invalid synchronous admission")?;
     let hubs = value["kind"] == "hubs";
@@ -98,10 +81,8 @@ pub(crate) fn validate_admission(value: &serde_json::Value, client: u32) -> Resu
         value[key].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("invalid admission identity")?;
     }
     if let Some(page) = object.get("page") {
-        if page.as_object().is_none_or(|page| page.len() != 5)
-            || page["id"].as_str().is_none() || page["key"].as_str().is_none()
-            || page["start"].as_u64().is_none() || page["before"].as_bool().is_none()
-            || page["hidden"].as_array().is_none_or(|hidden| hidden.iter().any(|section| section.as_i64().is_none())) { return Err("invalid hubs page"); }
+        if page.as_object().is_none_or(|page| page.len() != 1)
+            || page["before"].as_bool().is_none() { return Err("invalid hubs page"); }
     }
     if hubs { value["req"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("invalid admission request")?; }
     else {

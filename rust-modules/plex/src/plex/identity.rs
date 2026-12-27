@@ -130,14 +130,14 @@ pub fn language() -> Option<&'static str> {
 /// Device CLASS — what kind of thing this is. Generic on purpose: this app runs on any rooted
 /// webOS 4.x panel, not on the model it was developed against.
 #[cfg(not(target_os = "android"))]
-pub const DEVICE: &str = "LG webOS TV";
+const DEVICE: &str = "LG webOS TV";
 #[cfg(not(target_os = "android"))]
-pub const MODEL: &str = "LG webOS TV";
+const MODEL: &str = "LG webOS TV";
 /// Generic for the same reason: any Fire TV, not the stick it was developed against.
 #[cfg(target_os = "android")]
-pub const DEVICE: &str = "Amazon Fire TV";
+const DEVICE: &str = "Amazon Fire TV";
 #[cfg(target_os = "android")]
-pub const MODEL: &str = "Amazon Fire TV";
+const MODEL: &str = "Amazon Fire TV";
 
 /// Who MADE the hardware. The one field in this file that is a fact about the panel rather than a
 /// claim about this app, and it is safe to state because it is not a choice: the binary is
@@ -148,9 +148,9 @@ pub const MODEL: &str = "Amazon Fire TV";
 /// vendor is worth reading. PMS is told what it acts on instead (`Client::playback_identity`), and
 /// it acts on the codec profile, not on who built the set. See that method's doc for the split.
 #[cfg(not(target_os = "android"))]
-pub const VENDOR: &str = "LG";
+const VENDOR: &str = "LG";
 #[cfg(target_os = "android")]
-pub const VENDOR: &str = "Amazon";
+const VENDOR: &str = "Amazon";
 
 /// The FRIENDLY name, which is what a user actually reads in plex.tv's device list and in the
 /// server's Now Playing. Names the app rather than a room, so it is true on every install and
@@ -163,12 +163,80 @@ pub const VENDOR: &str = "Amazon";
 /// coin flip. The shipped app's name is unchanged, which matters because it is already in every
 /// existing user's device list — a rename there would read as a new, unknown device.
 pub fn device_name() -> &'static str {
+    if let Some(samsung) = SAMSUNG.get() {
+        return &samsung.name;
+    }
     static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     const TV: &str = if cfg!(target_os = "android") { "Fire TV" } else { "LG TV" };
     NAME.get_or_init(|| match plx_base::paths::flavour() {
         None => format!("PlxNative ({TV})"),
         Some(f) => format!("PlxNative {f} ({TV})"),
     })
+}
+
+/// A Samsung phone or tablet, as it describes itself. The Android build also runs on Fire TV, which
+/// keeps the generic names above.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+struct Samsung {
+    vendor: String,
+    model: String,
+    name: String,
+}
+
+impl Samsung {
+    /// `set_name` is the name the user gave the device. Control characters are dropped because
+    /// these values become headers.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    fn new(maker: &str, model: &str, set_name: &str, flavour: Option<&str>) -> Option<Self> {
+        let clean = |s: &str| s.chars().filter(|c| !c.is_control()).collect::<String>().trim().to_owned();
+        let (vendor, model) = (clean(maker), clean(model));
+        if !vendor.eq_ignore_ascii_case("samsung") {
+            return None;
+        }
+        let set_name = clean(set_name);
+        let shown = if set_name.is_empty() { &model } else { &set_name };
+        let name = match flavour {
+            None => format!("{PRODUCT} ({shown})"),
+            Some(f) => format!("{PRODUCT} {f} ({shown})"),
+        };
+        Some(Self { vendor, model, name })
+    }
+}
+
+static SAMSUNG: std::sync::OnceLock<Samsung> = std::sync::OnceLock::new();
+
+/// Call before the first request; the first record made is the one kept.
+#[cfg(target_os = "android")]
+pub fn set_android_device_name(set_name: &str) {
+    let maker = property(c"ro.product.manufacturer");
+    let model = property(c"ro.product.model");
+    if let Some(samsung) = Samsung::new(&maker, &model, set_name, plx_base::paths::flavour()) {
+        let _ = SAMSUNG.set(samsung);
+    }
+}
+
+#[cfg(target_os = "android")]
+fn property(name: &std::ffi::CStr) -> String {
+    let mut value = [0 as std::os::raw::c_char; 92]; // PROP_VALUE_MAX
+    unsafe {
+        libc::__system_property_get(name.as_ptr(), value.as_mut_ptr());
+        std::ffi::CStr::from_ptr(value.as_ptr()).to_string_lossy().into_owned()
+    }
+}
+
+/// What this client reports as `X-Plex-Device`.
+pub fn device() -> &'static str {
+    SAMSUNG.get().map_or(DEVICE, |s| &s.model)
+}
+
+/// What this client reports as `X-Plex-Model`.
+pub fn model() -> &'static str {
+    SAMSUNG.get().map_or(MODEL, |s| &s.model)
+}
+
+/// What this client reports as `X-Plex-Device-Vendor`.
+pub fn vendor() -> &'static str {
+    SAMSUNG.get().map_or(VENDOR, |s| &s.vendor)
 }
 
 /// What this client offers the network. It plays; it is not a controller and not a server.
@@ -181,7 +249,7 @@ pub const PROVIDES: &str = "player";
 /// arguably the worse one, since it is what lands in Plex's own server logs, and it named no
 /// version that has ever existed.
 pub fn user_agent() -> String {
-    format!("{PRODUCT}/{} ({DEVICE})", version())
+    format!("{PRODUCT}/{} ({})", version(), device())
 }
 
 #[cfg(test)]
@@ -256,6 +324,22 @@ mod tests {
     #[test]
     fn unknown_firmware_falls_back_to_the_old_literal() {
         assert_eq!(super::platform_version(), "4.5");
+    }
+
+    #[test]
+    fn only_a_samsung_reports_its_own_hardware() {
+        let named = |set_name, flavour| {
+            super::Samsung::new("samsung", "SM-X510", set_name, flavour).expect("a Samsung").name
+        };
+        assert_eq!(named("Kitchen tablet", None), "PlxNative (Kitchen tablet)");
+        assert_eq!(named("Kitchen tablet", Some("dev")), "PlxNative dev (Kitchen tablet)");
+        assert_eq!(named("", None), "PlxNative (SM-X510)");
+        assert_eq!(named(" \r\n ", None), "PlxNative (SM-X510)");
+        assert_eq!(named("Tab\r\nX-Plex-Token: x", None), "PlxNative (TabX-Plex-Token: x)");
+
+        let samsung = super::Samsung::new("Samsung", "SM-S948U", "", None).expect("any case");
+        assert_eq!((samsung.vendor.as_str(), samsung.model.as_str()), ("Samsung", "SM-S948U"));
+        assert!(super::Samsung::new("Amazon", "AFTKM", "Office", None).is_none());
     }
 
     #[test]

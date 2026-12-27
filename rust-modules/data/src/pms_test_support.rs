@@ -10,6 +10,7 @@
 //! one field it touches. Free functions over precise field paths keep those borrows disjoint.
 
 use super::*;
+use crate::stores::paging;
 
 /// One state/adapter pair — this test's own Hubs owner, sharing nothing with any other test.
 pub(super) struct Owner {
@@ -23,55 +24,16 @@ impl Default for Owner {
     }
 }
 
-/// Land whatever the workers left, then tick — the combined pass the legacy Home drove each
-/// frame. Production splits it (the adapter drains with [`take_landings`] and applies through
-/// `apply_landing`; the store's [`tick`] only counts down), so it survives here as the one
-/// driver these landing/back-off contracts are phrased in.
+/// Land whatever the workers left, then tick. Production splits the two (the adapter drains with
+/// [`take_landings`] and applies through `pms::land`; the store's [`tick`] only counts down).
 pub(super) fn pump(state: &mut PmsState, adapter: &Arc<PmsAdapter>, dt: f32) {
     let a = Arc::clone(adapter);
-    let _outcome = pump_with_landings(state, adapter, dt, move || take_landings(&a));
-}
-
-pub(super) fn pool(state: &PmsState) -> &Vec<HeroSlot> {
-    &published_home(state).heroes
-}
-
-/// number of items in the rotating hero pool
-pub(super) fn hero_pool_len(state: &PmsState) -> usize {
-    pool(state).len()
-}
-
-/// hero-pool item `i`, or None
-pub(super) fn hero_pool_item(state: &PmsState, i: usize) -> Option<&PmsMovie> {
-    movie(state, pool(state).get(i)?.idx)
-}
-
-/// Handle of the server hero-pool page `i` came from ("friend"), or **empty** for the
-/// signed-in user's own — see [`HeroSlot`]. The hero's meta line draws no run at all for the
-/// empty case (`screens::home::meta_source_flow`), so a single-server library pays nothing for
-/// this.
-pub(super) fn hero_pool_source(state: &PmsState, i: usize) -> &str {
-    pool(state).get(i).map(|s| s.source.as_str()).unwrap_or("")
+    let _ = step_landings(state, adapter, Some(dt), move || take_landings(&a));
 }
 
 /// title of hub `i` (e.g. "Continue Watching")
 pub(super) fn hub_title(state: &PmsState, i: usize) -> &str {
     hubs(state).get(i).map(|h| h.title.as_str()).unwrap_or("")
-}
-
-/// Handle of the server hub `i` came from ("friend"), or **empty** for the signed-in user's
-/// own server — see [`HubRow::source`].
-pub(super) fn hub_source(state: &PmsState, i: usize) -> &str {
-    hubs(state).get(i).map(|h| h.source.as_str()).unwrap_or("")
-}
-
-/// whether hub `i` is the merged Continue Watching shelf (its tiles play on OK and wear the ▶ only
-/// under `DeckPress::Play`). Matched on the locale-independent hubIdentifier, through the one identity function the publication itself uses.
-pub(super) fn hub_is_continue(state: &PmsState, i: usize) -> bool {
-    hubs(state)
-        .get(i)
-        .and_then(|h| stable_hub_identity(h, catalog(state)))
-        .is_some_and(|id| matches!(id, HubIdentity::ContinueWatching))
 }
 
 pub(super) fn sid(slot: u16) -> ServerId {
@@ -93,7 +55,7 @@ pub(super) fn seed(state: &mut PmsState, mut srcs: Vec<Src>) {
     let build = merge(&srcs);
     state.srcs = srcs;
     // leave `sync_roster` idle — both halves, see `seed_for_test`
-    remember_roster(state, &BrowseScope::standalone());
+    remember_roster(state);
     state.seen_facts = facts_key();
     commit(state, build);
 }
@@ -117,8 +79,7 @@ pub(super) fn land(state: &PmsState, adapter: &PmsAdapter, slot: u16, build: Opt
         });
 }
 
-/// A drawable catalog row of one server. `thumb` is what `project` requires of a row, `art`
-/// what the hero pool requires of one.
+/// A drawable catalog row of one server. `thumb` is what [`shelf_card`] requires of a row.
 pub(super) fn row(slot: u16, rk: &str) -> Arc<PmsMovie> {
     Arc::new(plain_row(slot, rk))
 }
@@ -134,29 +95,8 @@ fn plain_row(slot: u16, rk: &str) -> PmsMovie {
     }
 }
 
-pub(super) fn shelf(slot: u16, title: &str, hub_id: &str, rks: &[&str]) -> Shelf {
-    Shelf { epoch: 0,
-        title: title.into(),
-        hub_id: hub_id.into(),
-        key: String::new(),
-        items: rks.iter().map(|r| row(slot, r)).collect(),
-        positions: (0..rks.len()).collect(),
-        total: 0, offset: 0, end: 0, more: false, shown: 0, row: Default::default(),
-    }
-}
-
-/// [`shelf`] whose items belong to library `sec` of the server, which [`row`] leaves at 0 (the
-/// server named no library, which the pin filter always lets through).
-pub(super) fn shelf_in(slot: u16, sec: i64, title: &str, hub_id: &str, rks: &[&str]) -> Shelf {
-    let mut sh = shelf(slot, title, hub_id, rks);
-    for m in &mut sh.items {
-        Arc::make_mut(m).sec = sec;
-    }
-    sh
-}
-
-/// A source's projection: `(lastViewedAt, rk)` deck entries plus whole shelves.
-pub(super) fn built(slot: u16, cw: &[(i64, &str)], shelves: Vec<Shelf>) -> SourceBuild {
+/// A source's projection from its `(lastViewedAt, rk)` deck entries.
+pub(super) fn built(slot: u16, cw: &[(i64, &str)]) -> SourceBuild {
     SourceBuild {
         lane: Default::default(),
         cw: cw
@@ -167,7 +107,6 @@ pub(super) fn built(slot: u16, cw: &[(i64, &str)], shelves: Vec<Shelf>) -> Sourc
                 position: 0,
             })
             .collect(),
-        shelves,
     }
 }
 
@@ -189,41 +128,68 @@ pub(super) fn started(slot: u16, rk: &str) -> Arc<PmsMovie> {
     })
 }
 
-pub(super) fn pool_of(sources: &[&str]) -> Vec<HeroSlot> {
-    sources
-        .iter()
-        .enumerate()
-        .map(|(i, s)| HeroSlot {
-            idx: i,
-            source: s.to_string(),
-        })
-        .collect()
+/// One row's window over its listing, as the shared pager (`stores::paging`) moves it.
+#[derive(Clone, Default)]
+pub(super) struct Window {
+    pub(super) items: Vec<Arc<PmsMovie>>,
+    pub(super) positions: Vec<usize>,
+    pub(super) offset: usize,
+    pub(super) end: usize,
+    pub(super) total: usize,
+    pub(super) more: bool,
+    pub(super) row: paging::RowState,
 }
 
-pub(super) fn sources_of(pool: &[HeroSlot]) -> Vec<&str> {
-    pool.iter().map(|s| s.source.as_str()).collect()
+impl Window {
+    pub(super) fn of(rows: Vec<paging::Row>, info: paging::PageInfo, row: paging::RowState) -> Window {
+        let (positions, items) = rows.into_iter().unzip();
+        Window { items, positions, offset: info.offset, end: info.end, total: info.total, more: info.more, row }
+    }
+
+    pub(super) fn rows(&self) -> Vec<paging::Row> {
+        self.positions.iter().copied().zip(self.items.iter().map(Arc::clone)).collect()
+    }
+
+    pub(super) fn info(&self) -> paging::PageInfo {
+        paging::PageInfo { offset: self.offset, end: self.end, total: self.total, more: self.more, unstable: false }
+    }
+
+    pub(super) fn keys(&self) -> Vec<String> {
+        self.items.iter().map(|item| item.rk.clone()).collect()
+    }
 }
 
-pub(super) fn two_library_directory(
-    sid: ServerId,
-    alpha_pinned: bool,
-) -> crate::stores::browse::DirectorySnapshot {
-    let section = |key, section, title: &str, pinned| {
-        crate::stores::browse::SectionView {
-            sid: Some(sid),
-            key,
-            kind: crate::stores::browse::SecKind::Movie,
-            row: crate::stores::browse::SrcRow {
-                section,
-                title: title.into(),
-                pinned,
-                current: section == 0,
-                ..Default::default()
-            },
-        }
+/// One server, at loopback `port`, whose Continue Watching row shows the first 12 cards (keys `0`
+/// to `11`) of a listing of `len`, with the rest still to read.
+pub(super) fn paged_deck(port: i32, len: usize) -> Owner {
+    plx_plex::plex::reset_servers_for_test();
+    let server = plx_plex::plex::register_for_test("paged-deck", "127.0.0.1", port, "synthetic", "fixture").raw();
+    let keys: Vec<String> = (0..12).map(|i| i.to_string()).collect();
+    let cards: Vec<(i64, &str)> = keys.iter().enumerate().map(|(i, key)| (100_000 - i as i64, key.as_str())).collect();
+    let build = SourceBuild { lane: deck::Lane::preview("0", "11", 12, len, false), ..built(server, &cards) };
+    let mut srcs = vec![src(server, "", HubState::Ready, Some(build))];
+    settle_deck(&mut srcs, false);
+    let mut owner = Owner::default();
+    seed(&mut owner.state, srcs);
+    owner
+}
+
+/// Asks [`paged_deck`] for its next page; `None` when the store sends nothing.
+pub(super) fn ask_deck(owner: &mut Owner) -> Option<HubRequest> {
+    let mut held = None;
+    let _ = request_deck_page(&mut owner.state, &owner.adapter, false, &mut |request| { held = Some(request); true });
+    held
+}
+
+/// What the worker brings back for `request` from a listing of `len` cards.
+pub(super) fn deck_answer(request: &HubRequest, len: usize) -> SourceBuild {
+    let mut lane = request.lane.clone().unwrap();
+    let list = |start: usize, size: usize| {
+        let metadata: Vec<_> = (start..(start + size).min(len)).map(|i| serde_json::json!({
+            "ratingKey": i.to_string(), "type": "movie", "title": "Movie", "thumb": "/poster",
+            "lastViewedAt": 100_000 - i as i64})).collect();
+        serde_json::from_value(serde_json::json!({"offset": start, "totalSize": len, "Metadata": metadata})).ok()
     };
-    crate::stores::browse::DirectorySnapshot::fixture(23, 0, vec![
-        section(1, 0, "Alpha", alpha_pinned),
-        section(2, 1, "Beta", !alpha_pinned),
-    ])
+    assert!(deck::read_ahead(request.sid, &mut lane, deck::PAGE, list).is_ok());
+    SourceBuild { lane, ..SourceBuild::default() }
 }

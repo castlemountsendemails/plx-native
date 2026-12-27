@@ -269,7 +269,7 @@ impl Stores {
         self.viewstate.borrow_mut().run(
             cmd,
             &mut |cmd| watchlist_tee(watchlist, cmd, |cmd| browse.borrow_mut().run(cmd)),
-            &mut |hubcmd| hubs.run_with_directory(hubcmd, directory),
+            &mut |hubcmd| hubs.run(hubcmd),
             &mut |cmd| person.run(cmd),
             &mut |cmd| collection.run(cmd),
             &mut |cmd| search.run_with_directory(cmd, directory),
@@ -293,7 +293,7 @@ impl Stores {
         self.viewstate.borrow_mut().pump_with_gate(
             &self.landgate,
             &mut |cmd| watchlist_tee(watchlist, cmd, |cmd| browse.borrow_mut().run(cmd)),
-            &mut |hubcmd| hubs.run_with_directory(hubcmd, directory),
+            &mut |hubcmd| hubs.run(hubcmd),
             &mut |cmd| person.run(cmd),
             &mut |cmd| collection.run(cmd),
             &mut |cmd| search.run_with_directory(cmd, directory),
@@ -381,7 +381,7 @@ impl Stores {
         crate::viewstate::publish_view(
             change,
             &mut |cmd| browse.borrow_mut().run(cmd),
-            &mut |hubcmd| hubs.run_with_directory(hubcmd, directory),
+            &mut |hubcmd| hubs.run(hubcmd),
             &mut |cmd| person.run(cmd),
             &mut |cmd| collection.run(cmd),
             &mut |cmd| search.run_with_directory(cmd, directory),
@@ -405,7 +405,7 @@ impl Stores {
         let changed = self.reconcile.pump_with_gate(&self.landgate, idle, &mut |change| crate::viewstate::publish_view(
             { watchlist.apply_view(&change); change },
             &mut |cmd| browse.borrow_mut().run(cmd),
-            &mut |hubcmd| hubs.run_with_directory(hubcmd, directory),
+            &mut |hubcmd| hubs.run(hubcmd),
             &mut |cmd| person.run(cmd),
             &mut |cmd| collection.run(cmd),
             &mut |cmd| search.run_with_directory(cmd, directory),

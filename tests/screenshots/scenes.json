@@ -12,7 +12,7 @@
     {
       "name": "home",
       "state": "Home at rest: the catalog's hero film pinned in hero slot 0 (the head of Continue Watching, so its button reads Continue), the deck's first shelf peeking below.",
-      "triggers": {"heropin": "0"},
+      "triggers": {},
       "expect": ["home: hero pinned at slot 0", "hubs: landed"],
       "hero_variants": true,
       "outputs": [
@@ -24,21 +24,21 @@
     {
       "name": "home-shelves",
       "state": "Home with focus on the first Continue Watching card: the card grown, its title and time-left line beneath it.",
-      "triggers": {"heropin": "0", "grid": ""},
+      "triggers": {"grid": ""},
       "expect": ["hubs: landed"],
       "outputs": [{"file": "ux-home-shelves.jpg", "size": "1920x1080"}]
     },
     {
       "name": "item-menu",
       "state": "The press-and-hold card menu open on the first Continue Watching card.",
-      "triggers": {"heropin": "0", "itemmenu": ""},
+      "triggers": {"itemmenu": ""},
       "expect": ["coldopen screen=itemmenu"],
       "outputs": [{"file": "ux-item-menu.jpg", "size": "1920x1080"}]
     },
     {
       "name": "account-menu",
       "state": "The account menu open over a LANDED Home (the menu waits for 800 ms of rest, so the hero backdrop is in).",
-      "triggers": {"heropin": "0", "acct": "800"},
+      "triggers": {"acct": "800"},
       "expect": ["home: hero pinned at slot 0", "coldopen screen=account"],
       "outputs": [{"file": "ux-account-menu.jpg", "size": "1920x1080"}]
     },

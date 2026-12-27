@@ -71,7 +71,7 @@ pub(super) fn tick(i: u32) -> Tick {
 /// does (after the dispatcher's frame).
 ///
 /// Returns one label per request it PERFORMED (`"library:BackToHome { kind: Movie }"`,
-/// `"content:Back"`, `"watchlist:Back"`, `"home:FoldToHero"`, `"home:Detail"`), so a table can assert which request a key
+/// `"content:Back"`, `"watchlist:Back"`, `"home:Detail"`), so a table can assert which request a key
 /// produced. A request that is not a navigation (a menu, a play) is labelled
 /// `"unperformed ..."` and left undone: this pump does not stand in for the rest of the loop, and
 /// a test that needs one of those should say so rather than have it dropped (a shelf publication is the
@@ -89,8 +89,7 @@ pub(super) fn pump_navigation(d: &mut Dispatcher<AppHost>, rig: &mut Bridge) -> 
 /// It also drains the item menu's committed rows (`content::drain_item_menu_requests`, the Watchlist
 /// disc's Add/Remove among them), performs the Watchlist page's own requests
 /// (`content::watchlist_request`: the Sort & Filter menu and the value it chooses) and a Home shelf
-/// card's Detail (`perform_home_detail`). The BACK fold (`content::fold_to_hero`) needs none of this
-/// state, so [`pump_navigation`] performs it too; Home's other requests are drained and left undone.
+/// card's Detail (`perform_home_detail`). Home's other requests are drained and left undone.
 pub(super) struct Pump {
     ps: plx_media::route::PlaybackSession,
     pa: plx_media::player::adapter::PlayerAdapter,
@@ -165,19 +164,11 @@ fn pump_requests(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, mut item: Option
         }
     }
     // Home's requests (`content::home_requests`), under the loop's guards: the asking page holds input and Home is the
-    // route. Two are performed: the BACK fold, the one request of Home's that moves focus rather than navigating (the loop
-    // runs `content::fold_to_hero`, so the world does, or a BACK on a shelf would fold the picture and leave the engine's
-    // focus where it was), which needs none of the Pump's resources and so is performed for `pump_navigation` as well, and a
-    // card's Detail (`perform_home_detail`, the Pump only). The rest are drained and left undone, as they were before this
-    // arm (nothing read them), so a test that presses OK on the hero or a pill sees what it always saw.
+    // route. One is performed: a card's Detail (`perform_home_detail`, the Pump only). The rest are drained and left
+    // undone, so a test that presses OK on a pill sees what it always saw.
     for (source, request, ret) in rig.take_home_reqs() {
-        let Some(entry) = asker(d, source) else { continue };
-        if d.top_arg() != Some(&AppArg::Home) { continue; }
+        if asker(d, source).is_none() || d.top_arg() != Some(&AppArg::Home) { continue; }
         match (request, item.as_mut()) {
-            (plx_screens::registry::HomeReq::FoldToHero, _) => {
-                crate::app::content::fold_to_hero(d, source, entry);
-                seen.push("home:FoldToHero".into());
-            }
             (plx_screens::registry::HomeReq::Detail { sid, rk }, Some((pump, now))) => {
                 perform_home_detail(pump, *now, d, rig, sid, &rk, ret);
                 seen.push("home:Detail".into());
@@ -212,7 +203,7 @@ fn pump_requests(d: &mut Dispatcher<AppHost>, rig: &mut Bridge, mut item: Option
 /// `HomeReq::Detail` to `activate_home_item`, which finds the card in the published hubs and opens it with
 /// `input::activate_deck_card` and the page's `ReturnState`. This finds the card the same way and calls that
 /// same `activate_deck_card`, so `activate_card`'s and `open_detail`'s handling of the return state is the
-/// loop's. `from_deck` is false: a World's Home has no Continue Watching deck to press. It does NOT run
+/// loop's. It does NOT run
 /// `activate_home_item` itself, which takes the whole `App` this rig does not build, so a loop that dropped
 /// `ret` between `home_requests` and `activate_deck_card` is not caught by a test that uses this.
 fn perform_home_detail(pump: &mut Pump, now: u32, d: &mut Dispatcher<AppHost>, rig: &mut Bridge,
@@ -223,9 +214,10 @@ fn perform_home_detail(pump: &mut Pump, now: u32, d: &mut Dispatcher<AppHost>, r
         (0..view.hub_count()).find_map(|i| view.hub(i)?.items.iter()
             .find(|item| plx_plex::plex::same_item((item.sid, &item.rk), (sid, rk))).map(|item| (**item).clone()))
     }.expect("the card the request names is in the published hubs");
+    let from_deck = crate::app::content::home_menu_from_deck(&ret);
     // SAFETY: the player seam is this pump's own `NoSink` session (`Pump::new`).
     unsafe {
-        crate::app::input::activate_deck_card(&mut pump.ps, &mut pump.pa, &item, false, false,
+        crate::app::input::activate_deck_card(&mut pump.ps, &mut pump.pa, &item, from_deck, false,
             plx_screens::player::input::HUD_LINGER_MS, Some(ret), d, rig, &mut pump.menu_play_await, now);
     }
 }
@@ -466,7 +458,7 @@ impl World {
 
     /// Home over a scripted plex.tv (forty titles, none of them `hero`), its one hero standing for
     /// the movie `hero` (a catalog id no list holds, so the disc reads "Add" once the list has landed),
-    /// settled. The Home and Detail discs are fed as the loop feeds them (`catalog_feed`).
+    /// settled. The Detail disc is fed as the loop feeds it (`catalog_feed`).
     pub(super) fn home_with_disc(name: &str, hero: [u8; 12]) -> World {
         let mut w = Self::scripted(name);
         w.bridge.stores.hubs.seed_for_test(1, plx_data::pms::HubState::Ready);
@@ -474,12 +466,14 @@ impl World {
         w.mount_home()
     }
 
-    /// Home over `rows` shelves of `cols` cards each (`seed_grid_for_test`), settled, focus on the hero. The
-    /// world is the Home-disc one (a scripted plex.tv), the one Home mount the rig has with no library registry.
-    pub(super) fn home_grid(name: &str, rows: usize, cols: usize) -> World {
+    pub(super) fn home_deck(name: &str, cols: usize) -> World {
         let mut w = Self::scripted(name);
-        w.bridge.stores.hubs.seed_grid_for_test(rows, cols);
-        w.mount_home()
+        w.bridge.stores.hubs.seed_for_test(0, plx_data::pms::HubState::Loading);
+        let mut w = w.mount_home();
+        w.bridge.stores.hubs.seed_for_test(cols, plx_data::pms::HubState::Ready);
+        w.frames(60);
+        assert_eq!(w.home_card().0, Some((0, 0)), "premise: Home seats its first card");
+        w
     }
 
     /// Home shown over the seeded hubs and settled.
@@ -626,7 +620,7 @@ impl World {
     /// Present the hit map the bar registers for this frame (`Dispatcher::present_bar_stops`): what a pointer
     /// event after it resolves against. A real page cannot be DRAWN on a host (no GL context, no font), so
     /// the page's own stops are not in this map; the bar's are, and they are the ones `Dispatcher::draw`
-    /// registers, from the page's real `chrome_tuck` and the application's real strip members.
+    /// registers, from the application's real strip members.
     pub(super) fn present_bar(&mut self) {
         self.d.present_bar_stops(&self.bridge);
     }
@@ -749,6 +743,23 @@ impl World {
     /// Is focus on the top bar's strip (the nav)?
     pub(super) fn on_nav(&self) -> bool { self.elem().is_some_and(|elem| elem >= plx_ui::dispatch::STRIP_BASE) }
 
+    pub(super) fn walk_rail_to(&mut self, key: u32) {
+        for _ in 0..8 {
+            if self.on_nav() { break; }
+            self.press(Key::Left);
+        }
+        assert!(self.on_nav(), "premise: Left reached the rail, focus is {:?}", self.elem());
+        let keys: Vec<u32> = self.d.nav.tabs.strip.iter().filter(|member| !member.side).map(|member| member.elem).collect();
+        let place = |elem: Option<u32>| keys.iter().position(|k| Some(*k) == elem);
+        let want = place(Some(key)).unwrap_or_else(|| panic!("premise: {key:#x} is on the rail: {keys:x?}"));
+        for _ in 0..keys.len() {
+            if self.elem() == Some(key) { return; }
+            let below = place(self.elem()).is_some_and(|at| at > want);
+            self.press(if below { Key::Up } else { Key::Down });
+        }
+        assert_eq!(self.elem(), Some(key), "premise: the arrows along the rail reached the item");
+    }
+
     /// Is focus on one of the Library header's stops?
     pub(super) fn on_header(&self) -> bool {
         let stops = self.library().probe_header_stops();
@@ -758,8 +769,12 @@ impl World {
     /// Is focus on a grid card, and which `(row, col)`?
     pub(super) fn grid_cell(&self) -> Option<(usize, usize)> { self.library().grid_position(self.d.focus()) }
 
-    /// How far the page on top has tucked the top chrome away.
-    pub(super) fn tuck(&self) -> f32 { self.d.top_screen().expect("a page is on top").chrome_tuck() }
+    /// How far the page on top has scrolled its header row away (0 for a page that has no such row).
+    pub(super) fn tuck(&self) -> f32 {
+        let any = self.d.top_screen().and_then(|screen| screen.as_any()).expect("a page is on top");
+        if let Some(page) = any.downcast_ref::<plx_screens::library::LibraryScreen>() { return page.probe_tuck(); }
+        any.downcast_ref::<plx_screens::watchlist::page::WatchlistScreen>().map_or(0.0, |page| page.probe_tuck())
+    }
 
     /// How many header rows the page on top has built (any of the four pages that wear one).
     pub(super) fn header_builds(&self) -> u32 {

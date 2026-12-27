@@ -269,8 +269,6 @@ pub enum HomeReq {
     Play { sid: plx_plex::plex::ServerId, rk: String, resume_ns: i64 },
     Detail { sid: plx_plex::plex::ServerId, rk: String },
     ItemMenu { sid: plx_plex::plex::ServerId, rk: String },
-    /// BACK from the shelves: fold to the hero and seat the engine in its remembered hero group.
-    FoldToHero,
     Account,
     Tab(HomeTab),
 }
@@ -315,18 +313,12 @@ impl HomeTab {
 }
 
 /// Addressed bootstrap/diagnostic intentions. They use the same owned step and focus engine as
-/// remote input; application scripts never write a Home cursor or carousel global.
+/// remote input; application scripts never write a Home cursor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HomeCmd {
     FocusGrid { row: usize, col: usize },
     Hero,
     FocusStrip(HomeTab),
-    Flip(i32),
-    SelectHero(i32),
-    /// [`SelectHero`](Self::SelectHero), then HOLD that slot: the auto-advance stops for the
-    /// life of the page. The screenshot pipeline's pin (`/tmp/plxnative-heropin=<n>`), so a
-    /// capture taken whenever the page settles shows the billboard the scene manifest named.
-    PinHero(i32),
     ItemMenu,
 }
 
@@ -336,9 +328,6 @@ pub enum LibraryReq {
     /// Evaluated after dispatch by the application, where the input owner can report a live arm.
     PublishShelves { target: plx_data::stores::browse::SectionAddress, hidden_page: bool, at_head: bool },
     Menu { kind: LibraryMenuKind, anchor: [u32; 4], target: plx_data::stores::browse::SectionAddress,
-        /// The `Sources` menu's contents: the directory sections the header's fold hid (empty for
-        /// every other menu).
-        folded: Vec<u32>,
         /// The header control the menu hangs from: the page lifts it out of its own pass while
         /// the menu is up (`Screen::opener`).
         control: u32 },
@@ -361,7 +350,7 @@ pub enum LibraryReq {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LibraryMenuKind {
-    Sort, Filter, Genre, Sources, Type,
+    Sort, Filter, Genre, Type,
     /// The header's one Sort & Filter popover: Show / Sort / Filter sections. `Sort`, `Filter` and
     /// `Type` remain as the single-purpose menus the scripted pipeline names.
     SortFilter,
@@ -374,11 +363,8 @@ pub struct LibraryMenuArg {
     pub kind: LibraryMenuKind,
     /// Bit-preserving rest rectangle; valid in canonical arguments without float equality.
     pub anchor: [u32; 4],
-    /// The `Sources` menu lists exactly these directory sections, the libraries the header's fold
-    /// hid behind "+N". Empty for every other menu.
-    pub folded: Vec<u32>,
-    /// The page's entry and the control the menu grew out of. Every header menu names it, "+N"
-    /// included: the page leaves the control out of its pass and the opener lift draws it lit
+    /// The page's entry and the control the menu grew out of. Every header menu names
+    /// it: the page leaves the control out of its pass and the opener lift draws it lit
     /// above the panel's scrim (design review S12).
     pub opener: Option<(plx_machine::machine::EntryId, u32)>,
 }
@@ -388,12 +374,10 @@ impl plx_machine::machine::LogicalState for LibraryMenuArg {
         c.u32(self.host.0).u32(self.target.epoch).u32(u32::from(self.target.sid.raw()))
             .u64(self.target.section as u64).u32(match self.kind {
                 LibraryMenuKind::Sort => 0, LibraryMenuKind::Filter => 1,
-                LibraryMenuKind::Genre => 2, LibraryMenuKind::Sources => 3, LibraryMenuKind::Type => 4,
+                LibraryMenuKind::Genre => 2, LibraryMenuKind::Type => 4,
                 LibraryMenuKind::SortFilter => 5,
             });
         for value in self.anchor { c.u32(value); }
-        c.seq(self.folded.len());
-        for value in &self.folded { c.u32(*value); }
         match self.opener { Some((entry, control)) => { c.bool(true).u32(entry.0).u32(control); } None => { c.bool(false); } }
     }
     fn probe(&self, out: &mut String) { out.push_str("library_menu_arg"); }
@@ -589,7 +573,6 @@ pub struct LibrarySectionIdentity {
 /// instance registry as tombstones so `KeyRegion` never guesses ownership from live membership.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum LibraryIdentity {
-    Library(LibrarySectionIdentity),
     Shelf {
         section: LibrarySectionIdentity,
         hub: String,
@@ -898,48 +881,22 @@ pub struct FilmographyMemory {
     pub preview: Option<(String, String)>,
 }
 
-/// Owned provider identity used by Home's stable group and element registries. Provider
-/// identifiers include their listing key because one server can reuse an identifier for distinct
-/// rows while a mixed-library row must not derive identity from whichever item happens to lead it.
-///
-/// A provider which publishes no identity receives an explicitly ephemeral identity scoped to
-/// that publication generation. Neither its title nor its position is claimed as stable.
-///
-/// The strings are `Arc<str>`: every card of a row carries its row's identity, and a key table
-/// that clones two strings per card it registers (or per entry it re-indexes) costs the catalog's
-/// size on every landing.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum HomeHubIdentity {
-    ContinueWatching,
-    Identifier { sid: plx_plex::plex::ServerId, id: Arc<str>, key: Arc<str> },
-    Key { sid: plx_plex::plex::ServerId, key: Arc<str> },
-    Ephemeral { generation: u32, ordinal: u32 },
-}
-
-impl HomeHubIdentity {
-    /// The identity as the store publishes it, borrowed, to look a published row up by; `None` for an
-    /// ephemeral row, which the store gave no identity.
-    pub fn borrowed(&self) -> Option<plx_data::pms::HubIdentity<'_>> {
-        use plx_data::pms::HubIdentity;
-        match self {
-            Self::ContinueWatching => Some(HubIdentity::ContinueWatching),
-            Self::Identifier { sid, id, key } => Some(HubIdentity::Identifier { sid: *sid, id, key }),
-            Self::Key { sid, key } => Some(HubIdentity::Key { sid: *sid, key }),
-            Self::Ephemeral { .. } => None,
-        }
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct HomeGroupKey {
-    pub identity: HomeHubIdentity,
-    pub group: u32,
-}
-
+/// A Continue Watching card's identity in Home's element registry. A card without a rating key has
+/// only its place in one publication. The rating key is an `Arc<str>`, so a clone of the key table
+/// copies no string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum HomeItemIdentity {
-    Item { hub: HomeHubIdentity, sid: plx_plex::plex::ServerId, rk: Arc<str> },
-    Slot { hub: HomeHubIdentity, generation: u32, ordinal: u32 },
+    Item { sid: plx_plex::plex::ServerId, rk: Arc<str> },
+    Slot { generation: u32, ordinal: u32 },
+}
+
+impl HomeItemIdentity {
+    pub(crate) fn write(&self, c: &mut plx_machine::machine::Canon) {
+        match self {
+            Self::Item { sid, rk } => { c.u32(0).u32(u32::from(sid.raw())).str(rk); }
+            Self::Slot { generation, ordinal } => { c.u32(1).u32(*generation).u32(*ordinal); }
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -948,22 +905,16 @@ pub struct HomeItemKey {
     pub elem: u32,
     /// Last published slot for this item, used only if its identity disappears. This is
     /// per-item recovery metadata, not the engine's active or remembered focus.
-    pub last_row: u32,
     pub last_col: u32,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct HomeMemory {
-    pub groups: Vec<HomeGroupKey>,
     /// Shared with the screen that took it; see `HomeScreen::items`.
     pub items: Arc<Vec<HomeItemKey>>,
-    pub next_group: u32,
     pub next_elem: u32,
-    pub carousel: Option<(plx_plex::plex::ServerId, String)>,
     pub strip_chosen: bool,
-    pub scroll_y: f32,
-    /// Stable group keys, not row ordinals: provider reorder must not transfer a viewport.
-    pub row_scroll: Vec<(u32, f32)>,
+    pub shelf_scroll: Option<f32>,
     /// The Continue Watching cards the page showed when it left, as `(element, server, rating key,
     /// show)`, and the window offset they were read at: what lets a return to a changed row hand a
     /// show's element to the card that replaced its episode (`HomeScreen::adopt_shows`).
@@ -1034,32 +985,12 @@ impl plx_machine::machine::LogicalState for PageMemory {
                 c.option(memory.preview.as_ref(), |c, (department, id)| { c.str(department).str(id); });
             }
             Self::Home(memory) => {
-                c.u32(4).u32(memory.next_group).u32(memory.next_elem).seq(memory.groups.len());
-                for key in &memory.groups {
-                    write_home_hub(&key.identity, c);
-                    c.u32(key.group);
-                }
-                c.seq(memory.items.len());
+                c.u32(4).u32(memory.next_elem).seq(memory.items.len());
                 for key in memory.items.iter() {
-                    match &key.identity {
-                        HomeItemIdentity::Item { hub, sid, rk } => {
-                            c.u32(0);
-                            write_home_hub(hub, c);
-                            c.u32(u32::from(sid.raw())).str(rk);
-                        }
-                        HomeItemIdentity::Slot { hub, generation, ordinal } => {
-                            c.u32(1);
-                            write_home_hub(hub, c);
-                            c.u32(*generation).u32(*ordinal);
-                        }
-                    }
-                    c.u32(key.elem).u32(key.last_row).u32(key.last_col);
+                    key.identity.write(c);
+                    c.u32(key.elem).u32(key.last_col);
                 }
-                c.option(memory.carousel.as_ref(), |c, (sid, rk)| {
-                    c.u32(u32::from(sid.raw())).str(rk);
-                });
-                c.bool(memory.strip_chosen).f32(memory.scroll_y).seq(memory.row_scroll.len());
-                for &(group, scroll) in &memory.row_scroll { c.u32(group).f32(scroll); }
+                c.bool(memory.strip_chosen).option(memory.shelf_scroll, |c, scroll| { c.f32(scroll); });
             }
             Self::Library(memory) => {
                 c.u32(5).u32(memory.next_elem).f32(memory.scroll);
@@ -1091,7 +1022,6 @@ fn write_library_section(section: &LibrarySectionIdentity, c: &mut plx_machine::
 
 fn write_library_identity(identity: &LibraryIdentity, c: &mut plx_machine::machine::Canon) {
     match identity {
-        LibraryIdentity::Library(section) => { c.u32(0); write_library_section(section, c); }
         LibraryIdentity::Shelf { section, hub, sid, rk } => {
             c.u32(1); write_library_section(section, c); c.str(hub).u32(u32::from(sid.raw())).str(rk);
         }
@@ -1113,18 +1043,7 @@ fn write_library_identity(identity: &LibraryIdentity, c: &mut plx_machine::machi
     }
 }
 
-fn write_home_hub(hub: &HomeHubIdentity, c: &mut plx_machine::machine::Canon) {
-    match hub {
-        HomeHubIdentity::ContinueWatching => { c.u32(0); }
-        HomeHubIdentity::Identifier { sid, id, key } => {
-            c.u32(1).u32(u32::from(sid.raw())).str(id).str(key);
-        }
-        HomeHubIdentity::Key { sid, key } => { c.u32(2).u32(u32::from(sid.raw())).str(key); }
-        HomeHubIdentity::Ephemeral { generation, ordinal } => { c.u32(3).u32(*generation).u32(*ordinal); }
-    }
-}
-
-pub const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_group:u32,next_elem:u32,groups:[{identity:HomeHubIdentity{ContinueWatching,Identifier{sid:ServerId,id:String,key:String},Key{sid:ServerId,key:String},Ephemeral{generation:u32,ordinal:u32}},group:u32}],items:[{identity:HomeItemIdentity{Item{hub:HomeHubIdentity,sid:ServerId,rk:String},Slot{hub:HomeHubIdentity,generation:u32,ordinal:u32}},elem:u32,last_row:u32,last_col:u32}],carousel:Option<(ServerId,String)>,strip_chosen:bool,scroll_y:f32,row_scroll:[(group:u32,scroll:f32)]},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
+pub const PAGE_MEMORY_SHAPE: &str = "PageMemory{None,Detail:{spot:Spot{section:i32,col:i32,ep_text:bool,saved_col:[i32;8],season:Option<i64>},next_elem:u32,keys:[{identity:DetailIdentity{Season(sid:u32,show:str,rk:str),Episode(sid:u32,rk:str,text:bool),Related(sid:u32,rk:str),Cast(sid:u32,key:str,guid:str,name:str,role:str),Extra(sid:u32,rk:str),CollectionMember(sid:u32,rk:str),Slot(u32)},elem:u32}]},Person:{next_card_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Collection:{next_elem:u32,header_marked:bool,card_keys:[{sid:ServerId,rk:String,elem:u32}]},Filmography:{next_elem:u32,department:String,keys:[{department:String,catalog_id:Option<String>,elem:u32}],preview:Option<(String,String)>},Home:{next_elem:u32,items:[{identity:HomeItemIdentity{Item{sid:ServerId,rk:String},Slot{generation:u32,ordinal:u32}},elem:u32,last_col:u32}],strip_chosen:bool,shelf_scroll:Option<f32>},Library:{next_elem:u32,section:Option<{sid:ServerId,key:i64}>,scroll:f32,keys:[{identity:LibraryIdentity,elem:u32,last_group:u32,last_index:u32}],shelf_scroll:[(hub:String,scroll:f32)],epoch:Option<u32>,query:Option<u32>,grid_reset_pending:bool,viewports:[LibraryViewport{epoch:u32,section:{sid:u32,key:u64},scroll:f32,shelves:[(id:str,x:f32)]}]}}";
 
 /// Effects cross the screen/loop boundary; screens do not poll one another's pending latches.
 pub enum ContentReq {
@@ -1393,7 +1312,6 @@ pub enum AppMsg {
     Home(HomeCmd),
     Library(LibraryCmd),
     LibraryEdit { target: plx_data::stores::browse::SectionAddress, edit: plx_data::stores::browse::QueryEdit },
-    LibrarySelect(plx_data::stores::browse::SectionAddress),
     DetailRestore {
         spot: plx_data::metadata::Spot,
         episode: Option<String>,
@@ -1406,7 +1324,7 @@ pub enum AppMsg {
     /// `Deferred` for a covered one; `None` is ignored.
     DetailReconcile { refresh: DetailRefreshPhase },
     /// The *Also available* surface committed a row: open that copy's own page. The SURFACE names
-    /// the destination and the PAGE navigates, which is `LibraryMenu`'s shape (`LibrarySelect`) and
+    /// the destination and the PAGE navigates, which is `LibraryMenu`'s shape (`LibraryEdit`) and
     /// what keeps "what a press means on the Detail page" in one place instead of two.
     AltSourceOpen(ContentArg),
 }
@@ -1856,12 +1774,9 @@ pub enum AppArg {
     Login,
     /// The "who's watching" Plex Home picker.
     Profiles,
-    /// **"Which libraries do you want?"** — the *Favorite libraries* screen, the third and last
-    /// onboarding page and the only one that is not about credentials: which of the granted
-    /// libraries this profile wants, asked of EVERY profile (the account holder and a managed one, on
-    /// one server or several) exactly once. Favourites fill Home's shelves, decide which type pills the top strip draws at
-    /// all, and scope the Library's own Sources picker; the grant is untouched, and Search still
-    /// reaches every granted library.
+    /// **"Which libraries do you want?"**: the *Favorite libraries* onboarding page, asked once of every
+    /// profile. Favourites decide which type pills the top strip draws and scope the Library's Sources
+    /// picker; the grant is untouched, and Search still reaches every granted library.
     Onboard,
     /// The Home shelves — the app's ROOT page, and the one page that is always there.
     Home,
@@ -2306,7 +2221,6 @@ pub fn every_surface_arg() -> Vec<AppArg> {
             },
             kind: LibraryMenuKind::Sort,
             anchor: [0; 4],
-            folded: Vec::new(),
             opener: None,
         }),
         AppArg::AccountMenu,
@@ -2412,7 +2326,6 @@ pub const SCREEN_SHAPES: &[&str] = &[
     crate::library::SHAPE[6],
     crate::library::SHAPE[7],
     crate::library::SHAPE[8],
-    crate::library::SHAPE[9],
     crate::library::menu::SHAPE[0],
     crate::library::menu::SHAPE[1],
     crate::account_menu::SHAPE,
@@ -2610,7 +2523,13 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // `(row:u32,sp:..,card:Option<u32>)`, in write order; the Collection and Watchlist grids name
 // `bands` symbolically, so their shape strings did not change. One bump; the three replay fixtures
 // were re-recorded against it; the previous pin was 0x0803_2f8d_c828_6d70.
-const SCREEN_SHAPES_PIN: u64 = 0x6b71_df9e_04db_2b76;
+// Library names and the libraries menu removed: `LibraryScreen` drops the section swap, its elements
+// and the capsule alpha, `PendingTransactions` the section, and the Watchlist page the capsule alpha.
+// The previous pin was 0x0ab9_a7ee_a559_7d5c.
+// Home is one row: `HomeScreen` drops the vertical scroll, the row table and the group keys, its item
+// keys lose their row, and `HomeMemory` keeps the one shelf's scroll. The previous pin was
+// 0xfc64_d6cb_a101_4515.
+const SCREEN_SHAPES_PIN: u64 = 0xeb92_023e_bcad_83f7;
 
 #[cfg(test)]
 mod arg_tests {
@@ -2807,7 +2726,7 @@ impl Compaction {
 }
 
 /// The rows a page was built from, claimed one at a time by the rows of the next publication: the
-/// matching half of a catalog sync, which Home and the Library's Recommended page share, so the
+/// matching half of the Library's Recommended page's catalog sync, so the
 /// cost of a sync follows what CHANGED and not what the catalog holds (a landing on one of 170 rows
 /// builds that row and keeps the other 169).
 ///
@@ -2816,32 +2735,15 @@ impl Compaction {
 /// KEPT whole is taken out of its slot (`Vec<Option<R>>::take`, never `Vec::remove`: closing the
 /// gap moves every row behind it, ~13 MB for 170 rows of a 920-byte `Row`); a row built again
 /// leaves the old one standing for the caller to read from (or [`take`](Self::take) from) and for
-/// [`RowDiff::unclaimed`].
+/// [`finish`](Self::finish).
 pub(crate) struct RowSeats<R, K> {
     old: Vec<Option<R>>,
     by_identity: Option<HashMap<K, usize>>,
-    /// Per new row: the old position it came from (kept whole or built again).
-    matched: Vec<Option<usize>>,
-    /// The new rows built anew.
-    rebuilt: Vec<usize>,
-}
-
-/// What [`RowSeats::finish`] leaves of a sync's matching.
-pub(crate) struct RowDiff<R> {
-    /// Every new row is the old row at its own position: nothing moved.
-    pub(crate) same_rows: bool,
-    /// Per new row, the old position it came from (kept or built again).
-    pub(crate) matched: Vec<Option<usize>>,
-    /// The new rows built anew, ascending.
-    pub(crate) rebuilt: Vec<usize>,
-    /// The old rows that were neither kept whole nor taken, by their old position, ascending.
-    pub(crate) unclaimed: Vec<(usize, R)>,
 }
 
 impl<R, K: std::hash::Hash + Eq> RowSeats<R, K> {
-    pub(crate) fn new(old: Vec<R>, rows: usize) -> Self {
-        Self { old: old.into_iter().map(Some).collect(), by_identity: None,
-            matched: Vec::with_capacity(rows), rebuilt: Vec::new() }
+    pub(crate) fn new(old: Vec<R>) -> Self {
+        Self { old: old.into_iter().map(Some).collect(), by_identity: None }
     }
 
     /// The old row at `position`, if it was not kept by an earlier new row.
@@ -2849,7 +2751,6 @@ impl<R, K: std::hash::Hash + Eq> RowSeats<R, K> {
 
     /// The next new row IS the old row at `position`, kept whole.
     pub(crate) fn keep(&mut self, position: usize) -> R {
-        self.matched.push(Some(position));
         self.old[position].take().expect("a kept row was standing")
     }
 
@@ -2866,20 +2767,12 @@ impl<R, K: std::hash::Hash + Eq> RowSeats<R, K> {
     }
 
     /// Take the old row at `at` out of its slot, for a new row that moves what it owns out of it
-    /// (the Recommended page's card section). A row taken is no longer [`RowDiff::unclaimed`].
+    /// (the Recommended page's card section). A row taken is not in [`finish`](Self::finish)'s list.
     pub(crate) fn take(&mut self, at: usize) -> Option<R> { self.old.get_mut(at)?.take() }
 
-    /// The next new row is built anew, from the old row at `from` when it has one.
-    pub(crate) fn rebuilt(&mut self, from: Option<usize>) {
-        self.rebuilt.push(self.matched.len());
-        self.matched.push(from);
-    }
-
-    /// The sync is over: every new row was matched, kept or built again.
-    pub(crate) fn finish(self) -> RowDiff<R> {
-        let same_rows = self.old.len() == self.matched.len() && self.matched.iter().enumerate().all(|(row, from)| *from == Some(row));
-        let unclaimed = self.old.into_iter().enumerate().filter_map(|(at, old)| Some((at, old?))).collect();
-        RowDiff { same_rows, matched: self.matched, rebuilt: self.rebuilt, unclaimed }
+    /// The sync is over: the old rows that were neither kept whole nor taken, in their old order.
+    pub(crate) fn finish(self) -> impl Iterator<Item = R> {
+        self.old.into_iter().flatten()
     }
 }
 

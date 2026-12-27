@@ -335,12 +335,9 @@ popup menu is too pixelated" was, 2026-08-20 to 2026-08-21.
 
 ## 7. Where it can go today
 
-**Glass: the chrome and the standing notes.** The top bar's standing track and the profile chip's capsule, the
-"Hold OK for options" capsule (`ui::hold_hint`, once per install on the card screens and once on the Detail season pill — the track's material at a fixed weight, its own
-source in the page layer rather than a member of the shared top band, flat fallback when glass is refused), and the
-Library's scroll capsule (`ui::scroll_capsule`: the same standing container, `GlassRim::Standing` and `Material::UltraThin`, wearing the
-hold hint's fixed face; flat track fallback; drawn only while the chrome is tucked on a page whose header names two or more libraries;
-region-budgeted by `scroll_capsule::tests::a_long_names_capsule_stays_inside_the_glass_region_budget`), on
+**Glass: the standing note.** The "Hold OK for options" capsule (`ui::hold_hint`, once per install on
+the card screens and once on the Detail season pill: the old track's material at a fixed weight, its
+own source in the page layer, flat fallback when glass is refused), on
 `Glass::DYNAMIC_BACKDROP` (the one preset left). **Popovers and sheets over a UI page were not glass, until DS6 (menus are again, on frozen ground with no blur chain; the field below is every sheet's ground and a menu's fallback)**:
 Sort, Filter, Sources, the item menu, *Also available*, *Track information*, *About*, Account, the
 person biography and the decision alert all draw their ground through `widgets::panel_ground` over
@@ -349,12 +346,8 @@ latches its own. That removed the panel's glass composite (~11% of a frame's GPU
 the person bio's every-changed-present re-blur, and it needs no blur region, so a panel's size is
 no longer priced by §2.
 
-**The tab bar is all-or-nothing across Home, Library and Search.** It is *one control* — `nav`'s
-`chrome_alpha` exists so it holds still while the pages swap under it — so a material that changes
-when you cross between those three breaks the one illusion that code was written to preserve. Either
-all three or none; "glass on Home only" is not an option, however tempting the frame budget makes it.
-It ships, and `/tmp/plxnative-flattabs` is the way back to the flat capsule for a comparison.
-Its density is not a constant — see §6.
+**The top tab bar was glass until the navigation rail replaced it.** The measurements above that name
+the bar or the track were taken on that build.
 
 **No:** anything on the player route (§1), and a second far-away glass cluster that the frame walk merges
 into the top band's grab, whose union would grow the snapshot toward the whole frame (§2). Neighbouring

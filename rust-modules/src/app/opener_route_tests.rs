@@ -1,5 +1,5 @@
 //! The item menu's opener and argument builders answer only for the route that owns the card:
-//! `home_opener` anchors at the live drawn rect of a Home grid card (the hero is no card),
+//! `home_opener` anchors at the live drawn rect of a Home grid card,
 //! `content_menu_arg` answers a Detail page's Related shelf at that card's rect, and a page on
 //! another route yields `None` from every builder even when its `focused_card` has the right type.
 
@@ -12,25 +12,26 @@ use super::test_support::frame;
 fn home_rig() -> (Dispatcher<AppHost>, Bridge) {
     let mut d = Dispatcher::<AppHost>::new();
     let mut rig = Bridge::for_test(|| 0);
-    rig.stores.hubs.seed_grid_for_test(6, 24);
+    rig.stores.hubs.seed_for_test(24, plx_data::pms::HubState::Ready);
     frame(&mut d, &mut rig, AppArg::Home, tick(0), vec![]);
     d.nav.tabs.stack.transition = Box::new(plx_ui::containers::transition::Immediate);
     (d, rig)
 }
 
 #[test]
-fn home_opener_anchors_at_the_drawn_rect_of_a_grid_card_and_at_nothing_for_the_hero() {
+fn home_opener_anchors_at_the_drawn_rect_of_a_grid_card_and_at_nothing_for_the_rail() {
     let _guard = plx_base::testlock::serial();
     let (mut d, mut rig) = home_rig();
     let entry = d.nav.top_page().unwrap().id;
+    assert!(rig.home_command(HomeCmd::FocusStrip(plx_screens::registry::HomeTab::Home)));
     for i in 1..20 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
-    assert!(!rig.home_grid_focused(&d), "Home boots on the hero");
-    let hero = d.focus().unwrap();
-    assert!(rig.home_opener(&d, entry, Some(hero)).rect.is_none(), "the hero is not a card");
+    let rail = FocusKey { entry, elem: plx_screens::home::STRIP_HOME_ELEM };
+    assert_eq!(d.focus(), Some(rail), "premise: the rail's Home item holds focus");
+    assert!(rig.home_opener(&d, entry, Some(rail)).rect.is_none(), "the rail's item is not a card");
 
     let instance = d.nav.instance_of(entry).unwrap();
     d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
-        Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 2, col: 3 })))));
+        Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 0, col: 6 })))));
     let mut live_differs_from_rest = false;
     for i in 20..140 {
         let inputs = if (100..104).contains(&i) { script_key(Key::Left, tick(i)) } else { vec![] };
@@ -57,7 +58,7 @@ fn a_home_card_is_not_answered_by_the_library_search_or_content_builders() {
     let entry = d.nav.top_page().unwrap().id;
     let instance = d.nav.instance_of(entry).unwrap();
     d.emit(MachineId::Nav, Fx::Deliver(MachineId::Instance(instance),
-        Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 1, col: 1 })))));
+        Delivery::Screen(ScreenEvent::App(AppMsg::Home(HomeCmd::FocusGrid { row: 0, col: 1 })))));
     for i in 1..80 { frame(&mut d, &mut rig, AppArg::Home, tick(i), vec![]); }
     assert!(rig.home_grid_focused(&d));
     let focus = d.focus();

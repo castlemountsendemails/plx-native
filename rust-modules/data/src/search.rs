@@ -46,8 +46,8 @@
 //!
 //! ## Favourites RANK here; they never filter
 //!
-//! The **Favorite libraries** switch governs every other browsing surface — Home's shelves, which
-//! type pills the top strip draws, the Library's Sources picker — and this screen is the deliberate
+//! The **Favorite libraries** switch governs the other browsing surfaces — which type pills the
+//! top strip draws, the Library's Sources picker — and this screen is the deliberate
 //! exception. It stays **grant-scoped**: every library the account may reach is searched, and the
 //! favourites only decide the ORDER ([`merge`], favourites first, each pass stable so the server's
 //! own ranking survives inside it).

@@ -3,11 +3,9 @@ import re
 
 FIELDS = ('ms frames draws ready moving moving_frames moving_ms unknown requested '
           'requested_moving refused_new refused_evicted refused_retry rearmed uploads lost '
-          'last_draws last_ready complete snap_begin_milli snap_end_milli '
-          'shelf_start_px shelf_end_px shelf_span_px shelf_v_milli').split()
+          'last_draws last_ready complete').split()
 PHASES = {'settle': ('warm', 'move', 'settle'),
-          'eviction': ('warm', 'seed1', 'seed2', 'reverse', 'settle'),
-          'dive': ('warm', 'hero', 'dive', 'settle')}
+          'eviction': ('warm', 'seed1', 'seed2', 'reverse', 'settle')}
 
 
 def grade(spec, lines):
@@ -49,7 +47,7 @@ def grade(spec, lines):
         order.append(phase)
     if not done or tuple(order) != PHASES[kind]:
         return False, f'poster workload did not finish all {kind} phases'
-    moving = phases[{'settle': 'move', 'eviction': 'reverse', 'dive': 'dive'}[kind]]
+    moving = phases[{'settle': 'move', 'eviction': 'reverse'}[kind]]
     if moving['moving_frames'] < 10 or moving['moving_ms'] <= 0 or moving['moving'] <= 0:
         return False, 'too few genuinely moving card frames'
     fps = (moving['moving_frames'] - 1) * 1000.0 / moving['moving_ms']
@@ -66,18 +64,6 @@ def grade(spec, lines):
             return False, 'seed windows never evicted a real texture'
         if moving['refused_evicted'] <= 0 or settled['rearmed'] <= 0:
             return False, 'reversal never refused then rearmed an evicted source slot'
-    if kind == 'dive':
-        offset = phases['warm']['shelf_end_px']
-        if offset < 1000:
-            return False, 'dive never established a substantial retained shelf offset'
-        for phase in ('hero', 'dive', 'settle'):
-            p = phases[phase]
-            if (abs(p['shelf_start_px'] - offset) > 1 or abs(p['shelf_end_px'] - offset) > 1
-                    or p['shelf_span_px'] > 1 or p['shelf_v_milli'] > 1000):
-                return False, f'{phase} changed the shelf spring instead of retaining its offset'
-        if (phases['hero']['snap_end_milli'] > 10 or phases['dive']['snap_begin_milli'] > 10
-                or phases['dive']['snap_end_milli'] < 900 or phases['settle']['snap_end_milli'] < 990):
-            return False, 'the measured dive did not travel from hero to grid'
     return True, (f'poster {kind}: {fps:.1f} moving fps; '
                   f'settled art {settled["last_ready"]}/{settled["last_draws"]}; '
                   f'{settled["uploads"]} uploads after motion, zero moving admissions')

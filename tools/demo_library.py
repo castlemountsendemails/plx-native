@@ -38,10 +38,7 @@ nor reads `pending.json`, so a render can still start with hero art pending.
 Per-title flags in `catalog.json`, all checked by `check`:
 
 * `not_hero: true` — the title can never be the home hero: `hero_eligible` leaves it out, so it needs
-  no `art.subject`, and `check` refuses it where the app's hero pool could take it from: the pinned
-  hero, `hero_alternatives`, or one of the first `HERO_MAX` slots of the pool `hero_pool` rebuilds
-  from the catalog the way `data/src/pms.rs` merges it (a test holds that to what the mock's Home
-  answers). The mock refuses `--hero` on it too. Set it on a title whose backdrop does not look
+  no `art.subject`, and `check` refuses it on the pinned hero and in `hero_alternatives`. The mock refuses `--hero` on it too. Set it on a title whose backdrop does not look
   right behind the hero.
 * `not_in_video: true` — the title is never opened in the site video. `site_video.py render
   --storyboard` records every title page the film opened (the mock's `GET /library/metadata/<ratingKey>`
@@ -616,7 +613,7 @@ def check(assets, catalog):
 
 # ------------------------------------------------------------------ hero art geometry --------
 
-# The home hero and the detail page both paint a title's derived 1920x1080 backdrop full bleed
+# The detail page paints a title's derived 1920x1080 backdrop full bleed
 # with text laid over its left; the owner's rule is that the picture's SUBJECT is on the RIGHT and
 # neither logo nor text covers the centre of the composition. A machine cannot see a subject, so a
 # person reads it off the SOURCE image and declares it, `art.subject = [x0, y0, x1, y1]` in source
@@ -645,39 +642,20 @@ HERO_PINS = {
     "SCR_W": ["rust-modules/base/src/surface.rs", "const", "LOGICAL_W", 1920.0],
     "SCR_H": ["rust-modules/base/src/surface.rs", "const", "LOGICAL_H", 1080.0],
     "MARGIN_X": ["rust-modules/ui/src/consts.rs", "const", "MARGIN_X", 96.0],
-    "PEEK_Y": ["rust-modules/ui/src/consts.rs", "const", "PEEK_Y", 811.0],
-    "TITLE_DY": ["rust-modules/ui/src/consts.rs", "const", "TITLE_DY", 34.0],
-    "COL_W": ["rust-modules/ui/src/landing_hero.rs", "const", "COL_W", 660.0],
-    "TEXT_BOTTOM": ["rust-modules/ui/src/landing_hero.rs", "const", "TEXT_BOTTOM", 692.0],
-    "SPACE_MD": ["rust-modules/ui/src/theme.rs", "const", "space::MD", 24.0],
-    "CTRL_H": ["rust-modules/ui/src/widgets.rs", "const", "CTRL_H", 60.0],
     "HERO_SCRIM_W": ["rust-modules/ui/src/widgets.rs", "const", "HERO_SCRIM_W", 1536.0],
     "HERO_SCRIM_TOP": ["rust-modules/ui/src/widgets.rs", "const", "HERO_SCRIM_TOP", 162.0],
     "HERO_SCRIM_R_TOP": ["rust-modules/ui/src/widgets.rs", "const", "HERO_SCRIM_R_TOP", 702.0],
     "HERO_LOGO_TOP_DETAIL": ["rust-modules/ui/src/widgets.rs", "literal", r"y=(\d+) on detail", 298.0],
-    "HERO_LOGO_TOP_HOME": ["rust-modules/ui/src/hero_logo.rs", "literal", r"tall\.y,\s*([0-9.]+),", 260.0],
     "HERO_TEXT_W": ["rust-modules/ui/src/detail_layout.rs", "const", "HERO_TEXT_W", 943.0],
     "PEOPLE_W": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_W", 560.0],
     "PEOPLE_LEAD": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_LEAD", 32.0],
     "PEOPLE_MAX_LINES": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_MAX_LINES", 4.0],
     # The formulas the zones rebuild from those numbers:
-    "HOME_ROW_RULE": ["rust-modules/screens/src/home/mod.rs", "text",
-                      "const HERO_ROW_Y: f32 = HERO_TEXT_BOTTOM + theme::space::MD;", None],
-    "HOME_CTRL_RULE": ["rust-modules/screens/src/home/mod.rs", "text",
-                       "const HERO_CTRL_D: f32 = StatusOverlay::CTRL_H;", None],
-    "HOME_SHELF_HEADING_RULE": ["rust-modules/screens/src/home/mod.rs", "text", "row_y - TITLE_DY - lift", None],
-    "HOME_SHELF_PEEK_RULE": ["rust-modules/screens/src/home/mod.rs", "text",
-                             "let top = PEEK_Y + (GRID_TOP_Y - PEEK_Y) * self.snap.pos;", None],
     "DETAIL_PEOPLE_RULE": ["rust-modules/ui/src/detail_layout.rs", "text",
                            "Rect::new(SCR_W - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0)", None],
     "DETAIL_TEXT_RULE": ["rust-modules/ui/src/detail_layout.rs", "text",
                          "Rect::new(MARGIN_X, TITLE_BOTTOM - 200.0, HERO_TEXT_W, 200.0)", None],
 }
-
-
-# The size of the app's rotating hero pool (`hero_pool`), pinned to the Rust constant the same way.
-# Not a zone number, so it is checked with the pins but feeds no zone.
-HERO_POOL_PINS = {"HERO_MAX": ["rust-modules/data/src/pms.rs", "const", "HERO_MAX", 8.0]}
 
 
 def _rust_expr(expr, names):
@@ -735,7 +713,7 @@ def _rust_pin_value(root, pin, names):
 def check_hero_pins(pins=None, root=None):
     """Re-read every pinned layout number from the Rust source and fail, naming each constant and
     its file, when a Python copy has drifted or the source no longer says what the zone is built on."""
-    pins = {**HERO_PINS, **HERO_POOL_PINS} if pins is None else pins
+    pins = HERO_PINS if pins is None else pins
     root = ROOT if root is None else pathlib.Path(root)
     names, drift = {}, []
     for name, pin in pins.items():
@@ -766,13 +744,6 @@ def hero_zones(pins=None):
     def zone(name, rect, uses, **extra):
         return dict(name=name, rect=rect, uses=uses, **extra)
     return [
-        # Home: the logo (paints up from the band to y 260), title, meta, synopsis and the CTA row
-        # (HERO_ROW_Y = TEXT_BOTTOM + MD, CTRL_H tall), all in the COL_W column from the margin.
-        zone("home text column", [v["MARGIN_X"], v["HERO_LOGO_TOP_HOME"], v["MARGIN_X"] + v["COL_W"],
-                                  v["TEXT_BOTTOM"] + v["SPACE_MD"] + v["CTRL_H"]],
-             ["MARGIN_X", "HERO_LOGO_TOP_HOME", "COL_W", "TEXT_BOTTOM", "SPACE_MD", "CTRL_H"]),
-        # The peek shelf: its heading draws TITLE_DY above the row origin PEEK_Y, its cards below.
-        zone("home shelf row", [0.0, v["PEEK_Y"] - v["TITLE_DY"], w, h], ["PEEK_Y", "TITLE_DY", "SCR_H", "SCR_W"]),
         # Detail: logo, identity line, synopsis and buttons, to the synopsis' wrap edge. The chain
         # below the title is measured at run time, so this runs to the foot of the frame.
         zone("detail text column", [v["MARGIN_X"], v["HERO_LOGO_TOP_DETAIL"], text_r, h],
@@ -874,27 +845,6 @@ def hero_eligible(catalog):
             if t["id"] in pool and not t.get("not_hero")]
 
 
-def hero_pool(catalog, hero=None):
-    """The titles the app's rotating hero holds on the mock's Home, in slot order: `merge` in
-    `data/src/pms.rs` takes Continue Watching first (the hero at its head, as `CatalogLibrary` pins
-    it), then Recently Added (newest first), skips an item with no landscape `art`, drops a repeat
-    and stops at `HERO_MAX`. Only a movie qualifies: the mock's episode rows carry `grandparentArt`,
-    which the app does not read, so an episode (Continue Watching's, Recently Added's) has no art
-    and is skipped, and a show is never on a Home shelf. `not_hero` keeps a title out of the pool by
-    its being outside these slots, which `check_flags` enforces and a test holds to the mock's Home."""
-    movies = {m["id"]: m for m in catalog["movies"]}
-    hero = hero or catalog["hero"]
-    deck = [c["item"] for c in catalog.get("continue_watching", [])]
-    if hero not in deck:
-        deck.insert(0, hero)
-    deck.sort(key=lambda ref: ref != hero)  # stable: the hero first, the rest in order
-    pool = []
-    for ref in deck + catalog.get("added_order", []):
-        if ref in movies and "art" in movies[ref] and ref not in pool:
-            pool.append(ref)
-    return pool[:int(HERO_POOL_PINS["HERO_MAX"][3])]
-
-
 # What a person's portrait may be cut from: a photograph of them, or a frame of a film they are in.
 PORTRAIT_KINDS = frozenset({"headshot", "still", "backdrop"})
 
@@ -932,14 +882,12 @@ def check_flags(assets, catalog, seen):
     `poster.still_as_poster` + `still_poster_approved`, `logo_none_approved`."""
     films = {t["id"]: t for t in catalog["movies"] + catalog.get("shows", [])}
     pinned = [catalog["hero"], *catalog.get("hero_alternatives", [])]
-    pool = hero_pool(catalog)
     for key, rec in films.items():
         for flag in ("not_hero", "not_in_video"):
             assert rec.get(flag, True) is True, f"{key}: {flag} is `true` or absent"
         if rec.get("not_hero"):
             where = [name for name, hit in (("the pinned hero", key == catalog["hero"]),
-                                            ("hero_alternatives", key in catalog.get("hero_alternatives", [])),
-                                            ("the hero pool's slots", key in pool)) if hit]
+                                            ("hero_alternatives", key in catalog.get("hero_alternatives", []))) if hit]
             assert not where, f"{key}: not_hero, yet it is in {', '.join(where)}"
         if rec.get("not_in_video"):
             assert key not in pinned, f"{key}: not_in_video, yet the video shows the pinned hero and its alternatives"

@@ -553,12 +553,10 @@ impl Bridge {
         self.catalog_ids_pump();
         let mut catalog: Option<(EntryId, [u8; 12])> = None;
         let mut details: Vec<EntryId> = Vec::new();
-        let mut homes: Vec<EntryId> = Vec::new();
         for e in &d.nav.tabs.stack.entries {
             match &e.arg {
                 AppArg::Content(ContentArg::Catalog { hex }) => catalog = Some((e.id, *hex)),
                 AppArg::Content(ContentArg::Detail { .. }) => details.push(e.id),
-                _ if e.inst.as_ref().and_then(|i| i.screen.as_any()).is_some_and(|a| a.is::<plx_screens::home::HomeScreen>()) => homes.push(e.id),
                 _ => {}
             }
         }
@@ -575,17 +573,6 @@ impl Bridge {
             let ids = &self.stores.catalog_ids;
             let Some(hex) = screen.resolve_watchlist(|t| ids.resolve(t)) else { continue };
             screen.set_watchlist(membership_in(&self.stores.watchlist.view(), &hex));
-            self.watchlist_open_if_idle();
-        }
-        // The Home hero's bookmark disc, for the title the hero shows now.
-        for id in homes {
-            let Some(screen) = d.nav.entry_mut(id)
-                .and_then(|e| e.inst.as_mut())
-                .and_then(|i| i.screen.as_any_mut())
-                .and_then(|a| a.downcast_mut::<plx_screens::home::HomeScreen>()) else { continue };
-            let ids = &self.stores.catalog_ids;
-            let Some(hex) = screen.watchlist_hex().or_else(|| screen.resolve_watchlist(|t| ids.resolve(t))) else { continue };
-            screen.set_watchlist(hex, membership_in(&self.stores.watchlist.view(), &hex));
             self.watchlist_open_if_idle();
         }
         let Some((id, hex)) = catalog else {

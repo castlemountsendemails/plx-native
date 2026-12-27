@@ -300,36 +300,27 @@ Verified hub list (`MediaContainer.Hub[]`), each hub has
 
 **The spec gives `/hubs` no paging** (`docs/plex-openapi.json`: its only parameters are `count`, `onlyTransient`
 and `identifier`), but a windowed request does page its hub list on a live server (see [Paging, observed](#paging-observed)).
-Home reads all rows, in windows of `HUB_WINDOW` hubs (`home_hubs` is the whole-list fallback), with 12 preview cards per row. A row pages
-through its provider's listing `key`, with both `X-Plex-Container-Start` and
+The app no longer asks for `/hubs`: Home is Continue Watching alone, from `/hubs/continueWatching`. The rows
+of a library's Recommended page page through their provider's listing `key`, with both `X-Plex-Container-Start` and
 `X-Plex-Container-Size`, when `plx_plex::plex::is_pageable_hub_key` admits the key: `/hubs/…`,
 `/library/sections/…`, `/library/metadata/{id}/similar` and `/library/collections/{id}/children`
 (the listing the Collection page pages). The client preserves the key's type,
 library, and sort parameters. A row behind any other key keeps its 12-card preview and logs that
-once per hub; the Home, Library-section and Detail related rows share this one allowlist.
+once per hub; the Library-section and Detail related rows share this one allowlist.
 
 A PMS response observed on 2026-10-09 returned `offset=0`, `size=36`, and `totalSize=50`.
 The next response returned `offset=36`, `size=14`, and `totalSize=50`. This confirms the
 required offset fields on that server. Other server versions remain unverified. The client
 rejects a response whose offset differs from the requested start.
 
-Home keeps a moving window of at most 24 cards per pageable row, with an overlap of up to 12 eligible cards.
-Server offsets are kept separately from visible card positions. A page retains the overlap
-and skips items from hidden libraries. One paging worker scans at most eight server chunks.
-If those chunks are hidden, it publishes the advanced cursor and keeps the current cards.
-A refresh scans the previous raw range so that hidden items do not shorten the retained window.
+A pageable row, Home's Continue Watching included, keeps a moving window of at most 24 cards.
 It requests another window near the visible end and fetches an earlier window when the user
 scrolls back. Requests run outside the drawing loop. Failed page requests retain the current
 cards, and the store drops a page after three failed reads. While focus stays at the edge the
 shelf repeats an unanswered ask on its retry ladder (0.25 s rising to 30 s, with no give-up), so
-the next attempt needs no key press. Leaving the row cancels its paging demand. A normal refresh reloads the current window. A profile change
-starts from the new profile's preview. Both operations reject old results.
-The shared shelf widget draws only visible cards. Paging preserves the banner's current items.
-
-Home holds cards for at most `HOLD_ROWS` (16) rows at a time, each a window of at most
-`MAX_SHELF_ITEMS` (24) cards, plus at most eight retained banner items. Every row keeps a
-descriptor, so none is dropped; a row outside the held range publishes placeholders and is
-read again at its remembered offset when it returns.
+the next attempt needs no key press. Leaving the row cancels its paging demand. A profile change
+starts from the new profile's preview and rejects old results.
+The shared shelf widget draws only visible cards.
 
 Verified Continue Watching item (movie, trimmed):
 
@@ -349,50 +340,25 @@ UI showed some hub titles in Belarusian and others in Russian/English on one Hom
 `identity::language()` → `i18n::current().language().tag()`) on **every** PMS operation, hubs
 included (`rust-modules/plex/src/plex/client.rs`'s
 `pms_headers_carry_the_literal_selected_ui_language_be_included` test pins that for every
-shipped tag) — that part of the earlier record stands. What changed is that neither
-`screens/home/mod.rs` nor a library's own browse grid renders `hub.title` unconditionally:
-`plex::hub_title::localized_hub_title` sits between a PMS `Hub` and the row the screen draws, at
-BOTH call sites — Home's whole-catalog merge (`pms.rs::project`, one row per source, `/hubs`) and
-a library's own shelves (`browse::section_hubs::parse_hubs`, `/hubs/sections/{id}`) — one shared
-table so the two cannot drift apart. It overrides the title, **unconditionally** (not gated on
-whether the selected tag happens to be one PMS translates), for a hubIdentifier this catalog
-recognizes, and the override differs by **scope** because PMS itself titles the "Recently Added"
-family differently at the two endpoints (§3 vs §3a):
+shipped tag) — that part of the earlier record stands. What changed is that a library's own
+Recommended page does not render `hub.title` unconditionally:
+`plex::hub_title::localized_hub_title` sits between a PMS `Hub` and the row the screen draws
+(`browse::section_hubs::parse_hubs`, `/hubs/sections/{id}`). It overrides the title,
+**unconditionally** (not gated on whether the selected tag happens to be one PMS translates), for a
+hubIdentifier this catalog recognizes:
 
 | scope | hubIdentifier | client-side override | locale key |
 |---|---|---|---|
-| Home | `home.ondeck` / `home.onDeck` | "On Deck" | `browse.home.hub.on_deck` |
-| Home | `home.playlists` | "Recent Playlists" | `browse.home.hub.recent_playlists` |
-| Home | `home.movies.recent` / `.television.recent` / `.music.recent` / `.videos.recent` / `.photos.recent`, when the identifier names the household's ONLY hub of that type in the response | "Recently Added Movies" / "…TV" / "…Music" / "…Videos" / "…Photos" | `browse.home.hub.recently_added_movies` / `_tv` / `_music` / `_videos` / `_photos` |
-| Home | the same 5 `home.*.recent` identifiers when PMS mints MORE THAN ONE hub under the same identifier (two same-type libraries), and any `movie.recentlyadded.<id>` / `show.recentlyadded.<id>` / `tv.recentlyadded.<id>` | "Recently Added in {library}" (library = the hub's own `librarySectionTitle`) | `browse.home.hub.recently_added_in` |
 | Section (`/hubs/sections/{id}`) | `movie.recentlyadded.<id>` / `show.recentlyadded.<id>` / `tv.recentlyadded.<id>` | "Recently Added" (no library name — the section page already is that library, and PMS itself drops the qualifier here) | `browse.library.hub.recently_added` |
 
-The per-type Home wording ("Recently Added Movies") is right only when nothing needs
-disambiguating: `home_keeps_recently_added_rows_for_two_same_type_libraries`
-(`pms_multi_source_merge_tests.rs`) measured PMS minting one `home.television.recent` hub PER TV
-library when a household owns more than one, each with the library folded into `title`
-("Recently Added in TV" vs "…in TV HDR") — so `pms.rs::project` counts occurrences of each
-`hubIdentifier` in the response BEFORE choosing a wording (`hub_identifier_counts`,
-`identifier_is_unique`), and only a hub that is the sole one under its identifier gets the
-per-type form (`one_movie_and_one_tv_library_get_the_natural_per_type_recently_added_titles`). A
-household with exactly one library of a type gets a `home.movies.recent` hub that is really that
-ONE library's shelf wearing the whole-server identifier — the per-type form, not "Recently Added
-in Movies", which reads oddly when there is nothing to disambiguate. `home.continue` never reaches
-this table at all: Continue Watching's `HubRow.title` has never come from PMS — it is set from
-`i18n::msg::browse_home_continue_watching()` where the dedicated `/hubs/continueWatching` deck is
-merged into `HubRow`s (`pms.rs::merge_with_scope`) — and the standard-hub override above is the
-SAME rule (an unconditional client-side string, not one gated on PMS's per-tag coverage) applied
-to the shelves Continue Watching's own fix never touched. A per-section deck
+`home.continue` never reaches this table: Home's one row takes its title from
+`i18n::msg::browse_home_continue_watching()`. A per-section deck
 (`movie.inprogress.<id>` / `tv.inprogress.<id>`, §3a) and every other section-hub family this
 catalog has not specifically enumerated — a rotating genre/actor rail, a collection
-(`custom.collection.*`) — keep drawing `hub.title` verbatim at BOTH scopes, exactly as before:
+(`custom.collection.*`) — keep drawing `hub.title` verbatim:
 there is still no substitute catalog for arbitrary server-owned text, and no live evidence (this
-file, `docs/plex-openapi.json`, or the repo's own fixtures) that those families need one. Tests:
-`pms_multi_source_merge_tests.rs`'s `a_recently_added_library_hub_renders_the_be_catalog_string_under_a_be_ui`,
-`one_movie_and_one_tv_library_get_the_natural_per_type_recently_added_titles`,
-`a_lone_movie_library_renders_the_be_per_type_catalog_string_under_a_be_ui`, and
-`an_unrecognized_hub_identifier_keeps_the_pms_title_verbatim` (Home scope); `section_hubs.rs`'s
-`a_be_ui_localizes_the_section_recently_added_hub_and_leaves_an_unknown_one_alone` (Section scope).
+file, `docs/plex-openapi.json`, or the repo's own fixtures) that those families need one. Test:
+`section_hubs.rs`'s `a_be_ui_localizes_the_section_recently_added_hub_and_leaves_an_unknown_one_alone`.
 This cannot be verified further against a live PMS from here (the mock server under
 `tests/mock_pms.py` does not model per-string translation coverage, by design — see its own header
 comment); do not infer a different PMS-side fallback chain (e.g. "falls back to the account's
@@ -446,7 +412,7 @@ Measured on this server, and every one of these is a thing the OpenAPI spec does
   thing worth reading. `pms::parse_item` already does that.
 * **Continue Watching is present, scoped to the section**, as `movie.inprogress.N` /
   `tv.inprogress.N` with `key=/hubs/sections/N/continueWatching/items`. **It is NOT
-  `home.continue`**, so `pms::hub_is_continue`'s match does not carry over — a per-section
+  `home.continue`**: a per-section
   shelf is identified by the `*.inprogress.*` id or that `key`.
 * **A collection is a hub like any other** (`custom.collection.N.<id>.<id>`,
   `key=/library/collections/{id}/children`), which is why the owner's table lists

@@ -121,7 +121,6 @@ mod imp {
         "dt.tracks",
         "hm.backdrop",
         "hm.grid",
-        "hm.hero",
         "hm.status",
         "lb.clear",
         "lb.ground",

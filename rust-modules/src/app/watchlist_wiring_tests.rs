@@ -167,8 +167,8 @@ fn the_strip_press_mounts_the_page_and_the_strip_carries_the_bookmark() {
     assert_eq!(d.top_screen().unwrap().name(), "watchlist");
     let keys: Vec<u32> = d.nav.tabs.strip.iter().map(|member| member.elem).collect();
     let at = |key| keys.iter().position(|k| *k == key).unwrap_or_else(|| panic!("{key} is on the strip: {keys:?}"));
-    assert!(at(plx_ui::widgets::TAB_KEY_WATCHLIST) < at(plx_ui::widgets::TAB_KEY_SEARCH),
-        "the bookmark sits before Search");
+    assert_eq!(at(plx_ui::widgets::TAB_KEY_WATCHLIST), at(plx_ui::widgets::TAB_KEY_SEARCH) + 1,
+        "the bookmark sits right after Search");
 }
 
 /// **The tab's arrival seats in the page, not on the strip.** The page mounts empty (its rows are
@@ -552,14 +552,12 @@ fn ok_on_a_strip_pill_asks_to_leave_the_page() {
         i += 30;
     };
     let on_strip = |d: &Dispatcher<AppHost>| d.focus().is_some_and(|k| k.elem >= plx_ui::dispatch::STRIP_BASE);
-    for _ in 0..4 { if !on_strip(&d) { press(&mut d, &mut rig, Key::Up); } }
-    assert!(on_strip(&d), "UP reaches the strip: {:?}", d.focus());
-    let strip = d.nav.tabs.strip.len();
-    for _ in 0..strip { press(&mut d, &mut rig, Key::Left); }
+    for _ in 0..4 { if !on_strip(&d) { press(&mut d, &mut rig, Key::Left); } }
+    assert!(on_strip(&d), "LEFT reaches the rail: {:?}", d.focus());
     while d.focus().is_some_and(|k| k.elem != plx_ui::widgets::TAB_KEY_HOME) {
         let before = d.focus();
-        press(&mut d, &mut rig, Key::Right);
-        assert_ne!(d.focus(), before, "the Home pill is on the strip");
+        press(&mut d, &mut rig, Key::Up);
+        assert_ne!(d.focus(), before, "the Home item is above Watchlist on the rail");
     }
     rig.take_watchlist_reqs();
     press(&mut d, &mut rig, Key::Ok);

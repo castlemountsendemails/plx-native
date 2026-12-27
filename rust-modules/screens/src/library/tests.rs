@@ -684,7 +684,7 @@ fn actual_sort_menu_traps_engine_navigation_in_its_own_entry() {
     let owner = InputOwner::Entry(entry);
     let arg = crate::registry::LibraryMenuArg { host: InstanceId(19),
         target: page.address(&fixture.cx(None)).unwrap(), kind: crate::registry::LibraryMenuKind::Sort,
-        anchor: [0; 4], folded: Vec::new(), opener: None };
+        anchor: [0; 4], opener: None };
     let mut menu = menu::LibraryMenu::new(entry, arg);
     let mut out = Vec::new();
     let mut present = plx_machine::present::Present::new();
@@ -795,24 +795,8 @@ fn published_library_projection_and_layout_enter_canonical_state() {
     page.target_layout.rows += 1;
     assert_ne!(prior, hash(&page), "target document geometry determines reveal and placement");
     let prior = hash(&page);
-    page.libraries.push((MORE, usize::MAX));
-    assert_ne!(prior, hash(&page), "bounded favorite window determines available controls");
-    let prior = hash(&page);
     page.readout = Readout::Failed;
     assert_ne!(prior, hash(&page), "failure control availability is logical state");
-}
-
-#[test]
-fn a_pending_library_switch_enters_canonical_state() {
-    let hash = |page: &LibraryScreen| {
-        let mut c = Canon::new();
-        page.write(&mut c);
-        c.finish()
-    };
-    let mut page = LibraryScreen::new(ENTRY, InstanceId(19), SecKind::Movie);
-    let initial = hash(&page);
-    page.switched = true;
-    assert_ne!(initial, hash(&page), "the header-focus-keeping switch changes subsequent frames");
 }
 
 #[test]
@@ -824,22 +808,21 @@ fn pending_semantic_commits_change_the_library_state_hash() {
     }
     let mut page = LibraryScreen::new(ENTRY, InstanceId(19), SecKind::Movie);
     let empty = hash(&page);
-    let section = SectionTarget { epoch: 1, index: 0,
-        identity: LibrarySectionIdentity { sid: plx_plex::plex::ServerId::from_raw(0), key: 1 }, kind: SecKind::Movie };
-    page.pending.request_section(section.clone());
-    let with_section = hash(&page);
-    assert_ne!(empty, with_section, "a next-frame section commit must enter canonical state");
-    page.pending.request_section(SectionTarget { epoch: 2, ..section.clone() });
-    assert_ne!(with_section, hash(&page), "epoch refusal changes the next commit");
-    page.pending.request_section(SectionTarget { identity: LibrarySectionIdentity {
-        sid: plx_plex::plex::ServerId::from_raw(1), key: 1 }, ..section });
-    assert_ne!(with_section, hash(&page), "same section key on another server is a different commit");
     let target = GridTarget { epoch: 1, sid: plx_plex::plex::ServerId::from_raw(0), section: 1, query: 1 };
+    let mut of = |target: GridTarget| {
+        page.pending.request_grid(target, GridAction::Unwatched { desired: true });
+        hash(&page)
+    };
+    let queued = of(target.clone());
+    assert_ne!(empty, queued, "a next-frame commit must enter canonical state");
+    assert_ne!(queued, of(GridTarget { epoch: 2, ..target.clone() }), "epoch refusal changes the next commit");
+    assert_ne!(queued, of(GridTarget { sid: plx_plex::plex::ServerId::from_raw(1), ..target.clone() }),
+        "same section key on another server is a different commit");
     let actions = [GridAction::Unwatched { desired: true }, GridAction::Unwatched { desired: false },
         GridAction::Sort { key: "titleSort".into(), desc: false }, GridAction::Sort { key: "titleSort".into(), desc: true },
         GridAction::Sort { key: "addedAt".into(), desc: true }, GridAction::Genre { id: None },
         GridAction::Genre { id: Some("7".into()) }];
-    let mut hashes = vec![empty, with_section];
+    let mut hashes = vec![empty];
     for action in actions {
         page.pending.request_grid(target.clone(), action);
         let next = hash(&page);
@@ -1034,8 +1017,7 @@ fn header_controls_sit_in_the_header_row_left_to_right() {
     for elem in page.toolbar_elems() {
         let rect = page.place(elem, &cx, At::Drawn).unwrap().rect;
         assert!(rect.x >= last, "{elem}: controls read left to right without overlap");
-        let lowered = if page.libraries.is_empty() { layout::SINGLE_LIBRARY_DY } else { 0.0 };
-        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + lowered + plx_ui::page_header::HEIGHT * 0.5 - page.scroll.pos);
+        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + layout::SINGLE_LIBRARY_DY + plx_ui::page_header::HEIGHT * 0.5 - page.scroll.pos);
         last = rect.x + rect.w;
     }
 }
@@ -1256,17 +1238,20 @@ fn sort_chosen_during_section_fade_commits_to_the_incoming_library() {
         plx_data::browse::view::SectionView { sid: Some(sid), key: i as i64 + 1, kind: SecKind::Movie,
             row: plx_data::browse::SrcRow { section: i, title: format!("s{i:04x}"), pinned: true, current: i == 0, ..Default::default() } }).collect());
     let mut page = fixture.screen();
+    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 1, fixture.directory.view().sections().to_vec());
+    fixture.listing = fixture.listing.clone().with_section(1, 2);
     let mut output = Vec::new();
     let mut present = plx_machine::present::Present::new();
     let mut fx = Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present);
-    page.activate(page.libraries[1].0, false, &fixture.cx(None), &mut fx);
+    page.command(LibraryCmd::Enter(SecKind::Movie), &fixture.cx(None), &mut fx);
+    assert!(page.page_fade.is_swapping(), "premise: the chosen library is still fading in");
     page.activate(SORTFILTER, false, &fixture.cx(None), &mut fx);
     drop(fx);
     let incoming = SectionAddress { epoch: 1, sid, section: 2 };
     let target = output.iter().find_map(|effect| match &effect.fx {
         Fx::App(AppFx::Library(LibraryReq::Menu { target, .. })) => Some(*target), _ => None,
     }).unwrap();
-    assert_eq!(target, incoming, "menu intent follows the requested page during its outgoing fade");
+    assert_eq!(target, incoming, "menu intent follows the chosen library during its fade");
     output.clear();
     let mut fx = Effects::new(&mut output, MachineId::Instance(InstanceId(19)), &mut present);
     page.step(&ScreenEvent::App(AppMsg::LibraryEdit { target,
@@ -1275,8 +1260,8 @@ fn sort_chosen_during_section_fade_commits_to_the_incoming_library() {
     drop(fx);
     assert!(output.iter().any(|effect| matches!(&effect.fx,
         Fx::App(AppFx::Store(StoreId::Browse, StoreCmd::Browse(BrowseCmd::Addressed {
-            target, work: LibraryWork::Commit { select: true, query: Some(plx_data::stores::browse::QueryEdit::Sort { key, desc: true }), .. }
-        }))) if *target == incoming && key == "titleSort")), "leaving flushes selection and semantic sort in one addressed store command");
+            target, work: LibraryWork::Commit { query: Some(plx_data::stores::browse::QueryEdit::Sort { key, desc: true }), .. }
+        }))) if *target == incoming && key == "titleSort")), "leaving flushes the sort addressed to the chosen library");
 }
 
 /// Issue #100/#165: a Guest or managed profile's own household server always arrives from
@@ -1303,8 +1288,7 @@ fn a_single_favourite_library_draws_no_selector() {
             kind: SecKind::Movie, row: plx_data::browse::SrcRow { section: 0, title: "Cinema".into(),
                 pinned: true, current: true, ..Default::default() } }]);
     let page = fixture.screen();
-    assert!(page.libraries.is_empty(), "a lone favourite must clear the selector");
-    assert!(page.layout.libraries, "the header row is always reserved, names or not");
+    assert!(page.layout.libraries, "the header row is always reserved");
     let cx = fixture.cx(None);
     let mut groups = Vec::new();
     page.groups(&cx, &mut groups);
@@ -1312,89 +1296,28 @@ fn a_single_favourite_library_draws_no_selector() {
     let mut draw = DrawFrame::new(&cx, plx_ui::Painter::root());
     page.record_stops(&mut draw);
     let stops = draw.into_stops();
-    assert!(!stops.iter().any(|stop| region_of_elem(stop.key.elem) == Some(KeyRegion::Library)),
+    assert!(stops.iter().all(|stop| region_of_elem(stop.key.elem).is_some() || page.toolbar_elems().contains(&stop.key.elem)),
         "no pointer stop is registered for the selector row");
 }
 
 #[test]
-fn favorite_library_row_uses_shared_strip_geometry_and_incoming_type() {
-    let _guard = plx_base::testlock::serial();
-    let mut fixture = Fixture::new();
-    let sid = plx_plex::plex::ServerId::from_raw(0);
-    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, (0..4).map(|i|
-        plx_data::browse::view::SectionView { sid: Some(sid), key: i as i64 + 1,
-            kind: if i < 2 { SecKind::Movie } else { SecKind::Show },
-            row: plx_data::browse::SrcRow { section: i, title: format!("Library {i}"), pinned: true,
-                current: i == 0, ..Default::default() } }).collect());
-    let mut page = fixture.screen();
-    let cx = fixture.cx(None);
-    for (elem, _) in page.libraries.clone() {
-        let rect = page.place(&elem, &cx, At::Drawn).unwrap().rect;
-        assert_eq!(rect.y + rect.h * 0.5, layout::HEADER_Y + plx_ui::page_header::HEIGHT * 0.5, "names sit in the header row");
-    }
-    page.pending.request_section(SectionTarget { epoch: 1, index: 3,
-        identity: LibrarySectionIdentity { sid, key: 4 }, kind: SecKind::Show });
-    page.sync(&cx);
-    assert_eq!(page.libraries.iter().map(|(_, section)| *section).collect::<Vec<_>>(), vec![2, 3],
-        "the favorite row must not keep movie libraries beneath the incoming Shows type");
-}
-
-/// **The page glyph and the Library's own live tab strip never overlap.** They used to (measured
-/// 254-216 = 38px, `status.rs`'s own comment: "the Library keeps its chrome live ABOVE the
-/// read-out" while the glyph box sat fixed at 216..328, anchor 372) whenever a failed section's
-/// page still carried other, populated tabs; with the anchor at 540 the natural box starts at 384,
-/// clear of the strip with room to spare. `status_overlay` still passes `glyph_ceiling` at the tab strip's
-/// bottom (`CONTENT_TOP..CONTENT_TOP+CTRL_H` = library/layout's `CONTENT_TOP` =
-/// `ui::consts::GRID_TOP_Y` = 194, height `StatusOverlay::CTRL_H` = 60, so screen y 194..254)
-/// whenever `self.libraries` — the tabs — is non-empty, and `StatusOverlay::glyph_rect` would shrink
-/// the glyph box to clear it rather than let the two overlap. At this anchor it never has to: with
-/// or without a live strip the glyph draws at its natural, unshrunk 384..496 box.
-#[test]
-fn the_page_glyph_and_the_librarys_live_tab_strip_never_overlap() {
+fn the_page_glyph_and_the_header_row_never_overlap() {
     use plx_ui::widgets::StatusOverlay;
     let _guard = plx_base::testlock::serial();
-    let tab_strip_bottom = CONTENT_TOP + StatusOverlay::CTRL_H;
-    assert_eq!(tab_strip_bottom, 208.0, "the tab strip band moved — re-measure the fix against it");
-
-    // A live strip: two pinned sections of the current kind. `favorite_sections_for` only
-    // populates `self.libraries` for 2+ candidates (see
-    // `favorite_library_row_uses_shared_strip_geometry_and_incoming_type` above; a single
-    // favourite clears it), so this is the minimal fixture that actually turns the strip on.
-    let sid = plx_plex::plex::ServerId::from_raw(0);
-    let sections = vec![
-        plx_data::browse::view::SectionView { sid: Some(sid), key: 1, kind: SecKind::Movie,
-            row: plx_data::browse::SrcRow { section: 0, title: "Cinema".into(), pinned: true, current: true, ..Default::default() } },
-        plx_data::browse::view::SectionView { sid: Some(sid), key: 2, kind: SecKind::Movie,
-            row: plx_data::browse::SrcRow { section: 1, title: "Anime".into(), pinned: true, ..Default::default() } },
-    ];
     let mut fixture = Fixture::new();
-    fixture.directory = plx_data::browse::view::DirectorySnapshot::fixture(1, 0, sections);
     fixture.listing = fixture.listing.clone().with_fetch(SecFetch::Failed, -1);
     let page = fixture.screen();
     assert_eq!(page.readout, Readout::Failed);
-    assert!(!page.libraries.is_empty(), "fixture must actually produce a live tab strip, or this test proves nothing");
     let cx = fixture.cx(Some(page.key(RETRY)));
+    let control = page.place(&SORTFILTER, &cx, At::Drawn).expect("the header row stays on a failed page").rect;
     let (caption, reason) = page.status_text(&cx);
     let overlay = page.status_overlay(&cx, &caption, reason.as_deref());
-    let glyph = overlay.glyph_frame().expect("a live strip never omits the glyph at this anchor");
-    assert!(glyph.y >= tab_strip_bottom + StatusOverlay::GLYPH_CEILING_MARGIN,
-        "the glyph box (top y={}) must start clear of the tab strip's bottom (y={tab_strip_bottom})", glyph.y);
-    assert_eq!(glyph.h, StatusOverlay::GLYPH_SIZE, "the anchor sits low enough that the strip no longer reaches \
-        the glyph, so a live strip costs it nothing — the ceiling is only a guard now");
-
-    // No live strip (`Fixture::new`'s single, un-favourited-enough section clears
-    // `self.libraries`): the glyph is unaffected, at its natural, unshrunk position.
-    let mut solo = Fixture::new();
-    solo.listing = solo.listing.clone().with_fetch(SecFetch::Failed, -1);
-    let page = solo.screen();
-    assert!(page.libraries.is_empty(), "fixture must NOT have a live strip, or this half proves nothing");
-    let cx = solo.cx(Some(page.key(RETRY)));
-    let (caption, reason) = page.status_text(&cx);
-    let overlay = page.status_overlay(&cx, &caption, reason.as_deref());
-    let glyph = overlay.glyph_frame().expect("no ceiling at all must never omit the glyph");
+    let glyph = overlay.glyph_frame().expect("the header row never costs the page its glyph");
+    assert!(glyph.y >= control.y + control.h + StatusOverlay::GLYPH_CEILING_MARGIN,
+        "the glyph box (top y={}) must start clear of the header row's bottom (y={})", glyph.y, control.y + control.h);
     assert_eq!(glyph.y, StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE,
-        "without a live strip the glyph keeps its natural, unshrunk position");
-    assert_eq!(glyph.h, StatusOverlay::GLYPH_SIZE, "without a live strip the glyph keeps its natural, unshrunk size");
+        "the glyph stands at its natural position");
+    assert_eq!(glyph.h, StatusOverlay::GLYPH_SIZE, "and at its natural size");
 }
 
 mod type_tests { include!("type_tests.rs"); }

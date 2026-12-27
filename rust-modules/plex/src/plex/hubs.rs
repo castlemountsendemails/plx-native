@@ -39,55 +39,17 @@ impl Client {
         self.get_json(&hub_page_path(key, start, size))
     }
 
-    /// GET /hubs?count=…&excludeContinueWatching=1 → `.hub[]`.
-    ///
-    /// **`excludeContinueWatching` is NOT a no-op**, which this call and its comment asserted for
-    /// as long as they existed ("D-4: drop the no-op excludeContinueWatching"). Measured against
-    /// this server 2026-08-14: `/hubs?count=12` returns 10 hubs, `&excludeContinueWatching=1`
-    /// returns 8 — it drops `home.continue` and `home.ondeck`.
-    ///
-    /// Sending it is right for us on both counts. Those two hubs are exactly what
-    /// [`continue_watching`] fetches properly (see its doc for why the dedicated endpoint is the
-    /// only honest one), so we parse and discard them today; and with several sources on Home the
-    /// waste is per source per fetch, not once.
-    pub fn home_hubs(&self, count: i64) -> Option<MediaContainer> {
-        self.get_json(&home_hubs_path(count))
-    }
-
-    /// [`Client::home_hubs`], one window of the hub list: the list pages BY HUB, so `req` names
-    /// hubs, not cards (`docs/pms-api.md`, Paging, observed). The answer carries `totalSize` and
-    /// echoes `offset`.
-    pub fn home_hubs_page(&self, count: i64, req: PageReq) -> Option<MediaContainer> {
-        self.get_json(&paged_path(&home_hubs_path(count), req))
-    }
-
-    /// GET /hubs/sections/{sectionId}?count=… — **one LIBRARY's own shelves**, in the order the
-    /// server's owner arranged them in *Plex Web → Manage → Libraries → Library Recommended*.
-    ///
-    /// The sibling of [`Client::home_hubs`], one level down: that one is whole-SERVER and answers
-    /// with rows from every library, this one is scoped to a section and quotes the owner's own
-    /// table. Verified live against PMS 1.43.3 on 2026-09-05 — `docs/pms-api.md` §3a is the record,
-    /// and five of its findings contradict `docs/plex-openapi.json`. The three that decide code
-    /// here:
-    ///
-    /// * **Items are EMBEDDED** in each hub's `Metadata[]`. The spec's own example shows a nonzero
-    ///   `size` with an empty array, which would have meant a second request per shelf; that is an
-    ///   artifact of the example.
-    /// * **Empty hubs are still returned**, with `size: 0`, and on a sparse library that is most of
-    ///   them — one movie section answered with 6 hubs of which 5 were empty. A caller that draws
-    ///   what it is given draws five headings over nothing, so dropping them is required.
-    /// * **`onlyTransient` is a no-op on this server**, so it is not sent. `count` is
-    ///   items-per-hub (default 6) and never changes how many hubs come back.
-    ///
-    /// **And two hubs change identity between requests** — the genre and actor/director shelves
-    /// rotate their subject on every call, sometimes answering empty and vanishing from the drawn
-    /// set. A refetch legitimately returns a different shelf count and different ids with nothing
-    /// changed on the server, which is a fact about this endpoint rather than about any caller.
+    /// GET /hubs/sections/{sectionId}: one library's own shelves, in the owner's Library Recommended
+    /// order (verified live against PMS 1.43.3; `docs/pms-api.md` §3a). Items are embedded in each
+    /// hub's `Metadata[]`. Empty hubs come back with `size: 0` and callers must drop them. `onlyTransient`
+    /// is a no-op here and is not sent; `count` is items per hub. The genre and actor/director shelves
+    /// rotate their subject per call, so a refetch can return a different shelf count.
     pub fn library_hubs(&self, section_key: i64, count: i64) -> Option<MediaContainer> {
         self.get_json(&library_hubs_path(section_key, count))
     }
 
-    /// [`Client::library_hubs`], one window of the hub list (by hub, as for [`Client::home_hubs_page`]).
+    /// [`Client::library_hubs`], one window of the hub list: the list pages BY HUB, so `req` names
+    /// hubs, not cards (`docs/pms-api.md`, Paging, observed).
     pub fn library_hubs_page(&self, section_key: i64, count: i64, req: PageReq) -> Option<MediaContainer> {
         self.get_json(&paged_path(&library_hubs_path(section_key, count), req))
     }
@@ -215,10 +177,6 @@ fn typed_search_path(query: &str, kind: SearchKind, req: PageReq) -> String {
     paged_path(&path, req)
 }
 
-fn home_hubs_path(count: i64) -> String {
-    QueryBuilder::new("/hubs").int("count", count).int("excludeContinueWatching", 1).build()
-}
-
 fn library_hubs_path(section_key: i64, count: i64) -> String {
     QueryBuilder::new(&format!("/hubs/sections/{section_key}")).int("count", count).build()
 }
@@ -328,11 +286,9 @@ mod tests {
 
     #[test]
     fn a_hub_list_window_keeps_the_preview_count_and_appends_its_window() {
-        use super::{home_hubs_path, library_hubs_path};
+        use super::library_hubs_path;
         use super::super::paging::paged_path;
         let req = PageReq { start: 32, size: 16 };
-        assert_eq!(paged_path(&home_hubs_path(12), req),
-            "/hubs?count=12&excludeContinueWatching=1&X-Plex-Container-Start=32&X-Plex-Container-Size=16");
         assert_eq!(paged_path(&library_hubs_path(3, 12), req),
             "/hubs/sections/3?count=12&X-Plex-Container-Start=32&X-Plex-Container-Size=16");
     }

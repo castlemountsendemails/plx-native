@@ -290,95 +290,39 @@ fn shows_requested_before_discovery_stays_loading_and_never_fetches_the_foreign_
     assert!((0..12).all(|i| fixture.listing.view().item(i).unwrap().kind == 1));
 }
 
+fn choose_on_the_rail(fixture: &mut Fixture, page: &mut LibraryScreen, engine: &mut FocusEngine<u32>, to: usize, items: usize) {
+    fixture.publish(to, items);
+    let kind = fixture.sections[to].kind;
+    fixture.step(page, engine, ScreenEvent::App(AppMsg::Library(LibraryCmd::Enter(kind))));
+}
+
 #[test]
-fn an_external_sources_selection_reseats_the_library_row_once_not_on_metadata_refresh() {
+fn a_library_chosen_on_the_rail_seats_its_first_poster_once_not_on_metadata_refresh() {
     let _guard = plx_base::testlock::serial();
-    let mut fixture = Fixture::new(12, 12, 0);
+    let mut fixture = Fixture::new(2, 12, 0);
     let mut page = fixture.screen();
     page.initial = false;
     let mut engine = FocusEngine::new();
-    assert!(
-        page.libraries.iter().any(|(elem, _)| *elem == MORE),
-        "the fixture must have actual overflow"
-    );
-    engine.set(OWNER, page.key(MORE), Some(LIBRARY_GROUP), By::Restore);
-    let effects = fixture.step(&mut page, &mut engine, ScreenEvent::Activate(MORE));
-    assert!(effects.iter().any(|effect| matches!(
-        effect,
-        AppFx::Library(LibraryReq::Menu {
-            kind: crate::registry::LibraryMenuKind::Sources,
-            ..
-        })
-    )));
-    let target = SectionAddress {
-        epoch: fixture.epoch,
-        sid: plx_plex::plex::ServerId::UNSET,
-        section: 3,
-    };
-    fixture.step(
-        &mut page,
-        &mut engine,
-        ScreenEvent::App(AppMsg::LibrarySelect(target)),
-    );
-    let effects = fixture.step(
-        &mut page,
-        &mut engine,
-        ScreenEvent::Tick(Tick {
-            ms: 80,
-            dt_us: 80_000,
-        }),
-    );
-    assert!(effects.iter().any(|effect| matches!(effect, AppFx::Store(_, StoreCmd::Browse(
-        BrowseCmd::Addressed { target: actual, work: LibraryWork::Commit { select: true, .. } })) if *actual == target)));
-    fixture.publish(2, 12);
-    fixture.step(
-        &mut page,
-        &mut engine,
-        ScreenEvent::StoreChanged(StoreId::Browse.ord(), 1),
-    );
-    let selected = page
-        .libraries
-        .iter()
-        .position(|(_, index)| *index == 2)
-        .unwrap();
-    assert!(
-        selected > 0,
-        "a first-slot fallback must not accidentally satisfy this test"
-    );
-    let wanted = page.key(page.libraries[selected].0);
-    fixture.step(
-        &mut page,
-        &mut engine,
-        ScreenEvent::Tick(Tick {
-            ms: 96,
-            dt_us: 16_000,
-        }),
-    );
-    assert_eq!(
-        engine.current(OWNER),
-        Some(wanted),
-        "the row must seat the library selected in Sources"
-    );
-    engine.set(OWNER, page.key(MORE), Some(LIBRARY_GROUP), By::Dir);
-    fixture.publish(2, 24);
-    fixture.step(
-        &mut page,
-        &mut engine,
-        ScreenEvent::StoreChanged(StoreId::Browse.ord(), 2),
-    );
-    fixture.step(
-        &mut page,
-        &mut engine,
-        ScreenEvent::Tick(Tick {
-            ms: 112,
-            dt_us: 16_000,
-        }),
-    );
-    assert_eq!(
-        engine.current(OWNER),
-        Some(page.key(MORE)),
-        "same-selection refresh must not leash the cursor"
-    );
+    let item = FocusKey { entry: ENTRY, elem: plx_ui::widgets::tab_key_library(1) };
+    engine.set(OWNER, item, Some(STRIP), By::Dir);
+    choose_on_the_rail(&mut fixture, &mut page, &mut engine, 1, 12);
+    let mut ms = 0;
+    for _ in 0..5 {
+        ms += 16;
+        fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_000 }));
+    }
+    assert_eq!(page.section.as_ref().map(|section| section.key), Some(2), "premise: the page shows the chosen library");
+    assert_eq!(page.grid_position(engine.current(OWNER)), Some((0, 0)), "the page seats the chosen library's first poster");
+    fixture.direction(&mut page, &mut engine, Dir::Up);
+    let chosen = engine.current(OWNER).unwrap();
+    assert!(page.is_header_elem(chosen.elem), "premise: the reader moved to the header");
+    fixture.publish(1, 24);
+    fixture.step(&mut page, &mut engine, ScreenEvent::StoreChanged(StoreId::Browse.ord(), 2));
+    for _ in 0..5 {
+        ms += 16;
+        fixture.step(&mut page, &mut engine, ScreenEvent::Tick(Tick { ms, dt_us: 16_000 }));
+    }
+    assert_eq!(engine.current(OWNER), Some(chosen), "a refresh of the same library must not take the cursor back");
 }
 
 #[test]

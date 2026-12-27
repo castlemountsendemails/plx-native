@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Render the Rust crate tables of THIRD-PARTY-NOTICES-FIRETV.md from the lockfile and `cargo tree`.
 
-The Fire TV APK links the crates of `plx_android` for armv7-linux-androideabi: most are the webOS app's, whose
-licence and copyright rows live in `ci/third-party-crates.json` (`groups`, `std_lock`), plus the ones only the APK
-links (`firetv_crates`). Versions come from `rust-modules/Cargo.lock` and the std snapshot, filtered to the
+The Fire TV and Samsung APKs link the crates of `plx_android` for the two TARGETS: most are the webOS app's, whose
+licence and copyright rows live in `ci/third-party-crates.json` (`groups`, `std_lock`), plus the ones only the APKs
+link (`firetv_crates`). Versions come from `rust-modules/Cargo.lock` and the std snapshot, filtered to the
 versions the Android graph resolves.
 
     python3 ci/gen-firetv-notices.py            rewrite the generated regions in place
@@ -30,12 +30,13 @@ base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 NOTICES = ROOT / 'THIRD-PARTY-NOTICES-FIRETV.md'
 REGENERATE = 'python3 ci/gen-firetv-notices.py'
+TARGETS = ('armv7-linux-androideabi', 'aarch64-linux-android')
 
 
 def android_tree():
-    """{crate: {versions}} of the registry crates `plx_android` links for armv7-linux-androideabi."""
+    """{crate: {versions}} of the registry crates `plx_android` links for either of TARGETS."""
     cmd = ['cargo', '+' + base.pinned(ROOT), 'tree', '--locked', '--manifest-path', str(ROOT / 'rust-modules' / 'Cargo.toml'),
-           '-p', 'plx_android', '--target', 'armv7-linux-androideabi', '--edges', 'normal,no-proc-macro', '--prefix', 'none',
+           '-p', 'plx_android', *(a for t in TARGETS for a in ('--target', t)), '--edges', 'normal,no-proc-macro', '--prefix', 'none',
            '--format', '{p}']
     out = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, 'CARGO_INCREMENTAL': '0'})
     if out.returncode != 0:
