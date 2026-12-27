@@ -2458,13 +2458,13 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
         // wrong guess — a payload describing it is silent audio. `ac3` is the first target in
         // `transcoder::profile_for_delivery`; `decision_codecs` below replaces it with the answer.
         plan.vcodec = vcodec.to_string();
-        plan.acodec = "ac3".into();
+        plan.acodec = plx_platform::devcaps::caps().encode_acodec().into();
     } else if remux {
         // No pick: the server converts the intended track to the profile's first audio target.
         let achosen = audio_sel
             .as_ref()
             .map(|(_, c, _)| c.clone())
-            .unwrap_or_else(|| if tracks.is_empty() { acodec.to_string() } else { "ac3".to_string() });
+            .unwrap_or_else(|| if tracks.is_empty() { acodec.to_string() } else { plx_platform::devcaps::caps().encode_acodec().to_string() });
         plan.vcodec = vcodec.to_string();
         plan.acodec = achosen;
     } else if matches!(
@@ -2475,7 +2475,7 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
         plan.acodec = "aac".into();
     } else {
         plan.vcodec = plx_platform::devcaps::caps().encode_vcodec().into();
-        plan.acodec = "ac3".into();
+        plan.acodec = plx_platform::devcaps::caps().encode_acodec().into();
     }
     // Carry the SOURCE track this path will PUT and name on start.mkv. The demuxer is NOT
     // pointed at a source ordinal here (the old set_audio_track(aidx) indexed the SERVER's

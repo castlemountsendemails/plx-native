@@ -9,7 +9,7 @@ use crate::audio::{ENCODING_AC3, ENCODING_DTS, ENCODING_E_AC3};
 /// a table without H.264 whole. Passthrough codecs are listed only when HDMI names the encoding: an
 /// output that lists none is unknown, and an unknown sink gets its audio converted by the server.
 pub fn table(facts: &str) -> String {
-    let (mut video, mut aac, mut hdmi, mut decoded) = (Vec::new(), 0, Vec::new(), Vec::new());
+    let (mut video, mut aac, mut hdmi, mut decoded) = (Vec::new(), 0, Vec::new(), None);
     for line in facts.lines() {
         let mut words = line.split_whitespace();
         match words.next() {
@@ -21,7 +21,7 @@ pub fn table(facts: &str) -> String {
                     ("video", Some("hevc"), &[w, h, fps, ref depth @ ..]) => video.push(video_row("HEVC", w, h, fps, depth)),
                     ("aac", _, &[channels]) => aac = channels,
                     ("hdmi", _, encodings) => hdmi = encodings.to_vec(),
-                    ("decode", _, encodings) => decoded = encodings.to_vec(),
+                    ("decode", _, encodings) => decoded = Some(encodings.to_vec()),
                     _ => {}
                 }
             }
@@ -29,7 +29,7 @@ pub fn table(facts: &str) -> String {
         }
     }
     let takes = |encoding: i32| hdmi.contains(&(encoding as u32));
-    let plays = |encoding: i32| takes(encoding) || decoded.contains(&(encoding as u32));
+    let plays = |encoding: i32| takes(encoding) || decoded.as_ref().is_some_and(|decoded| decoded.contains(&(encoding as u32)));
     let mut audio = vec![audio_row("AAC", aac)];
     if plays(ENCODING_AC3) {
         audio.push(audio_row("AC3", 0));
@@ -40,7 +40,8 @@ pub fn table(facts: &str) -> String {
     if takes(ENCODING_DTS) {
         audio.push(audio_row("DTS", DTS_CHANNELS));
     }
-    format!(r#"{{"videoCodecs":[{}],"audioCodecs":[{}]}}"#, video.join(","), audio.join(","))
+    let aac_first = if decoded.is_some() { r#""aacFirst":true,"# } else { "" };
+    format!(r#"{{{aac_first}"videoCodecs":[{}],"audioCodecs":[{}]}}"#, video.join(","), audio.join(","))
 }
 
 /// DTS core is 5.1; `devcaps` lists DTS only with a stated limit.
@@ -131,6 +132,13 @@ mod tests {
     fn a_device_that_decodes_dolby_lists_it_without_hdmi() {
         let phone = table("video h264 3840 2160 60\nvideo hevc 3840 2160 60\naac 8\ndecode 5 6\nhdmi\n");
         assert!(phone.contains(r#""audioCodecs":[{"name":"AAC","channels":8},{"name":"AC3"},{"name":"EAC3"}]"#), "{phone}");
+    }
+
+    #[test]
+    fn only_a_device_that_decodes_dolby_asks_for_aac_first() {
+        assert!(table("video h264 3840 2160 60\naac 8\ndecode 5 6\n").starts_with(r#"{"aacFirst":true,"videoCodecs""#));
+        assert!(table("video h264 3840 2160 60\naac 8\ndecode\n").contains("aacFirst"), "even with no Dolby decoder");
+        assert!(!table(STICK_4K).contains("aacFirst"));
     }
 
     #[test]

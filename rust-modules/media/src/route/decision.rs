@@ -6691,6 +6691,19 @@ pub fn route_outlived_caps(ps: &PlaybackSession) -> bool {
     }
 }
 
+pub fn reroute_lost_audio(ps: &mut PlaybackSession) -> bool {
+    if preview_request(ps) || !route_outlived_caps(ps) {
+        return false;
+    }
+    match ps.cur_audio.clone() {
+        Some(audio) => commit_audio_route(ps, audio),
+        None => {
+            request_user_route_intent(ps, UserRouteIntent::Retranscode);
+            true
+        }
+    }
+}
+
 /// **Would the server convert this track's audio if it played?** The track menu's "converted by
 /// your server" mark: a track the TV cannot decode (`audio_direct_plays`, the same capability
 /// answer the planner and the profile use) plays through the server's remux or re-encode with its
@@ -9004,7 +9017,7 @@ fn remux_output_acodec(
 ) -> String {
     let carried = carried.filter(|a| !a.codec.is_empty());
     if enhanced || carried.is_some_and(|a| !plx_plex::plex::is_dp_audio_track(&a.codec, a.channels)) {
-        "ac3".to_owned()
+        plx_platform::devcaps::caps().encode_acodec().to_owned()
     } else {
         carried.map_or_else(|| src_acodec.to_owned(), |a| a.codec.clone())
     }
@@ -9028,7 +9041,7 @@ fn retranscode_fallback_codecs(
     } else {
         (
             plx_platform::devcaps::caps().encode_vcodec().to_owned(),
-            "ac3".to_owned(),
+            plx_platform::devcaps::caps().encode_acodec().to_owned(),
         )
     }
 }

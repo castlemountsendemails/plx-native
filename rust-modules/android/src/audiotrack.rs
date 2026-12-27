@@ -141,7 +141,11 @@ impl Out {
             Plan::Aac | Plan::Dolby { .. } => match self.decode() {
                 Ok(busy) => busy,
                 Err(why) => {
+                    let dolby = matches!(self.plan, Plan::Dolby { .. });
                     self.fail(why);
+                    if dolby {
+                        plx_platform::devcaps::lose_dolby();
+                    }
                     return false;
                 }
             },

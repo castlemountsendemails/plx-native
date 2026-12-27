@@ -281,7 +281,12 @@ fn profile_for_delivery(caps: &plx_platform::devcaps::Caps, delivery: TranscodeD
     }
     let dp_audio = &caps.audio;
     // ac3 first — the preferred ENCODE target — then the rest of the caps subset as copy lanes.
-    let target_audio = ["ac3", "eac3", "aac", "dts"]
+    let target_order = if caps.aac_first {
+        ["aac", "ac3", "eac3", "dts"]
+    } else {
+        ["ac3", "eac3", "aac", "dts"]
+    };
+    let target_audio = target_order
         .into_iter()
         .filter(|c| caps.audio_has(c))
         .collect::<Vec<_>>()
@@ -1124,6 +1129,7 @@ mod tests {
                 vp9_bit_depth: 8,
                 h264_bit_depth: 0,
                 hevc_bit_depth: 0,
+                aac_first: false,
                 av1: false,
                 av1_row: (0, 0, 0),
                 audio: "aac,ac3,eac3".into(),
@@ -1318,6 +1324,7 @@ mod tests {
             vp9_bit_depth: 8,
             h264_bit_depth: 0,
             hevc_bit_depth: 0,
+            aac_first: false,
             av1: false,
             av1_row: (0, 0, 0),
             audio: "aac,ac3,eac3".into(),
@@ -1351,6 +1358,7 @@ mod tests {
                 vp9_bit_depth: 8,
                 h264_bit_depth: 0,
                 hevc_bit_depth: 0,
+                aac_first: false,
                 av1: false,
                 av1_row: (0, 0, 0),
                 audio: "aac".into(),
@@ -1381,6 +1389,7 @@ mod tests {
             vp9_bit_depth: 8,
             h264_bit_depth: 0,
             hevc_bit_depth: 0,
+            aac_first: false,
             av1: false,
             av1_row: (0, 0, 0),
             audio: "aac".into(),
@@ -1587,6 +1596,14 @@ mod tests {
         assert!(!p.contains("scopeName=vp9&type=upperBound&name=video.width"), "{p}");
         assert!(!p.contains("scopeName=vp9&type=upperBound&name=video.height"), "{p}");
         assert!(p.contains("scopeName=vp9&type=upperBound&name=video.bitDepth&value=8"), "{p}");
+    }
+
+    #[test]
+    fn a_device_that_asks_for_aac_first_gets_it_as_the_encode_target() {
+        let phone = Caps { aac_first: true, ..Caps::assumed() };
+        assert_eq!(list_of(target_of(&super::profile_for(&phone)), "audioCodec="), ["aac", "ac3", "eac3"]);
+        assert_eq!(list_of(target_of(&super::profile_for(&phone.without_dolby())), "audioCodec="), ["aac"]);
+        assert_eq!(list_of(target_of(&super::profile_for(&Caps::assumed())), "audioCodec="), ["ac3", "eac3", "aac"]);
     }
 
     #[test]
