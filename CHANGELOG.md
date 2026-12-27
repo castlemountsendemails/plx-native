@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.5] - 2026-12-27
+
+### Added
+- Movies now play on the Galaxy S26+, Tab S9 FE and Tab A 8.0 using each device's own decoders. H.264 with AC-3 or E-AC-3 sound was tried and stayed in sync; HEVC has not been tried. 5.1 sound plays as stereo. The Fire sticks work as before, though not yet tried on one.
+
 ## [1.3.4] - 2026-12-26
 
 ### Fixed
