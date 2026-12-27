@@ -9,11 +9,11 @@ use crate::audio::{ENCODING_AC3, ENCODING_DTS, ENCODING_E_AC3};
 /// a table without H.264 whole. Passthrough codecs are listed only when HDMI names the encoding: an
 /// output that lists none is unknown, and an unknown sink gets its audio converted by the server.
 pub fn table(facts: &str) -> String {
-    let (mut video, mut aac, mut hdmi) = (Vec::new(), 0, Vec::new());
+    let (mut video, mut aac, mut hdmi, mut decoded) = (Vec::new(), 0, Vec::new(), Vec::new());
     for line in facts.lines() {
         let mut words = line.split_whitespace();
         match words.next() {
-            Some(kind @ ("video" | "aac" | "hdmi")) => {
+            Some(kind @ ("video" | "aac" | "hdmi" | "decode")) => {
                 let name = if kind == "video" { words.next() } else { None };
                 let numbers: Vec<u32> = words.filter_map(|word| word.parse().ok()).collect();
                 match (kind, name, numbers.as_slice()) {
@@ -21,6 +21,7 @@ pub fn table(facts: &str) -> String {
                     ("video", Some("hevc"), &[w, h, fps]) => video.push(video_row("HEVC", w, h, fps)),
                     ("aac", _, &[channels]) => aac = channels,
                     ("hdmi", _, encodings) => hdmi = encodings.to_vec(),
+                    ("decode", _, encodings) => decoded = encodings.to_vec(),
                     _ => {}
                 }
             }
@@ -28,10 +29,11 @@ pub fn table(facts: &str) -> String {
         }
     }
     let takes = |encoding: i32| hdmi.contains(&(encoding as u32));
+    let plays = |encoding: i32| takes(encoding) || decoded.contains(&(encoding as u32));
     let mut audio = vec![audio_row("AAC", aac)];
-    if takes(ENCODING_AC3) {
+    if plays(ENCODING_AC3) {
         audio.push(audio_row("AC3", 0));
-        if takes(ENCODING_E_AC3) {
+        if plays(ENCODING_E_AC3) {
             audio.push(audio_row("EAC3", 0));
         }
     }
@@ -122,6 +124,12 @@ mod tests {
         let with = table("video h264 1920 1088 60\naac 8\nhdmi 2 5 6 7 8\n");
         assert!(with.contains(r#"{"name":"DTS","channels":6}"#), "{with}");
         assert!(!table(STICK_4K).contains("DTS"));
+    }
+
+    #[test]
+    fn a_device_that_decodes_dolby_lists_it_without_hdmi() {
+        let phone = table("video h264 3840 2160 60\nvideo hevc 3840 2160 60\naac 8\ndecode 5 6\nhdmi\n");
+        assert!(phone.contains(r#""audioCodecs":[{"name":"AAC","channels":8},{"name":"AC3"},{"name":"EAC3"}]"#), "{phone}");
     }
 
     #[test]

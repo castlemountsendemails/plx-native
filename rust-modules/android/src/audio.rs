@@ -20,14 +20,18 @@ pub enum Plan {
     Passthrough { encoding: i32 },
     /// Decoded to PCM by `MediaCodec` first.
     Aac,
+    Dolby { encoding: i32 },
     /// No audio, or a codec with no route here.
     None,
 }
 
 /// The payload's `"audio"` is the engine's codec name for the clip's audio. E-AC3 with Atmos (JOC)
 /// goes out as plain E-AC3, which is all an HDMI output on these API levels can be asked for.
-pub fn plan(payload: &str) -> Plan {
+pub fn plan(payload: &str, decodes_dolby: bool) -> Plan {
     match string_after(payload, "\"audio\":") {
+        Some("AC3") if decodes_dolby => Plan::Dolby { encoding: ENCODING_AC3 },
+        Some("AC3 PLUS") if decodes_dolby => Plan::Dolby { encoding: ENCODING_E_AC3 },
+        Some("DTS") if decodes_dolby => Plan::None,
         Some("AC3") => Plan::Passthrough { encoding: ENCODING_AC3 },
         Some("AAC") => Plan::Aac,
         Some("AC3 PLUS") => Plan::Passthrough { encoding: ENCODING_E_AC3 },
@@ -54,6 +58,38 @@ pub fn syncframe(encoding: i32, au: &[u8]) -> Option<(i32, i64)> {
         ENCODING_E_AC3 => eac3(au),
         ENCODING_DTS => dts(au),
         _ => None,
+    }
+}
+
+const DOLBY_CHANNELS: [i32; 8] = [2, 1, 2, 3, 3, 4, 4, 5];
+
+pub fn dolby(encoding: i32, au: &[u8]) -> Option<(i32, i32)> {
+    let (rate, _) = syncframe(encoding, au)?;
+    let (acmod, lfe) = if encoding == ENCODING_AC3 {
+        let mode = *au.get(6)?;
+        let acmod = mode >> 5;
+        let mut mix_bits = 0;
+        if acmod & 1 != 0 && acmod != 1 {
+            mix_bits += 2;
+        }
+        if acmod & 4 != 0 {
+            mix_bits += 2;
+        }
+        if acmod == 2 {
+            mix_bits += 2;
+        }
+        (acmod, (mode >> (4 - mix_bits)) & 1)
+    } else {
+        ((au[4] >> 1) & 7, au[4] & 1)
+    };
+    Some((rate, DOLBY_CHANNELS[usize::from(acmod)] + i32::from(lfe)))
+}
+
+pub fn dolby_mime(encoding: i32) -> &'static str {
+    if encoding == ENCODING_AC3 {
+        "audio/ac3"
+    } else {
+        "audio/eac3"
     }
 }
 
@@ -242,12 +278,32 @@ mod tests {
 
     #[test]
     fn the_payload_picks_how_audio_is_played() {
-        assert_eq!(plan(PAYLOAD), Plan::Passthrough { encoding: ENCODING_AC3 });
-        assert_eq!(plan(&PAYLOAD.replace("AC3", "AAC")), Plan::Aac);
-        assert_eq!(plan(&PAYLOAD.replace("AC3", "AC3 PLUS")), Plan::Passthrough { encoding: ENCODING_E_AC3 });
-        assert_eq!(plan(&PAYLOAD.replace("AC3", "DTS")), Plan::Passthrough { encoding: ENCODING_DTS });
-        assert_eq!(plan(&PAYLOAD.replace("AC3", "OPUS")), Plan::None);
-        assert_eq!(plan(""), Plan::None);
+        assert_eq!(plan(PAYLOAD, false), Plan::Passthrough { encoding: ENCODING_AC3 });
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "AAC"), false), Plan::Aac);
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "AC3 PLUS"), false), Plan::Passthrough { encoding: ENCODING_E_AC3 });
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "DTS"), false), Plan::Passthrough { encoding: ENCODING_DTS });
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "OPUS"), false), Plan::None);
+        assert_eq!(plan("", false), Plan::None);
+    }
+
+    #[test]
+    fn a_device_that_decodes_dolby_sends_nothing_out_undecoded() {
+        assert_eq!(plan(PAYLOAD, true), Plan::Dolby { encoding: ENCODING_AC3 });
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "AC3 PLUS"), true), Plan::Dolby { encoding: ENCODING_E_AC3 });
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "AAC"), true), Plan::Aac);
+        assert_eq!(plan(&PAYLOAD.replace("AC3", "DTS"), true), Plan::None);
+    }
+
+    #[test]
+    fn a_dolby_syncframe_names_its_rate_and_channels() {
+        let ac3 = |acmod_and_mix: u8| [0x0b, 0x77, 0, 0, 0x14, 0x40, acmod_and_mix];
+        assert_eq!(dolby(ENCODING_AC3, &ac3(0b111_00_00_1)), Some((48_000, 6)), "3/2 with LFE");
+        assert_eq!(dolby(ENCODING_AC3, &ac3(0b111_00_00_0)), Some((48_000, 5)), "3/2 without");
+        assert_eq!(dolby(ENCODING_AC3, &ac3(0b010_00_0_11)), Some((48_000, 2)), "stereo; the set bits belong to the next field");
+        assert_eq!(dolby(ENCODING_AC3, &ac3(0b001_0_1111)), Some((48_000, 1)), "mono");
+        assert_eq!(dolby(ENCODING_AC3, &[0x0b, 0x77, 0, 0, 0x14]), None);
+        assert_eq!(dolby(ENCODING_E_AC3, &eac3(0, 0, 768, 0, 3)), Some((48_000, 6)));
+        assert_eq!(dolby(ENCODING_E_AC3, &[0x0b, 0x76, 0, 0, 0]), None);
     }
 
     #[test]

@@ -16,6 +16,7 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -62,6 +63,7 @@ import org.libsdl.app.SDLSurface;
 
 public class PlxActivity extends SDLActivity {
     private static final String TAG = "PlxNative";
+    private static final boolean SAMSUNG = "samsung".equalsIgnoreCase(Build.MANUFACTURER);
     private static final Object sVideoLock = new Object();
     private static Surface sVideoSurface;
     private static SurfaceView sVideoView;
@@ -393,7 +395,29 @@ public class PlxActivity extends SDLActivity {
 
     // The one decoder the sink opens for a mime; the capability table reads this same one.
     private static String decoderName(String mime) {
+        if (SAMSUNG) {
+            return hardwareDecoderName(mime);
+        }
         return "OMX.MTK.VIDEO.DECODER." + ("video/hevc".equals(mime) ? "HEVC" : "AVC");
+    }
+
+    private static String hardwareDecoderName(String mime) {
+        for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (info.isEncoder() || Build.VERSION.SDK_INT < 29 || !info.isHardwareAccelerated()) {
+                continue;
+            }
+            for (String type : info.getSupportedTypes()) {
+                if (type.equalsIgnoreCase(mime) && !info.getCapabilitiesForType(type)
+                        .isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback)) {
+                    return info.getName();
+                }
+            }
+        }
+        return null;
+    }
+
+    static boolean decodesDolby() {
+        return SAMSUNG;
     }
 
     private static MediaCodecInfo decoderInfo(String name, String mime) {
@@ -497,6 +521,9 @@ public class PlxActivity extends SDLActivity {
     private static int channelMask(int channels) {
         switch (channels) {
             case 1: return AudioFormat.CHANNEL_OUT_MONO;
+            case 3: return AudioFormat.CHANNEL_OUT_STEREO | AudioFormat.CHANNEL_OUT_FRONT_CENTER;
+            case 4: return AudioFormat.CHANNEL_OUT_QUAD;
+            case 5: return AudioFormat.CHANNEL_OUT_QUAD | AudioFormat.CHANNEL_OUT_FRONT_CENTER;
             case 6: return AudioFormat.CHANNEL_OUT_5POINT1;
             case 8: return AudioFormat.CHANNEL_OUT_7POINT1_SURROUND;
             default: return AudioFormat.CHANNEL_OUT_STEREO;
@@ -510,19 +537,23 @@ public class PlxActivity extends SDLActivity {
 
     // Called by the native audio sink: a started AAC decoder for raw frames configured by csd (an
     // AudioSpecificConfig), or null (logged).
-    static MediaCodec openAudioDecoder(int sampleRate, int channels, byte[] csd) {
+    static MediaCodec openAudioDecoder(String mime, int sampleRate, int channels, byte[] csd) {
         MediaCodec codec = null;
         try {
-            codec = MediaCodec.createDecoderByType(AAC);
-            MediaFormat format = MediaFormat.createAudioFormat(AAC, sampleRate, channels);
-            format.setByteBuffer("csd-0", ByteBuffer.wrap(csd));
-            format.setInteger(MediaFormat.KEY_AAC_MAX_OUTPUT_CHANNEL_COUNT, AAC_MAX_CHANNELS);
+            codec = MediaCodec.createDecoderByType(mime);
+            MediaFormat format = MediaFormat.createAudioFormat(mime, sampleRate, channels);
+            if (csd != null) {
+                format.setByteBuffer("csd-0", ByteBuffer.wrap(csd));
+            }
+            if (AAC.equals(mime)) {
+                format.setInteger(MediaFormat.KEY_AAC_MAX_OUTPUT_CHANNEL_COUNT, AAC_MAX_CHANNELS);
+            }
             codec.configure(format, null, null, 0);
             codec.start();
             Log.i(TAG, "audio: " + codec.getName() + " configured with " + format);
             return codec;
         } catch (Exception e) {
-            Log.e(TAG, "audio: no AAC decoder started", e);
+            Log.e(TAG, "audio: no " + mime + " decoder started", e);
             if (codec != null) {
                 codec.release();
             }
@@ -580,14 +611,30 @@ public class PlxActivity extends SDLActivity {
                             info.getCapabilitiesForType(mime).getVideoCapabilities());
                 }
             }
-            facts.append("aac ").append(aacChannels()).append('\n').append("hdmi");
-            for (int encoding : hdmiEncodings()) {
-                facts.append(' ').append(encoding);
+            facts.append("aac ").append(aacChannels()).append('\n');
+            if (SAMSUNG) {
+                facts.append("decode");
+                appendIfDecoded(facts, "audio/ac3", AudioFormat.ENCODING_AC3);
+                appendIfDecoded(facts, "audio/eac3", AudioFormat.ENCODING_E_AC3);
+            } else {
+                facts.append("hdmi");
+                for (int encoding : hdmiEncodings()) {
+                    facts.append(' ').append(encoding);
+                }
             }
             return facts.append('\n').toString();
         } catch (Exception e) {
             Log.e(TAG, "caps: could not read the codec facts", e);
             return null;
+        }
+    }
+
+    private static void appendIfDecoded(StringBuilder facts, String mime, int encoding) {
+        for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (!info.isEncoder() && Arrays.asList(info.getSupportedTypes()).contains(mime)) {
+                facts.append(' ').append(encoding);
+                return;
+            }
         }
     }
 
