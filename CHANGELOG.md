@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.3.7] - 2026-12-27
+
+### Updated
+- On a Samsung, DTS and other sound that isn't AAC, AC-3 or E-AC-3 is now converted by the server to AAC rather than AC-3, with the picture left alone. If the Samsung's Dolby decoder fails, the server is asked to convert that movie's sound so it doesn't play silently. Not yet tried on a device. The Fire sticks and LG behave as before.
+
 ## [1.3.6] - 2026-12-27
 
 ### Updated
