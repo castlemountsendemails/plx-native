@@ -6691,6 +6691,8 @@ pub fn route_outlived_caps(ps: &PlaybackSession) -> bool {
     }
 }
 
+/// Re-asks the server for the current item's sound once the held caps have dropped Dolby. Returns
+/// false and does nothing when the route still fits the caps, or the preview owns the route.
 pub fn reroute_lost_audio(ps: &mut PlaybackSession) -> bool {
     if preview_request(ps) || !route_outlived_caps(ps) {
         return false;
@@ -8736,8 +8738,9 @@ fn install_original_remux(
 /// Re-transcode the current item (the session's `cur_rk`) at `offset_secs`, carrying the CURRENT
 /// audio + subtitle selection (transcode_base). Used by an audio switch AND by a subtitle
 /// (de)select while transcoding. Works from a direct-play OR transcode state — the result
-/// is always a transcode (server always emits AC3, so the pipeline's Loaded codec is
-/// unchanged). Sets `url` + `tsession`, runs /decision, and returns the new start.mkv URL
+/// is always a transcode (server emits `caps().encode_acodec()`, AC3 or AAC, so the pipeline's
+/// Loaded codec is unchanged). Sets `url` + `tsession`, runs /decision, and returns the new
+/// start.mkv URL
 /// (the demux re-opens it from byte 0), or None.
 ///
 /// Test-only: the whole of today's rebuild in a row on the calling thread. No shipping caller is
@@ -9009,7 +9012,8 @@ pub(super) enum RetranscodeWorkerOutcome {
 /// The audio codec a codec-preserving remux is GUESSED to deliver when its `/decision` cannot be
 /// read (the answer, when there is one, replaces this). An enhanced remux re-encodes the audio
 /// (I4), and a carried track the profile cannot admit is converted by the server, both to the
-/// profile's first target (`ac3`) — the source codec would describe bytes that never arrive
+/// profile's first target (`ac3`, or `aac` when `aac_first`) — the source codec would describe bytes
+/// that never arrive
 /// (silent audio). A plain remux of an admissible track copies it; with no carried track (the
 /// server default) it falls back to the file's own default codec.
 fn remux_output_acodec(

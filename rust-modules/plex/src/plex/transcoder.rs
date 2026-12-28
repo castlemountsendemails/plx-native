@@ -178,8 +178,9 @@ pub fn direct_play_video_codecs(caps: &plx_platform::devcaps::Caps) -> Vec<&'sta
 ///   only where the row is strictly tighter than `hevc_max` (see `row_limits` below). VP9 is also
 ///   capped at `video.bitDepth` `Caps::vp9_bit_depth` (8, or 10 on the webOS 4 family where 10-bit
 ///   VP9 was measured), and with the cap at 10 no VP9 bit-depth scope is emitted at all.
-/// * **`bitDepth=10`** — a CONSTANT, not a derivation: the device table has no bit-depth axis
-///   anywhere, so it can neither confirm nor deny 10-bit. The claim stays because it is what
+/// * **`bitDepth=10`** — the HEVC depth the table states (`caps.hevc_bit_depth`) where it states
+///   one, else 10; H.264 gets its own bound (`caps.h264_bit_depth`) when it is lower. WebOS rows
+///   state no depth, so there the 10 is unconfirmed. The claim stays because it is what
 ///   keeps HDR10 through a transcode (HEVC Main10, BT.2020+PQ in-bitstream — the same in-band
 ///   static HDR10 SEI the direct-play path relies on; ff.rs keeps it).
 ///
@@ -200,7 +201,8 @@ pub fn direct_play_video_codecs(caps: &plx_platform::devcaps::Caps) -> Vec<&'sta
 ///   decode — the same wrong-side failure #22 was, pointed the other way. With a VP9 or AV1 row the
 ///   chain also ends in trailing copy lanes (`hevc,h264,vp9,av1`, or `h264,vp9,av1` on a SoC
 ///   without HEVC): vp9 and av1 are only ever copy lanes, never the encode head.
-/// * `audioCodec=ac3,eac3,aac` (the caps subset, ac3-preferred order) — same rule on the audio
+/// * `audioCodec=ac3,eac3,aac` (the caps subset, ac3-preferred order; aac leads when
+///   `caps.aac_first`) — same rule on the audio
 ///   lane: MDE logged "Cannot direct stream audio stream due to codec aac when profile only
 ///   allows ac3" and re-encoded audio that the pipeline decodes natively. The list is exactly
 ///   the caps audio subset, so anything copied is something we both feed and decode; a track

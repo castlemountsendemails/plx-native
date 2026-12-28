@@ -24,9 +24,9 @@
 //!   `"HEVC"` (4096x2176@60) — same decoder, two rows, different numbers. Rows naming the same
 //!   codec are merged by MIN on every axis we consume, because over-claiming is the exact
 //!   failure mode this module exists to end.
-//! * **It cannot express bit depth.** No row carries one, so the profile's `bitDepth=10` claim
-//!   stays the constant it always was (see `plex/transcoder.rs::profile_for`) — the table can
-//!   neither confirm nor deny it.
+//! * **On webOS it cannot express bit depth.** No webOS row carries one, so webOS's profile keeps
+//!   the constant `bitDepth=10` claim (see `plex/transcoder.rs::profile_for`) — the table can
+//!   neither confirm nor deny it. The Android table does carry `bitDepth` per video row.
 //!
 //! Parsed with serde_json (already a dependency of the plex layer) rather than `webos.rs`'s
 //! hand scanner: this file is nested arrays of objects, not a flat string map. Any parse
@@ -97,12 +97,14 @@ pub struct Caps {
     pub vp9_row: (u32, u32, u32),
     /// The deepest VP9 bit depth the profile claims: 10 where a 10-bit VP9 stream has been measured
     /// to decode with the right levels AND to reach HDR when its container says PQ, 8 everywhere
-    /// else (the table has no bit-depth axis, so this is device evidence, not table data). Only the
+    /// else (the webOS table has no bit-depth axis, so this is device evidence, not table data). Only the
     /// webOS 4 family (ACB video path) is measured, so [`vp9_bit_depth_for`] is the one place the
     /// 10 comes from; the assumed profile and a table read on any other set say 8.
     pub vp9_bit_depth: u32,
+    /// The table's per-row `bitDepth` for H.264 and HEVC, MIN-merged; 0 = the table did not state one.
     pub h264_bit_depth: u32,
     pub hevc_bit_depth: u32,
+    /// The table's `aacFirst` flag: sound that must be converted is asked for as AAC, not AC-3.
     pub aac_first: bool,
     /// The device table lists an AV1 decoder row. False in `assumed()` and on every table without
     /// the row, which keeps AV1 a server transcode there. Issue #593.
@@ -176,6 +178,7 @@ impl Caps {
         }
     }
 
+    /// The audio codec the profile asks PMS to encode when sound must convert: AAC when `aac_first`.
     pub fn encode_acodec(&self) -> &'static str {
         if self.aac_first {
             "aac"
@@ -281,12 +284,15 @@ pub fn refresh() -> bool {
 
 static DOLBY_LOST: AtomicBool = AtomicBool::new(false);
 
+/// Drops AC-3 and E-AC-3 from the held caps until the next [`refresh`]; [`take_dolby_lost`] reports
+/// it once.
 pub fn lose_dolby() {
     CAPS.put(caps().without_dolby(), measured());
     DOLBY_LOST.store(true, Relaxed);
     plx_base::eventlog::log("devcaps: the Dolby decoder failed; AC-3 and E-AC-3 are off until the next read");
 }
 
+/// Returns whether [`lose_dolby`] ran since the last call, so the caller re-asks the server once.
 pub fn take_dolby_lost() -> bool {
     DOLBY_LOST.swap(false, Relaxed)
 }

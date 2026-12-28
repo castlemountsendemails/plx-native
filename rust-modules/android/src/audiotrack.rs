@@ -1,5 +1,6 @@
-//! The Fire TV audio sink: the engine's audio AUs played by an `AudioTrack`, AC-3, E-AC3 and DTS as
-//! they are (HDMI passthrough) and AAC after a `MediaCodec` decodes it to PCM. `feed` queues AUs on
+//! The audio sink: the engine's audio AUs played by an `AudioTrack`. On Fire TV, AC-3, E-AC3 and DTS
+//! go out as they are (HDMI passthrough); AAC, and on Samsung AC-3 and E-AC3 too, is decoded to PCM
+//! by a `MediaCodec` first. `feed` queues AUs on
 //! the engine thread; a writer thread moves them into the track without blocking and publishes which
 //! stream time the track is playing, which the video drain times its frames against.
 
@@ -62,7 +63,7 @@ struct Chunk {
 struct Out {
     plan: Plan,
     decoder: Option<Codec>,
-    /// The AAC config the decoder was opened with.
+    /// The AAC config the decoder was opened with; zeros for a Dolby plan, which has none.
     csd: [u8; 2],
     /// The encoding, rate and channels of the track, from the first passthrough AU or the decoder's output.
     format: Option<(i32, i32, i32)>,
@@ -189,7 +190,7 @@ impl Out {
         true
     }
 
-    /// Feeds queued AUs to the AAC decoder and takes its next decoded buffer.
+    /// Feeds queued AUs to the AAC or Dolby decoder and takes its next decoded buffer.
     fn decode(&mut self) -> Result<bool, &'static str> {
         // A new config drops the old decoder with the few AUs still inside it; the new one's
         // output format then reopens the track.
@@ -485,7 +486,7 @@ pub fn set_muted(muted: bool) {
 }
 
 /// Drops everything queued and the track itself, which the writer opens again for the next AU:
-/// a new track counts its frames from zero, which is what the timeline is marked in. A new AAC
+/// a new track counts its frames from zero, which is what the timeline is marked in. A new
 /// decoder starts from the next AU's header too.
 pub fn flush() {
     if let Some(out) = lock(&OUT).as_mut() {

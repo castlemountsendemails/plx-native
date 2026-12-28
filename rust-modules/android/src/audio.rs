@@ -20,13 +20,15 @@ pub enum Plan {
     Passthrough { encoding: i32 },
     /// Decoded to PCM by `MediaCodec` first.
     Aac,
+    /// AC-3 or E-AC3 decoded to PCM by a `MediaCodec` Dolby decoder first, on a device that has one.
     Dolby { encoding: i32 },
     /// No audio, or a codec with no route here.
     None,
 }
 
 /// The payload's `"audio"` is the engine's codec name for the clip's audio. E-AC3 with Atmos (JOC)
-/// goes out as plain E-AC3, which is all an HDMI output on these API levels can be asked for.
+/// goes out as plain E-AC3 on a passthrough plan, which is all an HDMI output on these API levels can
+/// be asked for.
 pub fn plan(payload: &str, decodes_dolby: bool) -> Plan {
     match string_after(payload, "\"audio\":") {
         Some("AC3") if decodes_dolby => Plan::Dolby { encoding: ENCODING_AC3 },
@@ -61,6 +63,7 @@ pub fn syncframe(encoding: i32, au: &[u8]) -> Option<(i32, i64)> {
     }
 }
 
+/// Channel count per `acmod`, excluding the LFE channel that `lfeon` adds.
 const DOLBY_CHANNELS: [i32; 8] = [2, 1, 2, 3, 3, 4, 4, 5];
 
 pub fn dolby(encoding: i32, au: &[u8]) -> Option<(i32, i32)> {
@@ -68,6 +71,7 @@ pub fn dolby(encoding: i32, au: &[u8]) -> Option<(i32, i32)> {
     let (acmod, lfe) = if encoding == ENCODING_AC3 {
         let mode = *au.get(6)?;
         let acmod = mode >> 5;
+        // Skip the cmixlev, surmixlev and dsurmod fields the acmod carries to reach lfeon.
         let mut mix_bits = 0;
         if acmod & 1 != 0 && acmod != 1 {
             mix_bits += 2;

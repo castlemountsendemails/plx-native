@@ -2455,8 +2455,9 @@ pub(super) fn build_stream(off: &plx_base::task::OffFrame, rk: &str, part: &str,
     let encode_audio = encode_audio_id(remux, audio_id, env.audio_sid, tracks, audio_prefs);
     if remux && audio.any() {
         // I4: an enhanced remux RE-ENCODES the audio (M1), so the source codec is exactly the
-        // wrong guess — a payload describing it is silent audio. `ac3` is the first target in
-        // `transcoder::profile_for_delivery`; `decision_codecs` below replaces it with the answer.
+        // wrong guess — a payload describing it is silent audio. The first audio target is
+        // `caps().encode_acodec()` in `transcoder::profile_for_delivery`; `decision_codecs` below
+        // replaces this guess with the answer.
         plan.vcodec = vcodec.to_string();
         plan.acodec = plx_platform::devcaps::caps().encode_acodec().into();
     } else if remux {
@@ -3507,7 +3508,8 @@ pub(super) fn direct_play_policy(mode: DirectPlayMode, policy: plx_plex::plex::L
 /// shared bound and applies to every codec. AV1 and VP9 additionally have to clear `caps.av1_row` /
 /// `caps.vp9_row` on each non-zero axis, because the row is the decoder's own statement of its
 /// size; a set whose table lists no such decoder refuses the codec at any size. Bit depth is not
-/// tested here (no codec's is): the profile's `*` bound (and, for VP9 on a set not measured at 10-bit,
+/// tested here (`video_depth_plays` does that for H.264 and HEVC): the profile's `*` bound (and, for
+/// VP9 on a set not measured at 10-bit,
 /// its VP9-scoped bound) and the server's `/decision` carry it, so with `/decision` unreachable a 10-bit
 /// VP9 file is direct-played locally even on a set whose profile caps it.
 pub(super) fn video_direct_plays(
@@ -3533,6 +3535,8 @@ pub(super) fn video_direct_plays(
     codec_ok && row_ok && src_w <= bw as i64 && src_h <= bh as i64 && dv.refusal().is_none()
 }
 
+/// Checks a stated bit depth against the H.264 or HEVC depth in the table; a depth of 0 (unstated)
+/// passes.
 pub(super) fn video_depth_plays(vcodec: &str, depth: i64, caps: &plx_platform::devcaps::Caps) -> bool {
     let limit = match vcodec {
         "h264" => caps.h264_bit_depth,

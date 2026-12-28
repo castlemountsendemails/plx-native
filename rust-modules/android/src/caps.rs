@@ -1,13 +1,14 @@
-//! The stick's codec capability table, in the JSON shape of webOS's `device_codec_capability_config.json`
+//! The Android codec capability table, in the JSON shape of webOS's `device_codec_capability_config.json`
 //! so `devcaps` parses it by the one set of merge and reject rules. `table` turns the lines
 //! `PlxActivity.codecFacts` reads into that JSON; no JNI in it, so the host unit suite tests it.
 
 use crate::audio::{ENCODING_AC3, ENCODING_DTS, ENCODING_E_AC3};
 
-/// `facts` is `PlxActivity.codecFacts`'s lines: `video h264|hevc WIDTH HEIGHT FPS` per sink decoder,
-/// `aac CHANNELS` and `hdmi ENCODING...`. A decoder that is not there has no row, and `devcaps` rejects
-/// a table without H.264 whole. Passthrough codecs are listed only when HDMI names the encoding: an
-/// output that lists none is unknown, and an unknown sink gets its audio converted by the server.
+/// `facts` is `PlxActivity.codecFacts`'s lines: `video h264|hevc WIDTH HEIGHT FPS [DEPTH]` per sink
+/// decoder, `aac CHANNELS`, `hdmi ENCODING...` and `decode ENCODING...`. A decoder that is not
+/// there has no row, and `devcaps` rejects a table without H.264 whole. Passthrough codecs are
+/// listed only when HDMI names the encoding: an output that lists none is unknown, and an unknown
+/// sink gets its audio converted by the server.
 pub fn table(facts: &str) -> String {
     let (mut video, mut aac, mut hdmi, mut decoded) = (Vec::new(), 0, Vec::new(), None);
     for line in facts.lines() {

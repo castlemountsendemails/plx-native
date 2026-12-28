@@ -340,8 +340,8 @@ public class PlxActivity extends SDLActivity {
         }
     }
 
-    // Called by the native sink on its load thread: a started MediaTek decoder for mime that renders
-    // to the video SurfaceView, or null (logged). The native side feeds and drains it itself.
+    // Called by the native sink on its load thread: a started decoder for mime (see decoderName) that
+    // renders to the video SurfaceView, or null (logged). The native side feeds and drains it itself.
     static MediaCodec openVideoDecoder(String mime, int width, int height) {
         String name = decoderName(mime);
         if (!hasDecoder(name, mime)) {
@@ -401,6 +401,8 @@ public class PlxActivity extends SDLActivity {
         return "OMX.MTK.VIDEO.DECODER." + ("video/hevc".equals(mime) ? "HEVC" : "AVC");
     }
 
+    // The first hardware decoder for mime, skipping secure ones. Only API 29 and later report
+    // hardware acceleration, so earlier levels get null here.
     private static String hardwareDecoderName(String mime) {
         for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
             if (info.isEncoder() || Build.VERSION.SDK_INT < 29 || !info.isHardwareAccelerated()) {
@@ -480,7 +482,8 @@ public class PlxActivity extends SDLActivity {
     private static final int AAC_MAX_CHANNELS = 6;
 
     // Called by the native audio sink: a streaming track, or null (logged). AC-3, E-AC3 and DTS go
-    // out as they are (HDMI passthrough), as 5.1 or else stereo; PCM is what the AAC decoder produced.
+    // out as they are (HDMI passthrough), as 5.1 or else stereo; PCM is what a decoder produced from
+    // AAC, or from AC-3 and E-AC3 on Samsung.
     static AudioTrack openAudioTrack(int encoding, int sampleRate, int channels) {
         boolean pcm = encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT;
         int[] masks = pcm ? new int[] {channelMask(channels)}
@@ -535,8 +538,8 @@ public class PlxActivity extends SDLActivity {
         return device == null ? "nothing yet" : "type " + device.getType() + " " + device.getProductName();
     }
 
-    // Called by the native audio sink: a started AAC decoder for raw frames configured by csd (an
-    // AudioSpecificConfig), or null (logged).
+    // Called by the native audio sink: a started decoder for mime, given raw frames and csd (an
+    // AudioSpecificConfig for AAC, null for Dolby), or null (logged).
     static MediaCodec openAudioDecoder(String mime, int sampleRate, int channels, byte[] csd) {
         MediaCodec codec = null;
         try {
@@ -599,8 +602,9 @@ public class PlxActivity extends SDLActivity {
         return takes;
     }
 
-    // The lines android/caps.rs turns into the capability table: "video h264|hevc WIDTH HEIGHT FPS" for
-    // each decoder the sink opens, "aac CHANNELS" and "hdmi ENCODING...". Null if the read failed.
+    // The lines android/caps.rs turns into the capability table: "video h264|hevc WIDTH HEIGHT FPS [DEPTH]"
+    // for each decoder the sink opens, "aac CHANNELS", "hdmi ENCODING..." (or "decode ENCODING..." on
+    // Samsung). Null if the read failed.
     static String codecFacts() {
         try {
             StringBuilder facts = new StringBuilder();

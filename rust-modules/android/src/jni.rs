@@ -170,6 +170,8 @@ impl Codec {
         .flatten()
     }
 
+    /// An audio decoder for `mime`, configured with `csd` as its codec-specific data (the
+    /// AudioSpecificConfig for AAC) or none for a Dolby decoder that takes no csd.
     pub fn open_audio(mime: &str, rate: i32, channels: i32, csd: Option<&[u8]>) -> Option<Self> {
         let class = activity()?;
         with_env("open the audio decoder", |env| {
