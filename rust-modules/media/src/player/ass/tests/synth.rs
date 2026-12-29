@@ -194,15 +194,15 @@ fn native_the_line_pitch_is_forty_eight_times_the_scale() {
     }
 }
 
-/// Plan §2.2: a top-aligned cue's line box starts at `TOP_MARGIN_V` whatever the Position pick, so
-/// its baseline is `TOP_MARGIN_V + win ascent` down.
+/// Plan §2.2: a top-aligned cue's line box starts at `top_margin_v()` whatever the Position pick, so
+/// its baseline is `top_margin_v() + win ascent` down.
 #[test]
 #[ignore = "requires the pinned native host libass artifact and packaged fonts"]
 fn native_an8_cues_hang_from_the_top_margin_at_every_position() {
     for size in SIZES {
         for position in POSITIONS {
             let picks = style(size, position);
-            let want = text_style::TOP_MARGIN_V + win_ascent_px(picks.scale());
+            let want = text_style::top_margin_v() + win_ascent_px(picks.scale());
             for align in [7u8, 8, 9] {
                 let rects = text_frame(&picks, &[raw(align, "Hxg")]);
                 near(&format!("an{align} {size:?} {position:?}"), first_glyph_baseline(&rects) as f32, want, 2.0);

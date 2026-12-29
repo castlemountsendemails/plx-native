@@ -457,8 +457,9 @@ public class PlxActivity extends SDLActivity {
     }
 
     // Called by the native sink when the decoder's output format changes: the SurfaceView is resized
-    // to the picture's aspect ratio, centred, since the decoder scales the picture to fill it.
-    static void videoFormatChanged(MediaCodec codec) {
+    // to the picture's aspect ratio, centred, since the decoder scales the picture to fill it. The
+    // ratio is the file's when its pixels are not square, or 0 for the decoded frame's own.
+    static void videoFormatChanged(MediaCodec codec, int aspectWidth, int aspectHeight) {
         MediaFormat format = codec.getOutputFormat();
         Log.i(TAG, "video: output format " + format);
         int width = format.getInteger(MediaFormat.KEY_WIDTH);
@@ -469,8 +470,8 @@ public class PlxActivity extends SDLActivity {
             height = format.getInteger("crop-bottom") - format.getInteger("crop-top") + 1;
         }
         final SurfaceView video = sVideoView;
-        final int w = width;
-        final int h = height;
+        final int w = aspectWidth > 0 && aspectHeight > 0 ? aspectWidth : width;
+        final int h = aspectWidth > 0 && aspectHeight > 0 ? aspectHeight : height;
         if (video != null && w > 0 && h > 0) {
             video.post(() -> {
                 sPicture = new int[] {w, h};

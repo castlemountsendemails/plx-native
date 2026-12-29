@@ -246,11 +246,12 @@ impl Codec {
                 return Ok(Output::FormatChanged);
             }
             if index == INFO_OUTPUT_FORMAT_CHANGED {
+                let (width, height) = plx_media::player::video_aspect().unwrap_or((0, 0));
                 env.call_static_method(
                     class,
                     "videoFormatChanged",
-                    "(Landroid/media/MediaCodec;)V",
-                    &[JValue::Object(self.codec.as_obj())],
+                    "(Landroid/media/MediaCodec;II)V",
+                    &[JValue::Object(self.codec.as_obj()), JValue::Int(width as i32), JValue::Int(height as i32)],
                 )?;
                 return Ok(Output::FormatChanged);
             }

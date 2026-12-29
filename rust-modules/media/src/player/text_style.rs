@@ -31,7 +31,7 @@ pub const CAPTION_ANCHOR_LINES: usize = 3;
 
 /// The gap between the bottom of the frame and the bottom of the bespoke caption block at the Low
 /// position (`scr_h() - sub_base_y()`), and, symmetrically, the gap between the top of the frame and the
-/// top of the first line of a top-aligned cue ([`TOP_MARGIN_V`]). It is the geometry of the block
+/// top of the first line of a top-aligned cue ([`top_margin_v`]). It is the geometry of the block
 /// the appkit draw places, which the Timing capsule is cleared against, so it is NOT the libass
 /// `MarginV` of the Low position: libass sets the same line on a different box ([`INK_TRIM`]).
 pub const BOTTOM_GAP: f32 = 100.0;
@@ -55,12 +55,17 @@ pub const CAPTION_TEXT_INSET: f32 = 4.0;
 /// amended: the golden's criterion is this row, not `sub_ceil_y()`).
 pub fn hud_controls_top_y() -> f32 { scr_h() - 288.0 }
 
+/// The strip above and below a television's 16:9 shape on a screen taller than that (a tablet); 0
+/// on a television or a wider screen. Captions keep their gaps from that shape, so they sit against
+/// the picture as they do on a television, whatever the movie's own shape.
+pub fn tv_inset_y() -> f32 { ((scr_h() - scr_w() * 9.0 / 16.0) / 2.0).max(0.0) }
+
 /// The `MarginV` of the top-aligned styles: independent of the Position setting.
-pub const TOP_MARGIN_V: f32 = BOTTOM_GAP;
+pub fn top_margin_v() -> f32 { tv_inset_y() + BOTTOM_GAP }
 
 /// Where the caption block sits with the transport DOWN, and the ceiling it lifts to with the
 /// transport UP (clear of the scrubber, buttons and tabs), before the Position pick.
-pub fn sub_base_y() -> f32 { scr_h() - BOTTOM_GAP }
+pub fn sub_base_y() -> f32 { scr_h() - tv_inset_y() - BOTTOM_GAP }
 pub fn sub_ceil_y() -> f32 { scr_h() - CEIL_GAP }
 const CEIL_GAP: f32 = 300.0;
 
@@ -124,7 +129,7 @@ pub fn side_margin(scale: f32) -> u32 {
 /// The `MarginV` of the bottom-aligned styles: the gap under the last line ([`BOTTOM_GAP`] less
 /// [`INK_TRIM`]) plus the Position lift.
 pub fn bottom_margin_v(position: SubtitlePosition) -> u32 {
-    (BOTTOM_GAP - INK_TRIM + position_lift(position)).round() as u32
+    (tv_inset_y() + BOTTOM_GAP - INK_TRIM + position_lift(position)).round() as u32
 }
 
 /// The y (frame pixels, from the top) of the bottom of the last line box of a bottom-aligned cue
@@ -168,10 +173,12 @@ impl TextStyle {
         size_scale(self.size)
     }
 
-    /// A number that differs for every distinct pair of picks, so a stored copy is stale exactly
-    /// when the header it was built for no longer matches.
+    /// A number that differs for every distinct pair of picks and canvas size, so a stored copy is
+    /// stale exactly when the header it was built for no longer matches.
     pub fn generation(&self) -> u32 {
-        self.size.index() as u32 * SubtitlePosition::LADDER.len() as u32 + self.position.index() as u32
+        let picks = self.size.index() as u32 * SubtitlePosition::LADDER.len() as u32 + self.position.index() as u32;
+        // 15 bits for the width, 13 for the height, 4 for the 15 picks.
+        ((scr_w() as u32) << 17) | ((scr_h() as u32) << 4) | picks
     }
 }
 
@@ -320,6 +327,29 @@ mod tests {
         assert_eq!(bottom_margin_v(SubtitlePosition::High), 417);
         assert_eq!(bottom_anchor_y(SubtitlePosition::Low), sub_base_y() + INK_TRIM);
         assert_eq!(bottom_anchor_y(SubtitlePosition::High), 663.0);
+    }
+
+    #[test]
+    fn captions_keep_a_televisions_gap_from_the_picture_on_every_screen() {
+        use plx_base::surface::with_canvas;
+        // The bottom of a 16:9 picture on each screen; the last two are the tablets and the S26+.
+        for (w, h, picture_bottom) in [(1920.0, 1080.0, 1080.0), (1920.0, 1200.0, 1140.0), (2340.0, 1080.0, 1080.0)] {
+            with_canvas(w, h, || {
+                assert_eq!(picture_bottom - sub_base_y(), BOTTOM_GAP, "{w}x{h}");
+                assert_eq!(top_margin_v(), h - picture_bottom + BOTTOM_GAP, "{w}x{h}");
+                assert_eq!(bottom_anchor_y(SubtitlePosition::Low), sub_base_y() + INK_TRIM, "{w}x{h}");
+                assert!(sub_base_y() - HUD_LIFT <= sub_ceil_y(), "{w}x{h}: a lifted caption clears the controls");
+            });
+        }
+    }
+
+    #[test]
+    fn a_new_canvas_size_makes_the_header_stale() {
+        let style = TextStyle::default();
+        let television = style.generation();
+        for (w, h) in [(1920.0, 1200.0), (2340.0, 1080.0)] {
+            plx_base::surface::with_canvas(w, h, || assert_ne!(style.generation(), television, "{w}x{h}"));
+        }
     }
 
     #[test]

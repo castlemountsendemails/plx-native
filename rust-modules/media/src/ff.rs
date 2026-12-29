@@ -13,6 +13,7 @@
 #![allow(dead_code)]
 use crate::aq::AuQueue;
 use crate::player::threads::SendPtr;
+use crate::player::video_geometry::Aspect;
 use crate::player::SHARED;
 use plx_net::stream::HttpStream;
 use std::ffi::CString;
@@ -370,6 +371,11 @@ plx_base::dynlib! {
         decoder_ret: *mut *mut AVCodec,
         flags: c_int,
     ) -> c_int;
+    fn av_guess_sample_aspect_ratio(
+        format: *mut AVFormatContext,
+        stream: *mut AVStream,
+        frame: *mut c_void,
+    ) -> AVRational;
     fn av_read_frame(s: *mut AVFormatContext, pkt: *mut AVPacket) -> c_int;
     fn av_seek_frame(s: *mut AVFormatContext, stream_index: c_int, ts: i64, flags: c_int) -> c_int;
     fn avformat_close_input(s: *mut *mut AVFormatContext);
@@ -548,6 +554,12 @@ pub const AV_PKT_DATA_CONTENT_LIGHT_LEVEL: c_int = 22;
 #[inline]
 unsafe fn stream_codecpar(s: *mut AVStream) -> *mut AVCodecParameters {
     *((s as *const u8).add(OFF_STREAM_CODECPAR) as *const *mut AVCodecParameters)
+}
+
+/// The shape a stream is shown at when its pixels are not square: by its container, else its codec.
+unsafe fn stream_aspect(fmt: *mut AVFormatContext, st: *mut AVStream) -> Option<Aspect> {
+    let (cp, pixel) = (stream_codecpar(st), av_guess_sample_aspect_ratio(fmt, st, std::ptr::null_mut()));
+    Aspect::from_pixels((*cp).width, (*cp).height, (pixel.num, pixel.den))
 }
 #[inline]
 unsafe fn stream_time_base(s: *mut AVStream) -> AVRational {
@@ -4668,6 +4680,7 @@ struct HlsSegmentOutput {
     transfer: SegmentTransfer,
     video_width: i32,
     video_height: i32,
+    video_aspect: Option<Aspect>,
     video_tail_ns: i64,
     audio_tail_ns: Option<i64>,
 }
@@ -4856,6 +4869,7 @@ unsafe fn hls_demux_segment(
 
     let video_width = (*vcp).width;
     let video_height = (*vcp).height;
+    let video_aspect = stream_aspect(input.fmt, vst);
     if video_width <= 0 || video_height <= 0 {
         return Err(HlsExit::Failed("HLS segment has invalid video dimensions"));
     }
@@ -5045,6 +5059,7 @@ unsafe fn hls_demux_segment(
         transfer,
         video_width,
         video_height,
+        video_aspect,
         video_tail_ns,
         audio_tail_ns,
     })
@@ -5091,6 +5106,7 @@ fn hls_feed_segment(
         if au.es == 1 {
             if !raster_published {
                 SHARED.publish_video_raster(output.video_width, output.video_height);
+                SHARED.publish_file_aspect(output.video_aspect);
                 raster_published = true;
             }
             PUSHED_ANY.store(true, Ordering::Relaxed);
@@ -6451,6 +6467,7 @@ fn hls_stall_abort_outcome(
             transfer,
             video_width: 0,
             video_height: 0,
+            video_aspect: None,
             video_tail_ns: -1,
             audio_tail_ns: None,
         },
@@ -8916,6 +8933,7 @@ pub fn demux(
                 // fed, and this is the only place that knows it for certain — a transcode's declared
                 // dimensions and its actual output need not agree.
                 SHARED.publish_video_raster((*vcp).width, (*vcp).height);
+                SHARED.publish_file_aspect(stream_aspect(fmt, vst));
                 let cname =
                     std::ffi::CStr::from_ptr(avcodec_get_name((*vcp).codec_id)).to_string_lossy();
                 // Refuse a stream the pipeline cannot be fed, BEFORE anything else is opened for it

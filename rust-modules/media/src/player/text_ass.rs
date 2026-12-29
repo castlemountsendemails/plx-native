@@ -554,7 +554,7 @@ fn render(pieces: &[Piece]) -> String {
 /// The numpad alignments the header defines a style for, in order, with the style `MarginV`.
 fn style_margins(style: &TextStyle) -> [(Align, u32); 9] {
     let bottom = text_style::bottom_margin_v(style.position);
-    let top = text_style::TOP_MARGIN_V.round() as u32;
+    let top = text_style::top_margin_v().round() as u32;
     [(2, bottom), (1, bottom), (3, bottom), (4, 0), (5, 0), (6, 0), (7, top), (8, top), (9, top)]
 }
 

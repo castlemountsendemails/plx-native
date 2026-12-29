@@ -632,6 +632,12 @@ pub fn video_raster() -> (i32, i32) {
     SHARED.video_raster()
 }
 
+/// The shape to show the picture at, when it is not the decoded frame's own.
+pub fn video_aspect() -> Option<(u32, u32)> {
+    video_geometry::Aspect::unpack(SHARED.video_aspect.load(std::sync::atomic::Ordering::Acquire))
+        .map(video_geometry::Aspect::ratio)
+}
+
 /// The picture inside the full-screen video window, including non-square pixels.
 pub fn video_viewport(width: i32, height: i32) -> video_geometry::Viewport {
     let (w, h) = SHARED.video_raster();

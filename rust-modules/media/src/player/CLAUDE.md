@@ -311,8 +311,8 @@ something.
   soft-subs note. An image sub's rect coords are in **the subtitle stream's own authoring canvas** —
   1920×1080 for Blu-ray PGS but 720×480/576 for a DVD VobSub rip — so `ff::sub_canvas` reads that
   canvas off the decoder (via `avcodec_parameters_from_context`, no raw struct offset; the ABI proof
-  is in its doc comment) and `appkit::player_hud::sub_screen_rect` scales the whole display set into the
-  video rect. Assuming 1080p unconditionally is what made VobSub render as a corner postage stamp.
+  is in its doc comment) and `appkit::player_hud::sub_screen_rect` scales the whole display set evenly
+  into where that canvas lies on the screen (`video_geometry::subtitle_canvas`). Assuming 1080p unconditionally is what made VobSub render as a corner postage stamp.
   **An EXTERNAL text subtitle (the `.srt` beside the film) is a third producer, `sidecar.rs`:** the
   demuxer never sees it, so it is fetched whole from PMS and kept in its OWN store — not
   `ass_source`'s window of demuxer cues, which the demuxer refills and a backward seek would empty. SubRip

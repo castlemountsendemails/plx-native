@@ -416,7 +416,7 @@ pub struct SubBitmap {
     pub end_ns: i64,
     /// authoring-canvas width/height the rects' coords are expressed in — 1920×1080 for
     /// Blu-ray PGS, 720×480/576 for a DVD VobSub rip, 3840×2160 for some 4K PGS. `0` = the
-    /// decoder never declared one, in which case the renderer falls back to 1:1.
+    /// decoder never declared one, in which case the renderer takes 1920×1080.
     pub cw: i32,
     pub ch: i32,
     pub rects: Vec<SubRect>,
@@ -699,8 +699,8 @@ pub struct Shared {
     /// Coherent `{w,h}` publication for actuator consumers. The individual fields above remain
     /// diagnostic mirrors; reading them independently can manufacture a raster no stream owned.
     video_raster: AtomicU64,
-    /// Coherent display aspect from sourceInfo, including non-square pixels. Zero
-    /// until reported; overlays temporarily fall back to the demuxer's coded raster.
+    /// Coherent display aspect from sourceInfo, or before that from a file with non-square pixels
+    /// ([`Self::publish_file_aspect`]). Zero until either; overlays then use the coded raster.
     pub video_aspect: AtomicU64,
     /// Decoder-reported source frame rate in thousandths of a frame per second. 0 means the
     /// sourceInfo callback has not supplied one; unlike `FRAMEREADY`, this is stream metadata and
@@ -1555,6 +1555,14 @@ impl Shared {
         self.video_w.store(width, Ordering::Relaxed);
         self.video_h.store(height, Ordering::Relaxed);
         self.video_raster.store(packed, Ordering::Release);
+    }
+
+    /// The display shape the file declares for non-square pixels. It never replaces the one the
+    /// decoder reported, which is what the television shows.
+    pub fn publish_file_aspect(&self, aspect: Option<super::video_geometry::Aspect>) {
+        if let Some(aspect) = aspect {
+            let _ = self.video_aspect.compare_exchange(0, aspect.pack(), Ordering::Release, Ordering::Relaxed);
+        }
     }
 
     pub fn video_raster(&self) -> (i32, i32) {

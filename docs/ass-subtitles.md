@@ -114,7 +114,8 @@ bytes to the shared render accounting.
 The subtitle clock interpolates between the pipeline's sparse position callbacks, with at most
 250 ms of extrapolation. Pause, seek and discontinuities re-anchor it. Output dimensions and the
 original coded video dimensions are passed separately to libass. The output canvas fits the
-picture's display aspect, including `sourceInfo`'s pixel aspect ratio, and is offset inside the
+picture's display aspect, including the pixel aspect ratio from `sourceInfo` or, until that arrives
+and always on Android, from the file, and is offset inside the
 video window to account for pillarboxing or letterboxing. Authored subtitles are not moved when
 the transport HUD appears.
 

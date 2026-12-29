@@ -13,6 +13,7 @@ use plx_media::player::text_style::{
     position_lift, size_scale, wrap_width, CAPTION_ANCHOR_LINES, CAPTION_FACE, caption_floor_y,
     CAPTION_LINE_PITCH, CAPTION_TEXT_INSET, hud_controls_top_y, sub_base_y, sub_ceil_y,
 };
+use plx_media::player::video_geometry::{subtitle_canvas, Viewport, DEFAULT_SUBTITLE_CANVAS};
 use crate::knob_spring::KnobSpring;
 use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::theme;
@@ -269,21 +270,26 @@ fn subtitle_ink_for(tone: plx_plex::plex::session::SubtitleTone) -> [f32; 4] {
         .unwrap_or(theme::SUBTITLE_INKS[0])
 }
 
-/// Map a decoded image-subtitle rect from the stream's `cw`×`ch` authoring canvas onto the video
-/// rect — which is always the full panel here (the video track is authored 1920×1080; see the
-/// `docs/agent-reference.md`). A subtitle canvas is the picture's own storage grid, so this is exactly the
-/// stretch the TV applies to the video itself: identity for 1080p PGS, 2.67×/2.25 for a 720×480
-/// NTSC VobSub, 0.5× for a 4K PGS track. `cw`/`ch` of 0 means the decoder never declared a canvas
-/// — then the rect is used 1:1, which is what this path did unconditionally before.
+/// Map a decoded image-subtitle rect from the stream's `cw`×`ch` authoring canvas onto where that
+/// canvas lies on the screen ([`subtitle_canvas`]). On a television that is identity for 1080p PGS,
+/// 2.67×/2.25 for a widescreen 720×480 NTSC VobSub and 0.5× for a 4K PGS track. `cw`/`ch` of 0 means
+/// the decoder never declared a canvas; it is then taken as 1920×1080.
 ///
 /// Deliberately NOT snapped to whole pixels: this is scaled content, and the crispness contract
 /// (`docs/agent-reference.md`) snaps 1:1-texel content only.
 fn sub_screen_rect(r: (i32, i32, i32, i32), cw: i32, ch: i32) -> Rect {
-    let sx = if cw > 0 { scr_w() / cw as f32 } else { 1.0 };
-    let sy = if ch > 0 { scr_h() / ch as f32 } else { 1.0 };
+    sub_rect_over(r, cw, ch, plx_media::player::video_viewport(scr_w() as i32, scr_h() as i32))
+}
+
+/// [`sub_screen_rect`] for a movie shown at `picture`.
+fn sub_rect_over(r: (i32, i32, i32, i32), cw: i32, ch: i32, picture: Viewport) -> Rect {
+    let (cw, ch) = if cw > 0 && ch > 0 { (cw, ch) } else { DEFAULT_SUBTITLE_CANVAS };
+    let on = subtitle_canvas(cw, ch, picture, scr_w() as i32, scr_h() as i32);
+    let sx = on.width as f32 / cw as f32;
+    let sy = on.height as f32 / ch as f32;
     Rect::new(
-        r.0 as f32 * sx,
-        r.1 as f32 * sy,
+        on.x as f32 + r.0 as f32 * sx,
+        on.y as f32 + r.1 as f32 * sy,
         r.2 as f32 * sx,
         r.3 as f32 * sy,
     )
@@ -2536,6 +2542,35 @@ mod tests {
             1320.0,
             96.0,
         );
+    }
+
+    /// On every screen a picture subtitle lies over the movie as it was authored, scaled evenly.
+    #[test]
+    fn image_subs_follow_the_picture_on_every_screen() {
+        use plx_base::surface::with_canvas;
+        use plx_media::player::video_geometry::Aspect;
+        let hd = |w, h| Aspect::from_raster(w, h).unwrap();
+        let academy = Aspect::from_pixels(720, 480, (8, 9)).unwrap();
+        for (w, h) in [(1920.0, 1080.0), (2340.0, 1080.0), (1920.0, 1200.0)] {
+            with_canvas(w, h, || {
+                let shown = |a: Aspect| a.fit(w as i32, h as i32);
+                // A canvas of the movie's own shape covers the picture exactly.
+                for (cw, ch, movie) in [(1920, 1080, hd(1920, 1080)), (720, 480, hd(1920, 1080)), (720, 480, academy), (720, 576, academy)] {
+                    let p = shown(movie);
+                    assert_rect(
+                        sub_rect_over((0, 0, cw, ch), cw, ch, p),
+                        p.x as f32, p.y as f32, p.width as f32, p.height as f32,
+                    );
+                }
+                // A disc's canvas over a movie cropped wider or narrower: even, centred, on screen.
+                for movie in [hd(1920, 800), hd(1440, 1080)] {
+                    let r = sub_rect_over((0, 0, 1920, 1080), 1920, 1080, shown(movie));
+                    assert!(close(r.w / 1920.0, r.h / 1080.0), "{w}x{h}: stretched {r:?}");
+                    assert!(close(r.x * 2.0 + r.w, w) && close(r.y * 2.0 + r.h, h), "{w}x{h}: off centre {r:?}");
+                    assert!(r.x >= 0.0 && r.y >= 0.0, "{w}x{h}: off the screen {r:?}");
+                }
+            });
+        }
     }
 
     /// A decoder that never declares a canvas (0) must fall back to 1:1 — the behaviour of the

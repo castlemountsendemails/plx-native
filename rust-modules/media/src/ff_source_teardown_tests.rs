@@ -357,6 +357,7 @@ fn a_prefetched_segment_does_not_move_the_published_buffer() {
         },
         video_width: 1920,
         video_height: 1080,
+        video_aspect: None,
         video_tail_ns: 2_000_000_000,
         audio_tail_ns: Some(2_000_000_000),
     };
