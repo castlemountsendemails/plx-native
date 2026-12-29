@@ -237,19 +237,23 @@ fn the_depth_is_three_rows_unless_a_trigger_that_parses_says_otherwise() {
 #[test]
 fn no_scroll_position_shows_more_cards_than_the_source_protects() {
     let _guard = plx_base::testlock::serial();
-    for episodes in [false, true] {
-        reset(usize::MAX);
-        let fixture = Fixture::art_listing(episodes);
-        let page = fixture.screen();
-        let layout = page.layout;
-        let (mut most, mut scroll) = (0, 0.0f32);
-        while scroll <= layout.row_reveal(60) {
-            let (lo, hi) = visible_rows(&layout, scroll);
-            most = most.max((hi - lo + 1) * layout.cols());
-            scroll += 7.0;
-        }
-        assert!(most > 0 && most <= plx_ui::tex::ON_SCREEN_ART_MAX,
-            "episodes={episodes}: the grid shows {most} cards at once; the source protects {}", plx_ui::tex::ON_SCREEN_ART_MAX);
+    for (w, h) in [(1920.0, 1080.0), (1920.0, 1200.0), (2340.0, 1080.0)] {
+        plx_base::surface::with_canvas(w, h, || {
+            for episodes in [false, true] {
+                reset(usize::MAX);
+                let fixture = Fixture::art_listing(episodes);
+                let page = fixture.screen();
+                let layout = page.layout;
+                let (mut most, mut scroll) = (0, 0.0f32);
+                while scroll <= layout.row_reveal(60) {
+                    let (lo, hi) = visible_rows(&layout, scroll);
+                    most = most.max((hi - lo + 1) * layout.cols());
+                    scroll += 7.0;
+                }
+                assert!(most > 0 && most <= plx_ui::tex::ON_SCREEN_ART_MAX,
+                    "{w}x{h} episodes={episodes}: the grid shows {most} cards at once; the source protects {}", plx_ui::tex::ON_SCREEN_ART_MAX);
+            }
+        });
     }
 }
 

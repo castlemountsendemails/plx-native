@@ -308,6 +308,8 @@ pub fn geometry(mount: Mount) -> Outcome {
     if bad.is_empty() { Outcome::Pass } else { fail(bad.join("; ")) }
 }
 
+const LANDING_CARDS: usize = 12;
+
 /// Landing: reorder, insert-above and remove-focused keep the focused identity (removal falls to
 /// a placeable element); on the frame the landing becomes visible every card but the focused one
 /// is at rest (the tile now at the old index lets go of nothing), and a focused element that
@@ -316,7 +318,7 @@ pub fn geometry(mount: Mount) -> Outcome {
 pub fn landing(mount: Mount) -> Outcome {
     let mut bad = Vec::new();
     for l in [Landing::Reorder, Landing::InsertAbove, Landing::RemoveFocused] {
-        let mut h = mount(8);
+        let mut h = mount(LANDING_CARDS);
         let cards = h.cards();
         if cards.len() < 3 {
             return fail("fewer than 3 cards");
