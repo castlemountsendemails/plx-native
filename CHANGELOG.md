@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0] - 2026-12-29
+
+### Fixed
+- DVD subtitles now go away when their line ends, instead of staying up until the next one appears.
+- Picture subtitles (such as DVD and Blu-ray ones) switched on in the middle of a movie now show from the next line. Before, nothing could show for about a minute.
+
+Both apply to all Android devices and the LG. Checked on the Galaxy Tab S9 FE; not yet on the other Samsungs, a Fire stick or the LG.
+
 ## [1.4.0] - 2026-12-29
 
 ### Fixed
