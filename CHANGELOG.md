@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.3.8] - 2026-12-28
+
+### Updated
+- The app now fills the whole screen on the Galaxy S26+, Tab S9 FE and Tab A 8.0, instead of keeping a TV-shaped picture with bars. Checked on all three. Some pages are not yet arranged for the new shape, such as wider gaps between posters on the S26+.
+- Changing the display size or font size no longer restarts the app. Checked on all three Samsungs, not yet on a Fire stick.
+
 ## [1.3.7] - 2026-12-27
 
 ### Updated
