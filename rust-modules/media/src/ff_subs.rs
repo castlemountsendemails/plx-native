@@ -170,8 +170,8 @@ unsafe fn rect_pixels(r: *const AVSubtitleRect) -> Option<usize> {
 /// Decode one image-subtitle packet (the demux loop calls this for EVERY image track while
 /// subtitles are on) and push it to the render store.
 /// A CLEAR (num_rects==0) closes the open cue; otherwise EVERY rect of the display set is
-/// copied in indexed form (`rect_to_indexed`) and pushed as one cue with start = packet pts (the end is
-/// set later by the next CLEAR or superseding set). Two-line dialogue and sign-plus-dialogue are
+/// copied in indexed form (`rect_to_indexed`) and pushed as one cue with start = packet pts and the
+/// end [`set_end_ns`] reads (without one, the next CLEAR or superseding set ends it). Two-line dialogue and sign-plus-dialogue are
 /// authored as separate rects of the SAME display set, so dropping all but rect 0 (what this did
 /// before) silently lost half the line. The set's canvas comes from `sub_canvas`.
 unsafe fn decode_bitmap(
@@ -200,10 +200,23 @@ unsafe fn decode_bitmap(
         None
     } else {
         let (cw, ch) = sub_canvas(dec);
-        Some(SubCue::BitmapSet { track, pts, cw, ch, rects, total_rects: sub.num_rects as usize })
+        let duration_ns = av_rescale_q((*pkt).duration, stream_time_base(st), NS_TB);
+        let end = set_end_ns(pts, sub.end_display_time, duration_ns);
+        Some(SubCue::BitmapSet { track, pts, end, cw, ch, rects, total_rects: sub.num_rects as usize })
     };
     avsubtitle_free(&mut sub);
     cue
+}
+
+/// When a display set leaves the screen, or None if only a later set or CLEAR says so.
+/// `end_display_ms` is `AVSubtitle::end_display_time`: DVD and DVB decoders give the set's own end
+/// relative to `pts`, 0 when the stream has none, and PGS always gives `u32::MAX`.
+fn set_end_ns(pts: i64, end_display_ms: u32, duration_ns: i64) -> Option<i64> {
+    match end_display_ms {
+        u32::MAX => None,
+        0 => (duration_ns > 0).then(|| pts.saturating_add(duration_ns)),
+        ms => Some(pts.saturating_add(i64::from(ms) * 1_000_000)),
+    }
 }
 
 /// The rects of one decoded display set that are kept, in the decoder's order: every usable rect
@@ -268,6 +281,8 @@ pub(super) enum SubCue<'a> {
     BitmapSet {
         track: c_int,
         pts: i64,
+        /// [`set_end_ns`].
+        end: Option<i64>,
         cw: i32,
         ch: i32,
         rects: Vec<crate::player::SubRect>,
@@ -291,9 +306,15 @@ impl<'a> SubCue<'a> {
             SubCue::Ass { track, start, end, payload } => {
                 SubCue::Ass { track, start: start.saturating_add(by_ns), end: end.saturating_add(by_ns), payload }
             }
-            SubCue::BitmapSet { track, pts, cw, ch, rects, total_rects } => {
-                SubCue::BitmapSet { track, pts: pts.saturating_add(by_ns), cw, ch, rects, total_rects }
-            }
+            SubCue::BitmapSet { track, pts, end, cw, ch, rects, total_rects } => SubCue::BitmapSet {
+                track,
+                pts: pts.saturating_add(by_ns),
+                end: end.map(|e| e.saturating_add(by_ns)),
+                cw,
+                ch,
+                rects,
+                total_rects,
+            },
             SubCue::BitmapClear { track, pts } => SubCue::BitmapClear { track, pts: pts.saturating_add(by_ns) },
         }
     }
@@ -312,7 +333,7 @@ impl SubCue<'_> {
                 crate::player::ass_source::push(ass_generation, track, start, end, payload);
             }
             SubCue::BitmapClear { track, pts } => crate::player::close_subtitle_bitmap(track, pts),
-            SubCue::BitmapSet { track, pts, cw, ch, rects, total_rects } => {
+            SubCue::BitmapSet { track, pts, end, cw, ch, rects, total_rects } => {
                 if track == crate::player::desired_sub_idx() {
                     let r0 = &rects[0];
                     crate::player::log(&format!(
@@ -327,6 +348,9 @@ impl SubCue<'_> {
                 }
                 let rects_kept = rects.len();
                 crate::player::push_subtitle_bitmap(track, pts, cw, ch, rects);
+                if let Some(end) = end {
+                    crate::player::close_subtitle_bitmap(track, end);
+                }
                 if rects_kept < total_rects {
                     crate::player::log(&format!(
                         "ff: image-sub track#{track} kept {rects_kept} of {total_rects} rects"
@@ -334,6 +358,85 @@ impl SubCue<'_> {
                 }
             }
         }
+    }
+}
+
+/// The most undecoded packet bytes a [`Backlog`] holds.
+// ponytail: one ceiling for every track, oldest dropped first; give the selected track its own
+// share if a disc with dozens of image tracks ever loses lines at a switch-on.
+const BACKLOG_BYTES: usize = 8 * 1024 * 1024;
+
+struct Kept<P> {
+    track: usize,
+    pts: i64,
+    bytes: usize,
+    packet: P,
+}
+
+/// The image-subtitle packets the demuxer has read around and ahead of the playhead, undecoded.
+///
+/// Image tracks are decoded only while subtitles are on, but the demuxer reads up to a minute
+/// ahead: without these, subtitles switched on mid-movie would have no line before that point.
+struct Backlog<P> {
+    packets: std::collections::VecDeque<Kept<P>>,
+    bytes: usize,
+    /// The `image_subs_epoch` whose store these packets have been decoded into.
+    replayed: Option<u32>,
+}
+
+impl<P> Backlog<P> {
+    fn new() -> Self {
+        Backlog { packets: std::collections::VecDeque::new(), bytes: 0, replayed: None }
+    }
+
+    fn push(&mut self, track: usize, pts: i64, bytes: usize, packet: P, floor_ns: i64) {
+        self.packets.push_back(Kept { track, pts, bytes, packet });
+        self.bytes += bytes;
+        while self.packets.front().is_some_and(|k| k.pts < floor_ns || self.bytes > BACKLOG_BYTES) {
+            self.bytes -= self.packets.pop_front().map_or(0, |k| k.bytes);
+        }
+    }
+
+    fn clear(&mut self) {
+        self.packets.clear();
+        self.bytes = 0;
+    }
+
+    /// Whether subtitles came on (`selected`) over a store these packets are missing from. True
+    /// once per epoch.
+    fn due(&mut self, selected: i32, epoch: u32) -> bool {
+        selected >= 0 && self.replayed.replace(epoch) != Some(epoch) && !self.packets.is_empty()
+    }
+
+    /// Refill the image store from the kept packets, the selected track first. `Delivery` holds
+    /// back the sets that ended before `clock_ns`, which would otherwise flash past.
+    fn replay(&self, selected: i32, clock_ns: i64, mut decode: impl FnMut(usize, &P) -> Option<SubCue<'static>>) {
+        SHARED.sub_bitmaps.lock().unwrap().clear();
+        let mut tracks: Vec<usize> = self.packets.iter().map(|k| k.track).collect();
+        tracks.sort_unstable_by_key(|&t| (t as i32 != selected, t));
+        tracks.dedup();
+        for track in tracks {
+            let mut delivery = super::subside::Delivery::new();
+            for kept in self.packets.iter().filter(|k| k.track == track) {
+                if crate::player::desired_sub_idx() < 0 {
+                    return;
+                }
+                if let Some(cue) = decode(track, &kept.packet) {
+                    delivery.deliver(cue, 0, clock_ns, 0);
+                }
+            }
+            delivery.flush(0);
+        }
+    }
+}
+
+/// A packet reference of our own, freed on drop.
+struct OwnedPacket(*mut AVPacket);
+
+impl Drop for OwnedPacket {
+    fn drop(&mut self) {
+        // SAFETY: the pointer came from `av_packet_clone` and nothing else frees it.
+        unsafe { av_packet_free(&mut self.0) }
     }
 }
 
@@ -346,6 +449,7 @@ pub(super) struct SubTracks {
     /// Per track (same order as `streams`): the language-derived text charset, fixed by the first
     /// non-UTF-8 packet (`player::sub_charset`).
     charsets: Vec<crate::player::sub_charset::TrackCharset>,
+    images: Backlog<OwnedPacket>,
 }
 
 impl SubTracks {
@@ -371,12 +475,12 @@ impl SubTracks {
                 ));
             }
         }
-        SubTracks { streams: out, charsets }
+        SubTracks { streams: out, charsets, images: Backlog::new() }
     }
 
     /// No tracks: what the main demuxer holds while a side reader owns the subtitles.
     pub(super) fn empty() -> Self {
-        SubTracks { streams: Vec::new(), charsets: Vec::new() }
+        SubTracks { streams: Vec::new(), charsets: Vec::new(), images: Backlog::new() }
     }
 
     pub(super) fn is_empty(&self) -> bool {
@@ -470,8 +574,48 @@ impl SubTracks {
         })
     }
 
-    /// Free every image decoder (they are reopened fresh by the next [`Self::open`]).
+    /// Keep a reference to an image track's packet for [`Self::catch_up_images`]. `st` is its stream.
+    pub(super) unsafe fn keep_image(&mut self, pos: usize, pkt: *mut AVPacket, st: *mut AVStream) {
+        let (_, kind, dec) = self.streams[pos];
+        if kind != SubKind::Bitmap || dec.is_null() {
+            return;
+        }
+        let copy = av_packet_clone(pkt);
+        if !copy.is_null() {
+            let floor = crate::player::image_replay_floor_ns();
+            self.images.push(pos, pts_ns(pkt, st), (*pkt).size.max(0) as usize, OwnedPacket(copy), floor);
+        }
+    }
+
+    /// Drop the kept packets: a seek moves the read position away from them.
+    pub(super) fn forget_images(&mut self) {
+        self.images.clear();
+    }
+
+    /// Once subtitles come on, decode what was read while they were off. `streams` is the open
+    /// context's stream table.
+    pub(super) unsafe fn catch_up_images(&mut self, streams: *mut *mut AVStream) {
+        let selected = crate::player::desired_sub_idx();
+        if !self.images.due(selected, SHARED.image_subs_epoch.load(Ordering::Acquire)) {
+            return;
+        }
+        let began = std::time::Instant::now();
+        let clock = crate::player::subtitle_clock_ns(SHARED.playpos_ns.load(Ordering::Relaxed));
+        self.images.replay(selected, clock, |track, packet| {
+            let pkt = packet.0;
+            decode_bitmap(self.streams[track].2, pkt, track as c_int, *streams.add((*pkt).stream_index as usize))
+        });
+        crate::player::log(&format!(
+            "ff: image subs on: {} packets read ahead decoded in {}ms",
+            self.images.packets.len(),
+            began.elapsed().as_millis()
+        ));
+    }
+
+    /// Free every image decoder (they are reopened fresh by the next [`Self::open`]) and the kept
+    /// packets.
     pub(super) unsafe fn close(&mut self) {
+        self.images.clear();
         for (_, _, dec) in self.streams.iter_mut() {
             if !dec.is_null() {
                 avcodec_free_context(dec); // frees + nulls
@@ -587,11 +731,12 @@ mod tests {
             SubCue::Ass { track, start, end, .. } => assert_eq!((track, start, end), (2, 2_500_000_000, 3_500_000_000)),
             _ => panic!("an ASS cue stays an ASS cue"),
         }
-        match (SubCue::BitmapSet { track: 3, pts: 9_000_000_000, cw: 1920, ch: 1080, rects: Vec::new(), total_rects: 4 })
+        match (SubCue::BitmapSet { track: 3, pts: 9_000_000_000, end: Some(11_000_000_000), cw: 1920, ch: 1080, rects: Vec::new(), total_rects: 4 })
             .shifted(by)
         {
-            SubCue::BitmapSet { track, pts, cw, ch, total_rects, .. } => {
-                assert_eq!((track, pts, cw, ch, total_rects), (3, 6_500_000_000, 1920, 1080, 4));
+            SubCue::BitmapSet { track, pts, end, cw, ch, total_rects, .. } => {
+                assert_eq!((track, pts, end), (3, 6_500_000_000, Some(8_500_000_000)));
+                assert_eq!((cw, ch, total_rects), (1920, 1080, 4));
             }
             _ => panic!("a bitmap set stays a bitmap set"),
         }
@@ -604,5 +749,109 @@ mod tests {
             SubCue::BitmapClear { pts, .. } => assert_eq!(pts, i64::MAX),
             _ => unreachable!(),
         }
+    }
+
+    const S: i64 = 1_000_000_000;
+
+    fn set(track: i32, pts: i64, end: Option<i64>) -> SubCue<'static> {
+        SubCue::BitmapSet { track, pts, end, cw: 720, ch: 480, rects: vec![rect_of_pixels(4, 0)], total_rects: 1 }
+    }
+
+    /// An empty store with subtitles on `track` and the playhead at `now`; restored on drop.
+    struct Store(#[allow(dead_code)] plx_base::testlock::Serial);
+    impl Store {
+        fn at(now: i64, track: i32) -> Self {
+            let guard = plx_base::testlock::serial();
+            SHARED.sub_bitmaps.lock().unwrap().clear();
+            SHARED.playpos_ns.store(now, Ordering::Relaxed);
+            crate::player::request_subtitle(track);
+            Store(guard)
+        }
+    }
+    impl Drop for Store {
+        fn drop(&mut self) {
+            crate::player::request_subtitle(-1);
+            SHARED.playpos_ns.store(0, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn a_display_set_ends_when_its_decoder_says_and_pgs_leaves_it_open() {
+        assert_eq!(set_end_ns(3 * S, 4_000, 0), Some(7 * S), "the DVD set's own stop time");
+        assert_eq!(set_end_ns(3 * S, 4_000, 9 * S), Some(7 * S), "which wins over the container");
+        assert_eq!(set_end_ns(3 * S, 0, 2 * S), Some(5 * S), "else the packet's duration");
+        assert_eq!(set_end_ns(3 * S, 0, 0), None, "else nothing says");
+        assert_eq!(set_end_ns(3 * S, u32::MAX, 2 * S), None, "PGS ends at its CLEAR, whatever the container says");
+    }
+
+    #[test]
+    fn a_dvd_set_leaves_the_screen_at_its_own_end_and_a_pgs_set_at_its_clear() {
+        let _store = Store::at(0, 0);
+        let shown = crate::player::active_bitmap_key;
+        set(0, 3 * S, Some(7 * S)).push(0);
+        assert_eq!(shown(6 * S), Some(3 * S));
+        assert_eq!(shown(7 * S), None, "gone at its end though no other set has come");
+
+        set(0, 20 * S, None).push(0);
+        assert_eq!(shown(60 * S), Some(20 * S), "no end of its own: it stays");
+        SubCue::BitmapClear { track: 0, pts: 25 * S }.push(0);
+        assert_eq!(shown(25 * S), None);
+
+        set(0, 30 * S, Some(40 * S)).push(0);
+        set(0, 32 * S, Some(34 * S)).push(0);
+        assert_eq!(shown(33 * S), Some(32 * S));
+        assert_eq!(shown(35 * S), None, "a replaced set does not come back");
+    }
+
+    /// Subtitles off while a minute of the movie is read ahead, then on: every line still due is
+    /// there, on every image track, and none that is over.
+    #[test]
+    fn subtitles_switched_on_mid_movie_show_from_the_next_line_due() {
+        const NOW: i64 = 153 * S;
+        let _store = Store::at(NOW, -1);
+        let mut kept = Backlog::new();
+        for at in [140, 151, 160, 170, 221] {
+            for track in [0, 1] {
+                kept.push(track, at * S, 100, at * S, 0);
+            }
+        }
+        let epoch = SHARED.image_subs_epoch.load(Ordering::Acquire);
+        assert!(!kept.due(-1, epoch), "nothing to do while subtitles are off");
+
+        crate::player::request_subtitle(1);
+        assert!(kept.due(1, epoch));
+        let mut order = Vec::new();
+        kept.replay(1, NOW, |track, &pts| {
+            order.push(track);
+            Some(set(track as i32, pts, Some(pts + 5 * S)))
+        });
+        assert_eq!(order, [1, 1, 1, 1, 1, 0, 0, 0, 0, 0], "the viewer's track first");
+        let shown = crate::player::active_bitmap_key;
+        for track in [1, 0] {
+            crate::player::request_subtitle(track);
+            assert_eq!(shown(141 * S), None, "a line that is over never reaches the store");
+            assert_eq!(shown(NOW), Some(151 * S), "the line being spoken");
+            assert_eq!(shown(161 * S), Some(160 * S), "the next one");
+            assert_eq!(shown(222 * S), Some(221 * S));
+        }
+        assert!(!kept.due(0, epoch), "once is enough");
+
+        crate::player::request_subtitle(-1);
+        crate::player::request_subtitle(0);
+        assert!(kept.due(0, SHARED.image_subs_epoch.load(Ordering::Acquire)), "off empties the store, so on refills it");
+    }
+
+    #[test]
+    fn the_backlog_drops_what_is_past_and_what_does_not_fit() {
+        let mut kept = Backlog::new();
+        for at in 0..10 {
+            kept.push(0, at * S, 100, (), 4 * S);
+        }
+        assert_eq!(kept.packets.front().map(|k| k.pts), Some(4 * S));
+        assert_eq!(kept.bytes, 600);
+        kept.push(0, 10 * S, BACKLOG_BYTES, (), 0);
+        assert_eq!((kept.packets.len(), kept.bytes), (1, BACKLOG_BYTES), "the oldest go first");
+        kept.clear();
+        assert_eq!((kept.packets.len(), kept.bytes), (0, 0));
     }
 }

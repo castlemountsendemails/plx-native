@@ -674,6 +674,9 @@ pub struct Shared {
     pub ass_sources: Mutex<super::ass_source::Store>,
     pub ass_renderer: super::ass::Runtime,
     pub sub_bitmaps: Mutex<Vec<SubBitmap>>, // image-sub cues (every image track while subs are on)
+    /// Bumped each time subtitles go off and empty `sub_bitmaps` (M), so the demuxer (D) knows to
+    /// refill it from what it has read ahead when they come back on.
+    pub image_subs_epoch: AtomicU32,
 
     /// The main demuxer's FIRST video keyframe of this engine run (stream time + a payload
     /// fingerprint), published once for the side subtitle reader's clock mapping and cleared when
@@ -1029,6 +1032,7 @@ impl Shared {
             ass_sources: Mutex::new(super::ass_source::Store::new()),
             ass_renderer: super::ass::Runtime::new(),
             sub_bitmaps: Mutex::new(Vec::new()),
+            image_subs_epoch: AtomicU32::new(0),
             file_size: AtomicI64::new(0),
             video_w: AtomicI32::new(0),
             video_h: AtomicI32::new(0),

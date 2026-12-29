@@ -416,6 +416,7 @@ plx_base::dynlib! {
     fn av_packet_alloc() -> *mut AVPacket;
     fn av_packet_free(pkt: *mut *mut AVPacket);
     fn av_packet_unref(pkt: *mut AVPacket);
+    fn av_packet_clone(src: *const AVPacket) -> *mut AVPacket;
     fn avcodec_get_name(id: c_int) -> *const c_char;
     fn av_bsf_get_by_name(name: *const c_char) -> *const AVBitStreamFilter;
     // Image-subtitle software decode (PGS/VobSub/DVB → paletted bitmap). The classic 3.x
@@ -9149,6 +9150,7 @@ pub fn demux(
                         let ts = av_rescale_q(seek_ns, NS_TB, stream_time_base(vst));
                         // Fence completed renders from the old position before new packets arrive.
                         crate::player::ass_source::seek(ass_generation);
+                        sub_tracks.forget_images();
                         crate::player::log(&format!("ff: seek begin {}s", seek_ns / 1_000_000_000));
                         let seek_began = std::time::Instant::now();
                         let sr = av_seek_frame(fmt, vi, ts, AVSEEK_FLAG_BACKWARD);
@@ -9160,6 +9162,7 @@ pub fn demux(
                         headroom.restart(aq_p);
                         SHARED.first_audio_pts.store(i64::MIN, Ordering::Release);
                     }
+                    sub_tracks.catch_up_images(streams);
                     let r = av_read_frame(fmt, pkt);
                     if frame_read_failed(&mut state, r) {
                         // Genuine end of stream, teardown, or an unrecovered I/O error published by
@@ -9351,6 +9354,7 @@ pub fn demux(
                         // Subtitle packet: `SubTracks::decode` yields a cue for EVERY text track
                         // (not just the selected one) and decodes every image track while subtitles
                         // are on; see ff_subs.rs. Subtitles carry no ES -> never fed to the pipeline.
+                        sub_tracks.keep_image(sub_pos, pkt, *streams.add(si as usize));
                         if let Some(cue) = sub_tracks.decode(sub_pos, pkt, *streams.add(si as usize)) {
                             cue.push(ass_generation);
                         }

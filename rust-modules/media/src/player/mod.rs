@@ -1785,6 +1785,7 @@ pub fn request_subtitle(idx: i32) {
         // subs Off: free the image-cue store now (the demuxer also stops decoding new
         // bitmap cues while off — see ff.rs's desired_sub_idx gate)
         SHARED.sub_bitmaps.lock().unwrap().clear();
+        SHARED.image_subs_epoch.fetch_add(1, std::sync::atomic::Ordering::Release);
     }
 }
 /// The tone client-rendered subtitles are drawn in. A [`crate::route::LiveCell`] rather than a field
@@ -1857,6 +1858,15 @@ fn subtitle_floor_ns() -> i64 {
         SHARED.seeking.load(Relaxed),
         SHARED.seek_display_ns.load(Relaxed),
     )
+}
+
+/// How far behind the playhead image-subtitle packets are kept for a switch-on (`ff_subs::Backlog`):
+/// enough to include the line on screen.
+const IMAGE_REPLAY_BACK_MS: i64 = 15_000;
+
+/// The oldest image-subtitle packet worth keeping: `subtitle_floor_ns` with a shorter history.
+pub(crate) fn image_replay_floor_ns() -> i64 {
+    subtitle_floor_ns().saturating_add((SUBTITLE_OFFSET_LATEST_MS + 2_000 - IMAGE_REPLAY_BACK_MS) * 1_000_000)
 }
 
 fn subtitle_floor_for(position_ns: i64, seeking: bool, target_ns: i64) -> i64 {
@@ -2014,8 +2024,8 @@ pub const SUB_BITMAP_BUDGET: usize = 40 * 1024 * 1024;
 /// Image-subtitle store (PGS/VobSub). The demux (D) thread decodes EVERY image track while
 /// subtitles are on (so a switch between image tracks is instant — see ff.rs) and pushes each
 /// display set here; the renderer (M) reads the selected track's active one for the playpos. A
-/// new display-set supersedes any still-open cue on the same track (PGS signals the end via a
-/// later CLEAR or a superseding set, both handled here). Bounded by time (`subtitle_floor_ns`) and
+/// new display-set supersedes any cue still showing on the same track. A cue is stored open;
+/// `close_subtitle_bitmap` ends it, at a PGS CLEAR or at a DVD set's own end time. Bounded by time (`subtitle_floor_ns`) and
 /// by [`SUB_BITMAP_BUDGET`].
 ///
 /// `cw`/`ch` are the stream's authoring canvas (0 = the decoder never declared one) and every
@@ -2033,7 +2043,7 @@ pub fn push_subtitle_bitmap(
     }
     let mut v = SHARED.sub_bitmaps.lock().unwrap();
     for c in v.iter_mut() {
-        if c.track == track && c.end_ns == i64::MAX {
+        if c.track == track && (c.end_ns == i64::MAX || (c.start_ns..c.end_ns).contains(&start_ns)) {
             c.end_ns = start_ns; // this set replaces the one still showing
         }
     }
@@ -2075,7 +2085,8 @@ pub fn push_subtitle_bitmap(
         v.remove(i);
     }
 }
-/// A CLEAR display-set (num_rects==0): close the currently-open cue on this track at `end_ns`.
+/// Close the currently-open cue on this track at `end_ns`: a CLEAR display-set (num_rects==0), or the
+/// end the set itself carries.
 pub fn close_subtitle_bitmap(track: i32, end_ns: i64) {
     let mut v = SHARED.sub_bitmaps.lock().unwrap();
     for c in v.iter_mut() {

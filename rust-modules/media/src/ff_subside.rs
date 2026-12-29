@@ -590,7 +590,8 @@ pub(super) fn judged_clock(playpos_ns: i64, anchor_playhead_ns: i64, offset_ns: 
 ///
 /// The reader starts reading BEHIND the playhead (a keyframe scan, a reopen's lead, the start of a
 /// pick on a live remux), so it delivers cues the viewer has already passed. Text and ASS cues
-/// carry their end, so the stores' time lookup never selects one that ended; an image set carries
+/// carry their end, so the stores' time lookup never selects one that ended, and so does a DVD
+/// image set, which is dropped here if it is over. A PGS set carries
 /// none — it stays open until the next set or CLEAR is read — and so, delivered at once, a stale set
 /// is the active cue (and drawn) for as long as it takes the reader to reach its CLEAR, one flash per
 /// set in the order they were read. So an image set that started at or before the judged clock is
@@ -610,12 +611,12 @@ impl Delivery {
     /// Deliver one cue stamped in Part time. `clock_ns` is [`judged_clock`].
     pub(super) fn deliver(&mut self, cue: SubCue<'_>, delta_ns: i64, clock_ns: i64, generation: u64) {
         match cue.shifted(-delta_ns) {
-            SubCue::BitmapSet { track, pts, cw, ch, rects, total_rects } => {
+            SubCue::BitmapSet { track, pts, end, cw, ch, rects, total_rects } => {
                 self.settle(pts, clock_ns, generation);
-                let set = SubCue::BitmapSet { track, pts, cw, ch, rects, total_rects };
-                if pts > clock_ns {
+                let set = SubCue::BitmapSet { track, pts, end, cw, ch, rects, total_rects };
+                if end.unwrap_or(pts) > clock_ns {
                     set.push(generation);
-                } else {
+                } else if end.is_none() {
                     self.held = Some(set);
                 }
             }
@@ -776,7 +777,7 @@ mod tests {
     /// A one-pixel image set on `track` stamped `pts` (Part time).
     fn set(track: i32, pts: i64) -> SubCue<'static> {
         let rect = crate::player::SubRect { x: 0, y: 0, w: 1, h: 1, index: vec![1], palette: Box::new([[255; 4]; 256]) };
-        SubCue::BitmapSet { track, pts, cw: 1920, ch: 1080, rects: vec![rect], total_rects: 1 }
+        SubCue::BitmapSet { track, pts, end: None, cw: 1920, ch: 1080, rects: vec![rect], total_rects: 1 }
     }
 
     fn clear(track: i32, pts: i64) -> SubCue<'static> {
