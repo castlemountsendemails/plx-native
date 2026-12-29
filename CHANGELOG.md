@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.9] - 2026-12-29
+
+### Updated
+- On the Galaxy S26+, movie, show and collection pages and the Watchlist now show seven posters across instead of spreading fewer with wide gaps.
+- On the S26+, the left menu and its pages sit clear of the camera, and the A–Z letters are back at the right edge.
+
+### Fixed
+- Full-screen artwork on the S26+ keeps its top, so heads are no longer cut off.
+- On the Tab S9 FE and Tab A 8.0, the player's chapter strip and the profile picker now sit in the right place. Full-page messages are centred too, checked in automated tests only.
+
+Checked on all three Samsungs, apart from a collection page and a full-page message. TV-shaped screens are laid out as before; this build has not yet been tried on a Fire stick or the LG.
+
 ## [1.3.8] - 2026-12-28
 
 ### Updated
