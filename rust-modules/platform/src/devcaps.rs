@@ -24,9 +24,9 @@
 //!   `"HEVC"` (4096x2176@60) — same decoder, two rows, different numbers. Rows naming the same
 //!   codec are merged by MIN on every axis we consume, because over-claiming is the exact
 //!   failure mode this module exists to end.
-//! * **It cannot express bit depth.** No row carries one, so the profile's `bitDepth=10` claim
-//!   stays the constant it always was (see `plex/transcoder.rs::profile_for`) — the table can
-//!   neither confirm nor deny it.
+//! * **On webOS it cannot express bit depth.** No webOS row carries one, so webOS's profile keeps
+//!   the constant `bitDepth=10` claim (see `plex/transcoder.rs::profile_for`) — the table can
+//!   neither confirm nor deny it. The Android table does carry `bitDepth` per video row.
 //!
 //! Parsed with serde_json (already a dependency of the plex layer) rather than `webos.rs`'s
 //! hand scanner: this file is nested arrays of objects, not a flat string map. Any parse
@@ -97,10 +97,15 @@ pub struct Caps {
     pub vp9_row: (u32, u32, u32),
     /// The deepest VP9 bit depth the profile claims: 10 where a 10-bit VP9 stream has been measured
     /// to decode with the right levels AND to reach HDR when its container says PQ, 8 everywhere
-    /// else (the table has no bit-depth axis, so this is device evidence, not table data). Only the
+    /// else (the webOS table has no bit-depth axis, so this is device evidence, not table data). Only the
     /// webOS 4 family (ACB video path) is measured, so [`vp9_bit_depth_for`] is the one place the
     /// 10 comes from; the assumed profile and a table read on any other set say 8.
     pub vp9_bit_depth: u32,
+    /// The table's per-row `bitDepth` for H.264 and HEVC, MIN-merged; 0 = the table did not state one.
+    pub h264_bit_depth: u32,
+    pub hevc_bit_depth: u32,
+    /// The table's `aacFirst` flag: sound that must be converted is asked for as AAC, not AC-3.
+    pub aac_first: bool,
     /// The device table lists an AV1 decoder row. False in `assumed()` and on every table without
     /// the row, which keeps AV1 a server transcode there. Issue #593.
     pub av1: bool,
@@ -130,6 +135,9 @@ impl Caps {
             vp9: false,
             vp9_row: (0, 0, 0),
             vp9_bit_depth: 8,
+            h264_bit_depth: 0,
+            hevc_bit_depth: 0,
+            aac_first: false,
             av1: false,
             av1_row: (0, 0, 0),
             audio: "aac,ac3,eac3".to_string(),
@@ -168,6 +176,20 @@ impl Caps {
         } else {
             "h264"
         }
+    }
+
+    /// The audio codec the profile asks PMS to encode when sound must convert: AAC when `aac_first`.
+    pub fn encode_acodec(&self) -> &'static str {
+        if self.aac_first {
+            "aac"
+        } else {
+            "ac3"
+        }
+    }
+
+    pub fn without_dolby(&self) -> Caps {
+        let audio: Vec<&str> = self.audio.split(',').filter(|codec| !matches!(*codec, "ac3" | "eac3")).collect();
+        Caps { audio: audio.join(","), ..self.clone() }
     }
 }
 
@@ -240,6 +262,7 @@ pub fn set_source(source: fn() -> Option<String>) {
 /// its file once, in [`probe`]).
 pub fn refresh() -> bool {
     let Some(source) = SOURCE.get() else { return false };
+    DOLBY_LOST.store(false, Relaxed);
     match source().and_then(|text| parse(&text)) {
         Some(c) => {
             let line = describe(&c);
@@ -257,6 +280,21 @@ pub fn refresh() -> bool {
             false
         }
     }
+}
+
+static DOLBY_LOST: AtomicBool = AtomicBool::new(false);
+
+/// Drops AC-3 and E-AC-3 from the held caps until the next [`refresh`]; [`take_dolby_lost`] reports
+/// it once.
+pub fn lose_dolby() {
+    CAPS.put(caps().without_dolby(), measured());
+    DOLBY_LOST.store(true, Relaxed);
+    plx_base::eventlog::log("devcaps: the Dolby decoder failed; AC-3 and E-AC-3 are off until the next read");
+}
+
+/// Returns whether [`lose_dolby`] ran since the last call, so the caller re-asks the server once.
+pub fn take_dolby_lost() -> bool {
+    DOLBY_LOST.swap(false, Relaxed)
 }
 
 /// One codec name, canonicalized: the table writes `"H.264"`, `"H.265"`, `"HEVC"`, `"EAC3"`;
@@ -284,6 +322,8 @@ fn min_nz(a: u32, b: u32) -> u32 {
 /// 2026-09-03; it is read now for the per-codec rows and nothing else.
 #[derive(serde::Deserialize)]
 struct Table {
+    #[serde(default, rename = "aacFirst")]
+    aac_first: bool,
     #[serde(default, rename = "videoCodecs")]
     video_codecs: Vec<VideoRow>,
     #[serde(default, rename = "audioCodecs")]
@@ -302,6 +342,8 @@ struct VideoRow {
     /// the dev set writes integers.
     #[serde(default, rename = "maxFrameRate")]
     max_frame_rate: f64,
+    #[serde(default, rename = "bitDepth")]
+    bit_depth: u32,
 }
 #[derive(serde::Deserialize)]
 struct AudioRow {
@@ -327,6 +369,7 @@ fn parse(s: &str) -> Option<Caps> {
     let (mut hevc_wh, mut h264_wh, mut vp9_wh, mut av1_wh) =
         ((0u32, 0u32), (0u32, 0u32), (0u32, 0u32), (0u32, 0u32));
     let (mut hevc_fps, mut h264_fps, mut vp9_fps, mut av1_fps) = (0u32, 0u32, 0u32, 0u32);
+    let (mut hevc_bits, mut h264_bits) = (0u32, 0u32);
     for row in &t.video_codecs {
         let wh = (row.max_width, row.max_height);
         let fps = if row.max_frame_rate.is_finite() && row.max_frame_rate > 0.0 {
@@ -340,11 +383,13 @@ fn parse(s: &str) -> Option<Caps> {
                 hevc = true;
                 hevc_wh = (min_nz(hevc_wh.0, wh.0), min_nz(hevc_wh.1, wh.1));
                 hevc_fps = min_nz(hevc_fps, fps);
+                hevc_bits = min_nz(hevc_bits, row.bit_depth);
             }
             "h264" => {
                 h264 = true;
                 h264_wh = (min_nz(h264_wh.0, wh.0), min_nz(h264_wh.1, wh.1));
                 h264_fps = min_nz(h264_fps, fps);
+                h264_bits = min_nz(h264_bits, row.bit_depth);
             }
             // VP9 and AV1 are capability bits with their own bounds. Neither feeds `hevc_max`, the
             // H.264 guard or the audio logic: those stay exactly as the table without them
@@ -413,6 +458,9 @@ fn parse(s: &str) -> Option<Caps> {
         vp9,
         vp9_row: (vp9_wh.0, vp9_wh.1, vp9_fps),
         vp9_bit_depth: 8,
+        h264_bit_depth: h264_bits,
+        hevc_bit_depth: hevc_bits,
+        aac_first: t.aac_first,
         av1,
         av1_row: (av1_wh.0, av1_wh.1, av1_fps),
         audio,
@@ -480,8 +528,12 @@ fn describe(c: &Caps) -> String {
     } else {
         String::new()
     };
+    let depths = match (c.h264_bit_depth, c.hevc_bit_depth) {
+        (0, 0) => String::new(),
+        (h264, hevc) => format!(" bits: h264={h264} hevc={hevc}"),
+    };
     format!(
-        "hevc={} {}x{} vp9={} av1={} audio={} rows: h264={}x{}@{} hevc={}x{}@{}{vp9_row}{av1_row} vp9bits={}",
+        "hevc={} {}x{} vp9={} av1={} audio={} rows: h264={}x{}@{} hevc={}x{}@{}{vp9_row}{av1_row} vp9bits={}{depths}",
         c.hevc,
         c.hevc_max.0,
         c.hevc_max.1,
@@ -506,6 +558,40 @@ pub fn measured() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rows_bit_depth_is_read_per_codec_and_unstated_where_the_table_has_none() {
+        let caps = parse(
+            r#"{"videoCodecs":[{"name":"H.264","maxWidth":4096,"maxHeight":2176,"bitDepth":8},
+                {"name":"HEVC","maxWidth":4096,"maxHeight":2176,"bitDepth":10}],"audioCodecs":[]}"#,
+        )
+        .unwrap();
+        assert_eq!((caps.h264_bit_depth, caps.hevc_bit_depth), (8, 10));
+        let caps = parse(REAL).unwrap();
+        assert_eq!((caps.h264_bit_depth, caps.hevc_bit_depth), (0, 0));
+    }
+
+    #[test]
+    fn a_table_that_asks_for_aac_first_encodes_to_aac_and_the_others_to_ac3() {
+        let table = |head: &str| {
+            parse(&format!(
+                r#"{{{head}"videoCodecs":[{{"name":"H.264","maxWidth":1920,"maxHeight":1088}}],"audioCodecs":[{{"name":"AAC"}},{{"name":"AC3"}}]}}"#
+            ))
+            .unwrap()
+        };
+        assert_eq!(table(r#""aacFirst":true,"#).encode_acodec(), "aac");
+        assert_eq!(table("").encode_acodec(), "ac3");
+        assert_eq!(parse(REAL).unwrap().encode_acodec(), "ac3");
+        assert_eq!(Caps::assumed().encode_acodec(), "ac3");
+    }
+
+    #[test]
+    fn caps_without_dolby_keep_every_other_codec() {
+        let caps = parse(REAL).unwrap();
+        let lost = caps.without_dolby();
+        assert_eq!(lost.audio, "aac,dts");
+        assert_eq!(Caps { audio: caps.audio.clone(), ..lost }, caps);
+    }
 
     /// The dev set's real file, trimmed but formatting-verbatim (the ` : ` spacing, the license
     /// blurb, the fields nothing consumes): the parser has to survive the platform's own

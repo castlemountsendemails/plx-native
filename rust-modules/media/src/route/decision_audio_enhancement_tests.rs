@@ -4693,3 +4693,32 @@ fn recovery_with_a_drawable_subtitle_still_returns_to_direct() {
     live.finish();
     cleanup(&mut ps);
 }
+
+#[test]
+fn a_track_the_device_lost_is_converted_with_the_video_copied() {
+    let mut ps = PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    let live = Live::start(EnhMode::Honor("ac3"));
+    install(&mut ps, &live, Delivery::Direct, a4(), Some(candidate(true, a4(), None)), 0);
+    assert!(reroute_lost_audio(&mut ps));
+    assert!(pending_user_route_intent(UserRouteIntent::Retranscode));
+    assert!(ps.auto_original.as_ref().is_some_and(|c| c.audio_converted), "a later release must not feed the track again");
+    assert!(retranscode_contract(&ps).remux);
+    assert_eq!(cur_audio_sid(&ps), a4().sid);
+    live.finish();
+    cleanup(&mut ps);
+}
+
+#[test]
+fn a_direct_track_the_device_still_takes_is_left_alone() {
+    let mut ps = PlaybackSession::IDLE;
+    let _g = fresh_registry(&mut ps);
+    let live = Live::start(EnhMode::Honor("ac3"));
+    install(&mut ps, &live, Delivery::Direct, a1(), Some(candidate(true, a1(), None)), 0);
+    assert!(!reroute_lost_audio(&mut ps));
+    ps.direct_play_mode = DirectPlayMode::Forced;
+    assert!(!reroute_lost_audio(&mut ps), "Force would feed the same track again");
+    assert!(!pending_user_route_intent(UserRouteIntent::Retranscode));
+    live.finish();
+    cleanup(&mut ps);
+}

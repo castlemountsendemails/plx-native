@@ -1,5 +1,6 @@
-//! The Fire TV audio sink: the engine's audio AUs played by an `AudioTrack`, AC-3, E-AC3 and DTS as
-//! they are (HDMI passthrough) and AAC after a `MediaCodec` decodes it to PCM. `feed` queues AUs on
+//! The audio sink: the engine's audio AUs played by an `AudioTrack`. On Fire TV, AC-3, E-AC3 and DTS
+//! go out as they are (HDMI passthrough); AAC, and on Samsung AC-3 and E-AC3 too, is decoded to PCM
+//! by a `MediaCodec` first. `feed` queues AUs on
 //! the engine thread; a writer thread moves them into the track without blocking and publishes which
 //! stream time the track is playing, which the video drain times its frames against.
 
@@ -62,7 +63,7 @@ struct Chunk {
 struct Out {
     plan: Plan,
     decoder: Option<Codec>,
-    /// The AAC config the decoder was opened with.
+    /// The AAC config the decoder was opened with; zeros for a Dolby plan, which has none.
     csd: [u8; 2],
     /// The encoding, rate and channels of the track, from the first passthrough AU or the decoder's output.
     format: Option<(i32, i32, i32)>,
@@ -106,8 +107,12 @@ impl Out {
         }
     }
 
+    fn decodes(&self) -> bool {
+        matches!(self.plan, Plan::Aac | Plan::Dolby { .. })
+    }
+
     fn playable(&self) -> bool {
-        matches!(self.plan, Plan::Passthrough { .. } | Plan::Aac)
+        self.plan != Plan::None
     }
 
     /// Plays the rest of the clip without sound, the video on its own clock.
@@ -134,10 +139,14 @@ impl Out {
     /// One pass of the writer; false when there was nothing to do.
     fn step(&mut self, now: i64) -> bool {
         let busy = match self.plan {
-            Plan::Aac => match self.decode() {
+            Plan::Aac | Plan::Dolby { .. } => match self.decode() {
                 Ok(busy) => busy,
                 Err(why) => {
+                    let dolby = matches!(self.plan, Plan::Dolby { .. });
                     self.fail(why);
+                    if dolby {
+                        plx_platform::devcaps::lose_dolby();
+                    }
                     return false;
                 }
             },
@@ -181,7 +190,7 @@ impl Out {
         true
     }
 
-    /// Feeds queued AUs to the AAC decoder and takes its next decoded buffer.
+    /// Feeds queued AUs to the AAC or Dolby decoder and takes its next decoded buffer.
     fn decode(&mut self) -> Result<bool, &'static str> {
         // A new config drops the old decoder with the few AUs still inside it; the new one's
         // output format then reopens the track.
@@ -194,11 +203,20 @@ impl Out {
             let Some((au, _)) = self.queue.front() else {
                 return Ok(false);
             };
-            let adts = audio::adts(au).ok_or("the first AAC AU has no ADTS header")?;
-            let decoder = Codec::open_aac(adts.rate, adts.channels, &adts.csd).ok_or("no AAC decoder opened")?;
-            log(LOG_INFO, &format!("audio: {} started for {adts:?}", decoder.name));
+            let (mime, rate, channels, csd) = match self.plan {
+                Plan::Dolby { encoding } => {
+                    let (rate, channels) = audio::dolby(encoding, au).ok_or("the first AU is not a Dolby syncframe")?;
+                    (audio::dolby_mime(encoding), rate, channels, None)
+                }
+                _ => {
+                    let adts = audio::adts(au).ok_or("the first AAC AU has no ADTS header")?;
+                    ("audio/mp4a-latm", adts.rate, adts.channels, Some(adts.csd))
+                }
+            };
+            let decoder = Codec::open_audio(mime, rate, channels, csd.as_ref().map(|csd| &csd[..])).ok_or("no audio decoder opened")?;
+            log(LOG_INFO, &format!("audio: {} started for {mime}, {rate} Hz, {channels} channels, csd {csd:?}", decoder.name));
             self.decoder = Some(decoder);
-            self.csd = adts.csd;
+            self.csd = csd.unwrap_or_default();
         }
         let Some(decoder) = self.decoder.as_ref() else {
             return Ok(false);
@@ -209,7 +227,7 @@ impl Out {
                 break;
             }
             let raw = audio::adts(au).map_or(&au[..], |adts| &au[adts.header_len..]);
-            match decoder.queue(raw, pts / 1_000, false).ok_or("the AAC decoder failed")? {
+            match decoder.queue(raw, pts / 1_000, false).ok_or("the audio decoder failed")? {
                 Input::Queued => {}
                 Input::Full => break,
                 Input::TooBig(capacity) => log(LOG_ERROR, &format!("audio: a {}-byte AU is over the {capacity}-byte input buffer", raw.len())),
@@ -220,10 +238,10 @@ impl Out {
         if self.chunk.is_some() {
             return Ok(busy);
         }
-        match decoder.dequeue().ok_or("the AAC decoder failed")? {
+        match decoder.dequeue().ok_or("the audio decoder failed")? {
             Output::None => {}
             Output::FormatChanged => {
-                let (rate, channels, encoding) = decoder.audio_format().ok_or("the AAC output format was unreadable")?;
+                let (rate, channels, encoding) = decoder.audio_format().ok_or("the audio output format was unreadable")?;
                 let format = Some((encoding, rate, channels));
                 if format != self.format {
                     log(LOG_INFO, &format!("audio: decoding to {rate} Hz, {channels} channels, encoding {encoding}"));
@@ -236,7 +254,7 @@ impl Out {
             }
             Output::Frame { index, pts_us, end } => {
                 let data = decoder.output(index);
-                decoder.release(index, None).ok_or("the AAC decoder failed")?;
+                decoder.release(index, None).ok_or("the audio decoder failed")?;
                 if let Some(data) = data.filter(|data| !data.is_empty() && !end) {
                     self.chunk = Some(Chunk { data, at: 0, pts: pts_us * 1_000, marked: false, frames: 0 });
                 }
@@ -248,7 +266,7 @@ impl Out {
 
     fn open(&mut self, encoding: i32, rate: i32, channels: i32) {
         let Some(track) = Track::open(encoding, rate, channels) else {
-            let kind = if self.plan == Plan::Aac { "PCM" } else { encoding_name(encoding) };
+            let kind = if self.decodes() { "PCM" } else { encoding_name(encoding) };
             self.fail(&format!("the {kind} track did not open"));
             return;
         };
@@ -273,7 +291,7 @@ impl Out {
     }
 
     fn write(&mut self) -> bool {
-        let pcm = self.plan == Plan::Aac;
+        let pcm = self.decodes();
         let frame_bytes = self.frame_bytes();
         let (Some(track), Some(chunk)) = (self.track.as_ref(), self.chunk.as_mut()) else {
             return false;
@@ -393,7 +411,7 @@ pub fn load(payload: &str) {
     for count in [&FED, &WRITTEN, &DROPPED] {
         count.store(0, Relaxed);
     }
-    let mut plan = audio::plan(payload);
+    let mut plan = audio::plan(payload, jni::decodes_dolby());
     let status = match plan {
         Plan::Passthrough { encoding } => {
             let takes = jni::sink_takes(encoding);
@@ -405,6 +423,7 @@ pub fn load(payload: &str) {
             }
         }
         Plan::Aac => "AAC to PCM".into(),
+        Plan::Dolby { encoding } => format!("{} to PCM", encoding_name(encoding)),
         Plan::None => "none".into(),
     };
     log(LOG_INFO, &format!("audio: {status}"));
@@ -467,7 +486,7 @@ pub fn set_muted(muted: bool) {
 }
 
 /// Drops everything queued and the track itself, which the writer opens again for the next AU:
-/// a new track counts its frames from zero, which is what the timeline is marked in. A new AAC
+/// a new track counts its frames from zero, which is what the timeline is marked in. A new
 /// decoder starts from the next AU's header too.
 pub fn flush() {
     if let Some(out) = lock(&OUT).as_mut() {

@@ -2681,6 +2681,8 @@ pub struct PlayingItem {
     /// `/decision` (issue #22's over-claim class — docs/plex-pass-audit.md, closing section).
     pub width: i64,
     pub height: i64,
+    /// The video stream's bit depth as PMS states it; 0 when PMS did not say.
+    pub video_bit_depth: i64,
     /// Whole-file bitrate in kbps (`Media[0].bitrate`). Auto uses this—not merely the video
     /// stream's rate—when deciding whether a remote connection has enough headroom to carry the
     /// original file, because the transport also has to carry audio and container overhead.
@@ -2712,6 +2714,7 @@ impl PlayingItem {
             audio: Vec::new(),
             subs,
             video_fps: 0.0,
+            video_bit_depth: 0,
             width: 0,
             height: 0,
             bitrate: 0,
@@ -2760,6 +2763,7 @@ fn cached_playing(state: &MetadataState, sid: plx_plex::plex::ServerId, rk: &str
             audio: d.audio.clone(),
             subs: d.subs.clone(),
             video_fps: d.video_fps,
+            video_bit_depth: d.video.as_ref().map_or(0, |v| v.bit_depth),
             width: d.width,
             height: d.height,
             bitrate: d.bitrate,
@@ -2800,6 +2804,7 @@ fn playing_item_from(sid: plx_plex::plex::ServerId, rk: &str, it: Option<&plx_pl
         .as_ref()
         .and_then(|it| it.first_part().map(|p| convert_streams(&p.stream)))
         .unwrap_or_default();
+    let video_bit_depth = st.video.as_ref().map_or(0, |v| v.bit_depth);
     let (audio, subs, video_fps, dovi, hdr) = (st.audio, st.subs, st.fps, st.dovi, st.hdr);
     let show_rk = it
         .as_ref()
@@ -2820,6 +2825,7 @@ fn playing_item_from(sid: plx_plex::plex::ServerId, rk: &str, it: Option<&plx_pl
         audio,
         subs,
         video_fps,
+        video_bit_depth,
         width,
         height,
         bitrate,

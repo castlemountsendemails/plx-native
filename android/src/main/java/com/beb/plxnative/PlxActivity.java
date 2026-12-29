@@ -16,6 +16,7 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -62,6 +63,7 @@ import org.libsdl.app.SDLSurface;
 
 public class PlxActivity extends SDLActivity {
     private static final String TAG = "PlxNative";
+    private static final boolean SAMSUNG = "samsung".equalsIgnoreCase(Build.MANUFACTURER);
     private static final Object sVideoLock = new Object();
     private static Surface sVideoSurface;
     private static SurfaceView sVideoView;
@@ -338,8 +340,8 @@ public class PlxActivity extends SDLActivity {
         }
     }
 
-    // Called by the native sink on its load thread: a started MediaTek decoder for mime that renders
-    // to the video SurfaceView, or null (logged). The native side feeds and drains it itself.
+    // Called by the native sink on its load thread: a started decoder for mime (see decoderName) that
+    // renders to the video SurfaceView, or null (logged). The native side feeds and drains it itself.
     static MediaCodec openVideoDecoder(String mime, int width, int height) {
         String name = decoderName(mime);
         if (!hasDecoder(name, mime)) {
@@ -393,7 +395,31 @@ public class PlxActivity extends SDLActivity {
 
     // The one decoder the sink opens for a mime; the capability table reads this same one.
     private static String decoderName(String mime) {
+        if (SAMSUNG) {
+            return hardwareDecoderName(mime);
+        }
         return "OMX.MTK.VIDEO.DECODER." + ("video/hevc".equals(mime) ? "HEVC" : "AVC");
+    }
+
+    // The first hardware decoder for mime, skipping secure ones. Only API 29 and later report
+    // hardware acceleration, so earlier levels get null here.
+    private static String hardwareDecoderName(String mime) {
+        for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (info.isEncoder() || Build.VERSION.SDK_INT < 29 || !info.isHardwareAccelerated()) {
+                continue;
+            }
+            for (String type : info.getSupportedTypes()) {
+                if (type.equalsIgnoreCase(mime) && !info.getCapabilitiesForType(type)
+                        .isFeatureRequired(MediaCodecInfo.CodecCapabilities.FEATURE_SecurePlayback)) {
+                    return info.getName();
+                }
+            }
+        }
+        return null;
+    }
+
+    static boolean decodesDolby() {
+        return SAMSUNG;
     }
 
     private static MediaCodecInfo decoderInfo(String name, String mime) {
@@ -456,7 +482,8 @@ public class PlxActivity extends SDLActivity {
     private static final int AAC_MAX_CHANNELS = 6;
 
     // Called by the native audio sink: a streaming track, or null (logged). AC-3, E-AC3 and DTS go
-    // out as they are (HDMI passthrough), as 5.1 or else stereo; PCM is what the AAC decoder produced.
+    // out as they are (HDMI passthrough), as 5.1 or else stereo; PCM is what a decoder produced from
+    // AAC, or from AC-3 and E-AC3 on Samsung.
     static AudioTrack openAudioTrack(int encoding, int sampleRate, int channels) {
         boolean pcm = encoding == AudioFormat.ENCODING_PCM_16BIT || encoding == AudioFormat.ENCODING_PCM_FLOAT;
         int[] masks = pcm ? new int[] {channelMask(channels)}
@@ -497,6 +524,9 @@ public class PlxActivity extends SDLActivity {
     private static int channelMask(int channels) {
         switch (channels) {
             case 1: return AudioFormat.CHANNEL_OUT_MONO;
+            case 3: return AudioFormat.CHANNEL_OUT_STEREO | AudioFormat.CHANNEL_OUT_FRONT_CENTER;
+            case 4: return AudioFormat.CHANNEL_OUT_QUAD;
+            case 5: return AudioFormat.CHANNEL_OUT_QUAD | AudioFormat.CHANNEL_OUT_FRONT_CENTER;
             case 6: return AudioFormat.CHANNEL_OUT_5POINT1;
             case 8: return AudioFormat.CHANNEL_OUT_7POINT1_SURROUND;
             default: return AudioFormat.CHANNEL_OUT_STEREO;
@@ -508,21 +538,25 @@ public class PlxActivity extends SDLActivity {
         return device == null ? "nothing yet" : "type " + device.getType() + " " + device.getProductName();
     }
 
-    // Called by the native audio sink: a started AAC decoder for raw frames configured by csd (an
-    // AudioSpecificConfig), or null (logged).
-    static MediaCodec openAudioDecoder(int sampleRate, int channels, byte[] csd) {
+    // Called by the native audio sink: a started decoder for mime, given raw frames and csd (an
+    // AudioSpecificConfig for AAC, null for Dolby), or null (logged).
+    static MediaCodec openAudioDecoder(String mime, int sampleRate, int channels, byte[] csd) {
         MediaCodec codec = null;
         try {
-            codec = MediaCodec.createDecoderByType(AAC);
-            MediaFormat format = MediaFormat.createAudioFormat(AAC, sampleRate, channels);
-            format.setByteBuffer("csd-0", ByteBuffer.wrap(csd));
-            format.setInteger(MediaFormat.KEY_AAC_MAX_OUTPUT_CHANNEL_COUNT, AAC_MAX_CHANNELS);
+            codec = MediaCodec.createDecoderByType(mime);
+            MediaFormat format = MediaFormat.createAudioFormat(mime, sampleRate, channels);
+            if (csd != null) {
+                format.setByteBuffer("csd-0", ByteBuffer.wrap(csd));
+            }
+            if (AAC.equals(mime)) {
+                format.setInteger(MediaFormat.KEY_AAC_MAX_OUTPUT_CHANNEL_COUNT, AAC_MAX_CHANNELS);
+            }
             codec.configure(format, null, null, 0);
             codec.start();
             Log.i(TAG, "audio: " + codec.getName() + " configured with " + format);
             return codec;
         } catch (Exception e) {
-            Log.e(TAG, "audio: no AAC decoder started", e);
+            Log.e(TAG, "audio: no " + mime + " decoder started", e);
             if (codec != null) {
                 codec.release();
             }
@@ -568,21 +602,33 @@ public class PlxActivity extends SDLActivity {
         return takes;
     }
 
-    // The lines android/caps.rs turns into the capability table: "video h264|hevc WIDTH HEIGHT FPS" for
-    // each decoder the sink opens, "aac CHANNELS" and "hdmi ENCODING...". Null if the read failed.
+    // The lines android/caps.rs turns into the capability table: "video h264|hevc WIDTH HEIGHT FPS [DEPTH]"
+    // for each decoder the sink opens, "aac CHANNELS", "hdmi ENCODING..." (or "decode ENCODING..." on
+    // Samsung). Null if the read failed.
     static String codecFacts() {
         try {
             StringBuilder facts = new StringBuilder();
             for (String mime : new String[] {"video/avc", "video/hevc"}) {
                 MediaCodecInfo info = decoderInfo(decoderName(mime), mime);
                 if (info != null) {
-                    appendVideo(facts, "video/hevc".equals(mime) ? "hevc" : "h264",
-                            info.getCapabilitiesForType(mime).getVideoCapabilities());
+                    boolean hevc = "video/hevc".equals(mime);
+                    MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType(mime);
+                    String depth = SAMSUNG ? " " + bitDepth(caps, hevc
+                            ? MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+                            : MediaCodecInfo.CodecProfileLevel.AVCProfileHigh10) : "";
+                    appendVideo(facts, hevc ? "hevc" : "h264", caps.getVideoCapabilities(), depth);
                 }
             }
-            facts.append("aac ").append(aacChannels()).append('\n').append("hdmi");
-            for (int encoding : hdmiEncodings()) {
-                facts.append(' ').append(encoding);
+            facts.append("aac ").append(aacChannels()).append('\n');
+            if (SAMSUNG) {
+                facts.append("decode");
+                appendIfDecoded(facts, "audio/ac3", AudioFormat.ENCODING_AC3);
+                appendIfDecoded(facts, "audio/eac3", AudioFormat.ENCODING_E_AC3);
+            } else {
+                facts.append("hdmi");
+                for (int encoding : hdmiEncodings()) {
+                    facts.append(' ').append(encoding);
+                }
             }
             return facts.append('\n').toString();
         } catch (Exception e) {
@@ -591,9 +637,28 @@ public class PlxActivity extends SDLActivity {
         }
     }
 
+    private static int bitDepth(MediaCodecInfo.CodecCapabilities caps, int tenBitProfile) {
+        for (MediaCodecInfo.CodecProfileLevel level : caps.profileLevels) {
+            if (level.profile == tenBitProfile) {
+                return 10;
+            }
+        }
+        return 8;
+    }
+
+    private static void appendIfDecoded(StringBuilder facts, String mime, int encoding) {
+        for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (!info.isEncoder() && Arrays.asList(info.getSupportedTypes()).contains(mime)) {
+                facts.append(' ').append(encoding);
+                return;
+            }
+        }
+    }
+
     // The widest raster the decoder takes with its frame rate there. Its reported maxima are separate
     // bounds, so the pair is checked, then 4K and 1080p; no line if none is supported.
-    private static void appendVideo(StringBuilder facts, String codec, MediaCodecInfo.VideoCapabilities video) {
+    private static void appendVideo(StringBuilder facts, String codec, MediaCodecInfo.VideoCapabilities video,
+            String depth) {
         int[][] rasters = {
                 {video.getSupportedWidths().getUpper(), video.getSupportedHeights().getUpper()}, {3840, 2160}, {1920, 1088}};
         for (int[] raster : rasters) {
@@ -605,7 +670,7 @@ public class PlxActivity extends SDLActivity {
                     Log.w(TAG, "caps: no frame rate for " + raster[0] + "x" + raster[1], e);
                 }
                 facts.append("video ").append(codec).append(' ').append(raster[0]).append(' ').append(raster[1])
-                        .append(' ').append((int) Math.ceil(fps)).append('\n');
+                        .append(' ').append((int) Math.ceil(fps)).append(depth).append('\n');
                 return;
             }
         }

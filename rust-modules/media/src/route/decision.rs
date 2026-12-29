@@ -6691,6 +6691,21 @@ pub fn route_outlived_caps(ps: &PlaybackSession) -> bool {
     }
 }
 
+/// Re-asks the server for the current item's sound once the held caps have dropped Dolby. Returns
+/// false and does nothing when the route still fits the caps, or the preview owns the route.
+pub fn reroute_lost_audio(ps: &mut PlaybackSession) -> bool {
+    if preview_request(ps) || !route_outlived_caps(ps) {
+        return false;
+    }
+    match ps.cur_audio.clone() {
+        Some(audio) => commit_audio_route(ps, audio),
+        None => {
+            request_user_route_intent(ps, UserRouteIntent::Retranscode);
+            true
+        }
+    }
+}
+
 /// **Would the server convert this track's audio if it played?** The track menu's "converted by
 /// your server" mark: a track the TV cannot decode (`audio_direct_plays`, the same capability
 /// answer the planner and the profile use) plays through the server's remux or re-encode with its
@@ -7524,6 +7539,10 @@ fn playback_preview_with_capability(
             && video_feed_supported(vcodec, presentation, plx_platform::devcaps::caps())
             && d.audio.iter().any(|a| audio_direct_plays(mode, &a.codec, a.channels)))
             .then_some(Preview::DirectPlay);
+    }
+    let depth = d.video.as_ref().map_or(0, |v| v.bit_depth);
+    if !part.is_empty() && !video_depth_plays(vcodec, depth, plx_platform::devcaps::caps()) {
+        return Some(Preview::Converts);
     }
     let p = playback_preview_with_audio(
         part,
@@ -8719,8 +8738,9 @@ fn install_original_remux(
 /// Re-transcode the current item (the session's `cur_rk`) at `offset_secs`, carrying the CURRENT
 /// audio + subtitle selection (transcode_base). Used by an audio switch AND by a subtitle
 /// (de)select while transcoding. Works from a direct-play OR transcode state — the result
-/// is always a transcode (server always emits AC3, so the pipeline's Loaded codec is
-/// unchanged). Sets `url` + `tsession`, runs /decision, and returns the new start.mkv URL
+/// is always a transcode (server emits `caps().encode_acodec()`, AC3 or AAC, so the pipeline's
+/// Loaded codec is unchanged). Sets `url` + `tsession`, runs /decision, and returns the new
+/// start.mkv URL
 /// (the demux re-opens it from byte 0), or None.
 ///
 /// Test-only: the whole of today's rebuild in a row on the calling thread. No shipping caller is
@@ -8992,7 +9012,8 @@ pub(super) enum RetranscodeWorkerOutcome {
 /// The audio codec a codec-preserving remux is GUESSED to deliver when its `/decision` cannot be
 /// read (the answer, when there is one, replaces this). An enhanced remux re-encodes the audio
 /// (I4), and a carried track the profile cannot admit is converted by the server, both to the
-/// profile's first target (`ac3`) — the source codec would describe bytes that never arrive
+/// profile's first target (`ac3`, or `aac` when `aac_first`) — the source codec would describe bytes
+/// that never arrive
 /// (silent audio). A plain remux of an admissible track copies it; with no carried track (the
 /// server default) it falls back to the file's own default codec.
 fn remux_output_acodec(
@@ -9000,7 +9021,7 @@ fn remux_output_acodec(
 ) -> String {
     let carried = carried.filter(|a| !a.codec.is_empty());
     if enhanced || carried.is_some_and(|a| !plx_plex::plex::is_dp_audio_track(&a.codec, a.channels)) {
-        "ac3".to_owned()
+        plx_platform::devcaps::caps().encode_acodec().to_owned()
     } else {
         carried.map_or_else(|| src_acodec.to_owned(), |a| a.codec.clone())
     }
@@ -9024,7 +9045,7 @@ fn retranscode_fallback_codecs(
     } else {
         (
             plx_platform::devcaps::caps().encode_vcodec().to_owned(),
-            "ac3".to_owned(),
+            plx_platform::devcaps::caps().encode_acodec().to_owned(),
         )
     }
 }

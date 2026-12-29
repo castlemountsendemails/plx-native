@@ -170,17 +170,22 @@ impl Codec {
         .flatten()
     }
 
-    /// An AAC decoder for raw frames, configured by the AudioSpecificConfig `csd`.
-    pub fn open_aac(rate: i32, channels: i32, csd: &[u8]) -> Option<Self> {
+    /// An audio decoder for `mime`, configured with `csd` as its codec-specific data (the
+    /// AudioSpecificConfig for AAC) or none for a Dolby decoder that takes no csd.
+    pub fn open_audio(mime: &str, rate: i32, channels: i32, csd: Option<&[u8]>) -> Option<Self> {
         let class = activity()?;
         with_env("open the audio decoder", |env| {
-            let csd = env.byte_array_from_slice(csd)?;
+            let mime = env.new_string(mime)?;
+            let csd = match csd {
+                Some(csd) => JObject::from(env.byte_array_from_slice(csd)?),
+                None => JObject::null(),
+            };
             let codec = env
                 .call_static_method(
                     class,
                     "openAudioDecoder",
-                    "(II[B)Landroid/media/MediaCodec;",
-                    &[JValue::Int(rate), JValue::Int(channels), JValue::Object(&csd)],
+                    "(Ljava/lang/String;II[B)Landroid/media/MediaCodec;",
+                    &[JValue::Object(&mime), JValue::Int(rate), JValue::Int(channels), JValue::Object(&csd)],
                 )?
                 .l()?;
             Self::wrap(env, codec, false)
@@ -414,6 +419,11 @@ pub fn sink_takes(encoding: i32) -> i32 {
     let Some(class) = activity() else { return -1 };
     with_env("ask HDMI for an encoding", |env| env.call_static_method(class, "sinkTakes", "(I)I", &[JValue::Int(encoding)])?.i())
         .unwrap_or(-1)
+}
+
+pub fn decodes_dolby() -> bool {
+    let Some(class) = activity() else { return false };
+    with_env("ask whether Dolby is decoded here", |env| env.call_static_method(class, "decodesDolby", "()Z", &[])?.z()).unwrap_or(false)
 }
 
 /// `PlxActivity.codecFacts`: the lines `caps::table` reads, or `None` when the read failed.

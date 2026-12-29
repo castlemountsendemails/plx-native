@@ -1763,6 +1763,9 @@ pub(crate) unsafe fn playback_tick(app: &mut App, fr: &mut Frame) {
         park_on_decoder_release(app);
         if playback_may_run(app) {
             if is_started() {
+                if plx_platform::devcaps::take_dolby_lost() && plx_media::route::reroute_lost_audio(&mut app.player.session) {
+                    log("player: the device could not decode the sound; asking the server to convert it");
+                }
                 plx_media::player::pump(&mut app.player.session, &mut app.adapters.player, fr.now);
             }
             // Outside `is_started`: a refused preview landing or a stale machine has no engine,

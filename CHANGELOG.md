@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.3.7] - 2026-12-27
+
+### Updated
+- On a Samsung, DTS and other sound that isn't AAC, AC-3 or E-AC-3 is now converted by the server to AAC rather than AC-3, with the picture left alone. If the Samsung's Dolby decoder fails, the server is asked to convert that movie's sound so it doesn't play silently. DTS conversion was checked on all three Samsungs; the fallback for a failed Dolby decoder has not happened on a device. The Fire sticks and LG behave as before.
+
+## [1.3.6] - 2026-12-27
+
+### Updated
+- On a Samsung, 10-bit video the device cannot decode is now converted by the server instead of played directly, and the movie's page says it converts. Checked on all three Samsungs. The Fire sticks and LG behave as before.
+
+## [1.3.5] - 2026-12-27
+
+### Added
+- Movies now play on the Galaxy S26+, Tab S9 FE and Tab A 8.0 using each device's own decoders. Movies with AC-3 or E-AC-3 sound stayed in sync, and HEVC plays on the S26+ and Tab S9 FE. 5.1 sound plays as stereo. The Fire sticks and LG work as before, checked on a Stick 4K and the LG.
+
 ## [1.3.4] - 2026-12-26
 
 ### Fixed
