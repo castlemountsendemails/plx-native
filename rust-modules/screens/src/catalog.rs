@@ -379,7 +379,7 @@ impl CatalogScreen {
                     0,
                 );
                 if tex != 0 {
-                    p.tex_uv(tex, plx_gfx::gfx::UV_FULL, Rect::full().cover(w, h), 0.0, theme::TINT_WHITE);
+                    p.tex_uv(tex, plx_gfx::gfx::UV_FULL, Rect::full().cover_backdrop(w, h), 0.0, theme::TINT_WHITE);
                 }
             }
         }
@@ -474,7 +474,7 @@ impl CatalogScreen {
     fn draw_verdict(&self, p: Painter, text: &str) {
         let (sz, bold, ink) = StatusOverlay::verdict_face(StatusKind::Failed);
         let Ok(text) = CString::new(text) else { return };
-        let band = Rect::new(0.0, StatusOverlay::FULL_ANCHOR_TOP, plx_ui::consts::scr_w(), sz as f32);
+        let band = Rect::new(0.0, StatusOverlay::full_anchor_top(), plx_ui::consts::scr_w(), sz as f32);
         let label = Label::new(text.as_ptr(), sz, ink).h(HAlign::Center).v(VAlign::CapTop);
         if bold { label.bold() } else { label }.draw(p, band);
     }

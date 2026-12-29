@@ -217,7 +217,7 @@ fn action_row(a: Action) -> Row {
 /// Top-left popover, beside the expanded nav rail, level with its Profile item and hanging down.
 fn panel_rect(table: &TableView, measure: &dyn plx_machine::machine::Measure) -> Rect {
     let pw = table.menu_panel_width(measure);
-    let px = plx_ui::nav_rail::EXPANDED_W + plx_ui::theme::space::MD;
+    let px = plx_ui::nav_rail::expanded_w() + plx_ui::theme::space::MD;
     let ph = table.measured_height().clamp(120.0, 440.0);
     let py = plx_ui::consts::MARGIN_Y;
     Rect::new(px, py, pw, ph)
@@ -558,6 +558,16 @@ mod tests {
         let menu = AccountMenuScreen::new(EntryId(1));
         let scrim = <AccountMenuScreen as Screen<MenuHost>>::scrim(&menu);
         assert_eq!(scrim.alpha, plx_ui::theme::underlay::DIM_COMPACT);
+    }
+
+    #[test]
+    fn the_menu_stands_clear_of_the_expanded_rail_on_every_screen() {
+        for (w, h, x) in [(1920.0, 1080.0, 504.0), (1920.0, 1200.0, 504.0), (2340.0, 1080.0, 558.0)] {
+            plx_base::surface::with_canvas(w, h, || {
+                let r = panel_rect(&TableView::new(), &plx_ui::fixture::FixtureMeasure);
+                assert_eq!(r.x, x, "{w}x{h}");
+            });
+        }
     }
 
     /// A host whose only view is the Session publication — the one fact the menu reads off it.

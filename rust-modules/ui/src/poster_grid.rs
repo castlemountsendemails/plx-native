@@ -15,11 +15,18 @@ use crate::card_row::{self, RowStyle, LABEL_BAND_COLLAPSED};
 use crate::card_row::UNDER_LABEL_H;
 #[cfg(test)]
 use crate::consts::CARD_H;
-use crate::consts::{CARD_W, MARGIN_X, MARGIN_Y, scr_h, scr_w, UNDER_LABEL_AIR};
+use crate::consts::{CARD_W, GAP, MARGIN_X, MARGIN_Y, scr_h, scr_w, UNDER_LABEL_AIR};
 use crate::{Rect, Spring};
 
+#[cfg(test)]
 pub const COLS: usize = 6;
-pub fn gap() -> f32 { (scr_w() - 2.0 * MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0) }
+pub fn cols_in(w: f32) -> usize { ((w + GAP) / (CARD_W + GAP)) as usize }
+pub fn gap_in(w: f32) -> f32 {
+    let cols = cols_in(w) as f32;
+    (w - cols * CARD_W) / (cols - 1.0)
+}
+pub fn cols() -> usize { cols_in(scr_w() - 2.0 * MARGIN_X) }
+pub fn gap() -> f32 { gap_in(scr_w() - 2.0 * MARGIN_X) }
 pub fn style() -> RowStyle { RowStyle { gap: gap(), ..RowStyle::HOME } }
 /// A COLLAPSED row's pitch; a row whose band is open adds its share of `card_row::BAND_OPEN`.
 #[cfg(test)]
@@ -559,6 +566,19 @@ pub fn visible_in_for(band_h: f32, g: &Geom, len: usize, top: f32, scroll: f32) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wider_screen_takes_a_seventh_poster_and_a_taller_one_does_not() {
+        use plx_base::surface::with_canvas;
+        for (w, h, want) in [(1920.0, 1080.0, 6), (1920.0, 1200.0, 6), (2340.0, 1080.0, 7)] {
+            with_canvas(w, h, || {
+                assert_eq!(cols(), want, "{w}x{h}");
+                let right = MARGIN_X + cols() as f32 * CARD_W + (cols() - 1) as f32 * gap();
+                assert!((right - (w - MARGIN_X)).abs() < 0.01, "{w}x{h}: the row fills the page, to {right}");
+                assert!(gap() >= GAP, "{w}x{h}: posters {} apart", gap());
+            });
+        }
+    }
 
     #[test]
     fn six_portraits_keep_existing_card_size_and_share_one_pitch() {

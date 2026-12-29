@@ -108,6 +108,7 @@ use plx_ui::screen::{
     Seat, Step, Stop,
 };
 use plx_ui::widgets::{self, Art, Button, CtlPop, Spinner, StatusKind, StatusOverlay};
+use plx_base::surface::LOGICAL_H;
 use plx_ui::{consts::scr_h, consts::scr_w, theme, Env, Painter, Rect, View};
 
 use super::registry::{word, AppFx, AppLike, AppMsg, AuthLike};
@@ -122,7 +123,8 @@ use super::registry::{word, AppFx, AppLike, AppMsg, AuthLike};
 /// The verdict over the picker's failed read-out; the owner's `error` is the reason under it.
 /// The read-out's non-destructive way out: what the BACK key does, as a control on screen.
 
-const ROW_Y: f32 = 384.0;
+fn drop_y() -> f32 { (scr_h() - LOGICAL_H) * 0.5 }
+fn row_y() -> f32 { 384.0 + drop_y() }
 /// Name band offset below `ROW_Y` — derived from the SAME numbers the shelf pops by, so raising
 /// the pop can't silently collide the name with the popped circle. Ported verbatim from
 /// `ui/profiles.rs`'s `NAME_DY`.
@@ -130,11 +132,11 @@ const NAME_DY: f32 = AvatarRow::STYLE.h
     + AvatarRow::STYLE.h * (AvatarRow::STYLE.focus_scale - 1.0) * 0.5
     + theme::space::MD;
 const PIN_LEN: usize = 4;
-const FOOTER_Y: f32 = 780.0;
+fn footer_y() -> f32 { 780.0 + drop_y() }
 const FOOTER_H: f32 = 60.0;
 /// The switch-failure message's vertical centre, below the pill with a full `space::XL` of air —
 /// see `ui/profiles.rs`'s own draw site for why it lives here rather than under the name band.
-const ERROR_Y: f32 = FOOTER_Y + FOOTER_H + theme::space::XL + theme::size::BODY as f32 * 0.5;
+fn error_y() -> f32 { footer_y() + FOOTER_H + theme::space::XL + theme::size::BODY as f32 * 0.5 }
 
 // PIN pad geometry: the label, dots and keypad are ONE centred unit (`pad_geom`'s doc has the
 // reasoning, including why it is now `Measure`-driven rather than `plx_gfx::text::text_cap_band`-driven).
@@ -329,7 +331,7 @@ fn row_geom(n: usize) -> (f32, f32) {
 fn footer_rect(measure: &dyn Measure) -> Rect {
     let tw = measure.width(plx_platform::i18n::msg::settings_account_sign_out_c(), theme::size::BODY, true);
     let w = tw + 76.0;
-    Rect::new((scr_w() as f32 - w) * 0.5, FOOTER_Y, w, FOOTER_H)
+    Rect::new((scr_w() as f32 - w) * 0.5, footer_y(), w, FOOTER_H)
 }
 
 /// The PIN pad's one centred unit — title, dot row and keypad share ONE vertical placement, so a
@@ -768,8 +770,8 @@ impl ProfilesScreen {
     /// The avatar row as the frame's `Focusable` view — the tile formula `draw` places by
     /// (`AvatarRow::focusable`; the first REAL `Card` group on an owned screen).
     fn shelf(&self, n: usize) -> geom::Shelf<'_> {
-        let extent = Rect::new(0.0, ROW_Y, scr_w() as f32, AvatarRow::STYLE.h);
-        self.row.focusable(n, ROW_Y, ROSTER_GROUP, self.entry, extent)
+        let extent = Rect::new(0.0, row_y(), scr_w() as f32, AvatarRow::STYLE.h);
+        self.row.focusable(n, row_y(), ROSTER_GROUP, self.entry, extent)
     }
 
     fn avatar_art(u: &auth::UserTile) -> Art<'_> {
@@ -1213,7 +1215,7 @@ impl ProfilesScreen {
             p.text(
                 nc.as_ptr(),
                 cx,
-                ROW_Y + NAME_DY,
+                row_y() + NAME_DY,
                 theme::size::LABEL,
                 col,
                 1,
@@ -1702,7 +1704,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
             p.text(
                 t.as_ptr(),
                 scr_w() as f32 * 0.5,
-                168.0,
+                168.0 + drop_y(),
                 theme::size::HERO,
                 theme::TEXT_PRIMARY,
                 1,
@@ -1718,14 +1720,14 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
         let roster_focus = (!footer_focused)
             .then(|| cur.filter(|&e| (e as usize) < n).map(|e| e as usize))
             .flatten();
-        let extent = Rect::new(0.0, ROW_Y, scr_w() as f32, AvatarRow::STYLE.h);
+        let extent = Rect::new(0.0, row_y(), scr_w() as f32, AvatarRow::STYLE.h);
 
         let mut focused_i = None;
         for (i, u) in users.iter().enumerate() {
             let cx_ = start_x + i as f32 * slot + AvatarRow::STYLE.w * 0.5 - scroll;
             let base = Rect::new(
                 cx_ - AvatarRow::STYLE.w * 0.5,
-                ROW_Y,
+                row_y(),
                 AvatarRow::STYLE.w,
                 AvatarRow::STYLE.h,
             );
@@ -1755,7 +1757,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
             let cx_ = start_x + i as f32 * slot + AvatarRow::STYLE.w * 0.5 - scroll;
             let base = Rect::new(
                 cx_ - AvatarRow::STYLE.w * 0.5,
-                ROW_Y,
+                row_y(),
                 AvatarRow::STYLE.w,
                 AvatarRow::STYLE.h,
             );
@@ -1825,7 +1827,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                 // roster not here yet (persisted seed empty, refresh in flight) — a spinner, not a
                 // blank page. It always ends: a failed refresh is the read-out above.
                 plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-roster");
-                Spinner::new(scr_w() as f32 * 0.5, ROW_Y + AvatarRow::STYLE.h * 0.5, 26.0)
+                Spinner::new(scr_w() as f32 * 0.5, row_y() + AvatarRow::STYLE.h * 0.5, 26.0)
                     .phase(self.spin_ms as u32)
                     .tint(theme::TEXT_PRIMARY)
                     .draw(&Env::inert(), p);
@@ -1835,7 +1837,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
         // a failed switch (wrong PIN, offline) drops the flow back here with an error
         if !readout && !self.error.is_empty() && self.phase == Phase::Profiles {
             if let Ok(e) = CString::new(self.error.as_ref()) {
-                let ey = plx_gfx::text::text_vcenter_y(theme::size::BODY, 0, ERROR_Y);
+                let ey = plx_gfx::text::text_vcenter_y(theme::size::BODY, 0, error_y());
                 p.text(
                     e.as_ptr(),
                     scr_w() as f32 * 0.5,
@@ -1857,7 +1859,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                 0.0,
             );
             plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-switching");
-            Spinner::new(scr_w() as f32 * 0.5, 500.0, 26.0)
+            Spinner::new(scr_w() as f32 * 0.5, 500.0 + drop_y(), 26.0)
                 .phase(self.spin_ms as u32)
                 .tint(theme::TEXT_PRIMARY)
                 .draw(&Env::inert(), p);

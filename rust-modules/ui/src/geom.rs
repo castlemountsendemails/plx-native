@@ -136,7 +136,7 @@ where
         if i >= self.n {
             return None;
         }
-        let rest = card_row::tile_rect(i, self.sty.margin_x, self.pitch, self.row.scroll_x(), self.row_y, self.size);
+        let rest = card_row::tile_rect(i, self.sty.left(), self.pitch, self.row.scroll_x(), self.row_y, self.size);
         let s = match at {
             At::Drawn => self.row.scale(i),
             At::SpringTarget => {
@@ -159,9 +159,9 @@ where
     }
     fn seat(&self, _g: GroupId, from: Placed, _cx: &Cx<'_, H>) -> FocusKey<H::Elem> {
         let cx_ = from.rect.x + from.rect.w * 0.5;
-        let guess = ((cx_ - self.sty.margin_x + self.row.scroll_x()) / self.pitch).max(0.0) as usize;
+        let guess = ((cx_ - self.sty.left() + self.row.scroll_x()) / self.pitch).max(0.0) as usize;
         let from_i = from.index.map_or(guess, |i| i as usize);
-        let i = card_row::column_near_x(cx_, self.sty.margin_x, self.pitch, self.size.0, self.row.scroll_x(), self.n, from_i);
+        let i = card_row::column_near_x(cx_, self.sty.left(), self.pitch, self.size.0, self.row.scroll_x(), self.n, from_i);
         key(self.entry, i)
     }
 }

@@ -269,7 +269,7 @@ fn the_title_row_is_the_crumb_with_the_library_as_the_link_back() {
     let library = at("Movies");
     assert_eq!(library.ink, plx_ui::theme::CONTROL_TEXT_REST, "the link is 65% white");
     assert!(!library.bold);
-    assert!((library.at.x - plx_ui::page_header::TEXT_X0).abs() < 0.5, "the root starts at x 96, as on the Collections page");
+    assert!((library.at.x - plx_ui::page_header::text_x0()).abs() < 0.5, "the root starts at x 96, as on the Collections page");
     let page_name = at(plx_platform::i18n::msg::library_header_recommended());
     assert!(!page_name.bold, "no bold heading");
     assert!(page_name.at.x > library.at.x + library.at.w, "the page name follows the library and the chevron");
@@ -360,4 +360,14 @@ fn the_crumb_row_is_built_once_per_key_not_once_per_question() {
     assert_eq!(page.probe_header_builds(), built + 1, "the library's new name builds the row once");
     for _ in 0..10 { ask(&fixture); }
     assert_eq!(page.probe_header_builds(), built + 1, "and the questions after it build none");
+}
+
+#[test]
+fn both_row_shapes_start_where_the_rail_ends_on_every_screen() {
+    for (w, h, left) in [(1920.0, 1080.0, 96.0), (1920.0, 1200.0, 96.0), (2340.0, 1080.0, 150.0)] {
+        plx_base::surface::with_canvas(w, h, || {
+            assert_eq!((hub_style(false).left(), hub_style(true).left()), (left, left), "{w}x{h}");
+            assert_eq!(plx_ui::page_header::text_x0(), left, "{w}x{h}: under the header's own left edge");
+        });
+    }
 }

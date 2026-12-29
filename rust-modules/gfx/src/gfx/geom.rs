@@ -105,6 +105,11 @@ impl Rect {
             h,
         )
     }
+    pub fn cover_backdrop(&self, tw: f32, th: f32) -> Rect {
+        let r = self.cover(tw, th);
+        let wider = self.w * plx_base::surface::LOGICAL_H > self.h * plx_base::surface::LOGICAL_W;
+        if wider { Rect { y: self.y, ..r } } else { r }
+    }
     /// The UV window `(u0, v0, su, sv)` of a `tw × th` source that COVERS this rect with its aspect
     /// preserved — [`cover`](Self::cover) expressed as a crop of the texture instead of an overflow
     /// of the quad. That is the form a CLIPPED picture needs: a card's rounded rect or a headshot's

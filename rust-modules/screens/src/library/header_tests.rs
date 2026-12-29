@@ -208,7 +208,7 @@ fn the_header_cluster_fits_the_row_in_every_shipped_language() {
         let _lang = language_on_this_thread_for_test(language);
         let (_, widest) = page.header_right(&cx);
         let width = plx_ui::page_header::cluster_width(&widest, &measure);
-        let row = plx_ui::page_header::text_x1() - plx_ui::page_header::TEXT_X0;
+        let row = plx_ui::page_header::text_x1() - plx_ui::page_header::text_x0();
         if width > row * 0.6 {
             out.push(format!("{}: right cluster {width:.0}px of a {row:.0}px row", language.tag()));
         }
@@ -922,7 +922,7 @@ fn the_cluster_with_scan_library_fits_the_row_in_every_shipped_language() {
         let _lang = language_on_this_thread_for_test(language);
         let (_, widest) = page.header_right(&cx);
         let width = plx_ui::page_header::cluster_width(&widest, &measure);
-        let row = plx_ui::page_header::text_x1() - plx_ui::page_header::TEXT_X0;
+        let row = plx_ui::page_header::text_x1() - plx_ui::page_header::text_x0();
         if width > row {
             out.push(format!("{}: right cluster {width:.0}px of a {row:.0}px row", language.tag()));
         }

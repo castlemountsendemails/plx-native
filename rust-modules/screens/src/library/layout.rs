@@ -1,9 +1,11 @@
 //! Pure geometry for the owned Library's single vertical document.
 
-use plx_ui::consts::{CARD_W, MARGIN_X, MARGIN_Y, scr_h, scr_w};
+use plx_ui::consts::{camera_strip, MARGIN_X, MARGIN_Y, scr_h, scr_w};
+use plx_ui::nav_rail::collapsed_w;
 use plx_ui::cards::RowStyle;
 use plx_ui::theme;
 
+#[cfg(test)]
 pub(super) const COLS: usize = 6;
 const EPISODE_COLS: usize = 4;
 pub(super) use plx_ui::cards::{GridBand, MAX_GRID_BANDS};
@@ -33,8 +35,8 @@ pub(super) const RAIL_MIN_PITCH: f32 = 26.0;
 pub(super) const RAIL_CAP_PAD: f32 = 10.0;
 pub(super) const RAIL_BAND: f32 = RAIL_TRACK_W + theme::space::XS;
 pub(super) fn grid_right() -> f32 { scr_w() - MARGIN_X - RAIL_BAND }
-pub(super) fn grid_gap() -> f32 {
-    (grid_right() - MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0) }
+fn grid_w() -> f32 { grid_right() - collapsed_w() }
+pub(super) fn grid_gap() -> f32 { plx_ui::cards::grid_gap_in(grid_w()) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Block {
@@ -112,7 +114,7 @@ impl Layout {
 
     pub(super) fn is_episodes(&self) -> bool { self.episodes }
 
-    pub(super) fn cols(&self) -> usize { if self.episodes { EPISODE_COLS } else { COLS } }
+    pub(super) fn cols(&self) -> usize { if self.episodes { EPISODE_COLS } else { plx_ui::cards::grid_cols_in(grid_w()) } }
 
     /// The grid keeps the shared episode treatment and gap, fitting four stills in the band
     /// before the alphabet rail. Its height follows the shared aspect, so the grid's hit boxes,
@@ -120,11 +122,11 @@ impl Layout {
     pub(super) fn style(&self) -> RowStyle {
         let style = if self.episodes {
             let base = RowStyle::EPISODE;
-            let w = (grid_right() - MARGIN_X - (EPISODE_COLS - 1) as f32 * base.gap)
+            let w = (grid_w() - (EPISODE_COLS - 1) as f32 * base.gap)
                 / EPISODE_COLS as f32;
             RowStyle { w, h: w * base.h / base.w, ..base }
         } else { RowStyle { gap: grid_gap(), ..RowStyle::HOME } };
-        style.with_right_reserve(scr_w() - grid_right())
+        style.with_right_reserve(scr_w() - grid_right()).beside_rail()
     }
 
     pub(super) fn card_w(&self) -> f32 { self.style().w }
@@ -137,7 +139,7 @@ impl Layout {
 
     pub(super) fn cell_x(&self, col: usize) -> f32 {
         let style = self.style();
-        MARGIN_X + col as f32 * (style.w + style.gap)
+        style.left() + col as f32 * (style.w + style.gap)
     }
 
     pub(super) fn library_h(&self) -> f32 {
@@ -218,7 +220,7 @@ fn rail_bottom() -> f32 { scr_h() - MARGIN_Y - RAIL_CAP_PAD }
 /// The height the letters may take when the rail starts as high as it goes.
 fn rail_avail() -> f32 { rail_bottom() - RAIL_TOP_HIGH }
 /// The board's letter column centre: the track box is x 1822, 44 wide.
-pub(super) const RAIL_CX: f32 = 1844.0;
+pub(super) fn rail_cx() -> f32 { scr_w() - (camera_strip() + RAIL_TRACK_W * 0.5).max(76.0) }
 
 /// The pitch of `n` letters: [`RAIL_PITCH`], scaled down only as far as it takes (never below
 /// [`RAIL_MIN_PITCH`]) for the whole alphabet (a Latin one is 27 letters with `#`) to stand
@@ -236,10 +238,10 @@ pub(super) fn rail_geom(n: usize) -> (f32, f32, f32, f32) {
     if all <= rail_avail() + 0.01 {
         // bottom-anchored between the two tops: a short alphabet sits under the header at the
         // grid's top, a full one climbs as far as RAIL_TOP_HIGH.
-        return ((rail_bottom() - all).clamp(RAIL_TOP_HIGH, RAIL_TOP), RAIL_CX, all, 0.0);
+        return ((rail_bottom() - all).clamp(RAIL_TOP_HIGH, RAIL_TOP), rail_cx(), all, 0.0);
     }
     let height = (rail_avail() / pitch).floor().max(1.0) * pitch;
-    (RAIL_TOP_HIGH, RAIL_CX, height, all - height)
+    (RAIL_TOP_HIGH, rail_cx(), height, all - height)
 }
 
 pub(super) fn rail_scroll_target(scroll: f32, drive: usize, n: usize) -> f32 {
@@ -253,6 +255,7 @@ pub(super) fn rail_scroll_target(scroll: f32, drive: usize, n: usize) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use plx_ui::Rect;
 
     #[test]
     fn all_rows_without_focus_use_the_shared_collapsed_band() {
@@ -379,6 +382,28 @@ mod tests {
         let right = layout.cell_x(COLS - 1) + layout.card_w();
         assert!((right - grid_right()).abs() < 0.01);
         assert!(right + RAIL_BAND <= scr_w() - MARGIN_X + 0.01);
+    }
+
+    #[test]
+    fn the_grid_and_the_letters_fit_every_screen_and_clear_the_camera_either_way_round() {
+        use plx_base::surface::with_canvas;
+        for (w, h, cols) in [(1920.0, 1080.0, 6), (1920.0, 1200.0, 6), (2340.0, 1080.0, 7)] {
+            with_canvas(w, h, || {
+                let posters = posters(true, 40);
+                assert_eq!(posters.cols(), cols, "{w}x{h}");
+                assert_eq!(posters.with_episodes(true).cols(), 4, "{w}x{h}: episode stills stay at four");
+                for lay in [posters, posters.with_episodes(true)] {
+                    assert_eq!(lay.cell_x(0), collapsed_w(), "{w}x{h}");
+                    let right = lay.cell_x(lay.cols() - 1) + lay.card_w();
+                    assert!((right - grid_right()).abs() < 0.01, "{w}x{h}: the row ends at {right}");
+                }
+                let letters = Rect::new(rail_cx() - RAIL_TRACK_W * 0.5, 0.0, RAIL_TRACK_W, 1.0);
+                assert!(letters.x > grid_right(), "{w}x{h}: the letters stand right of the posters");
+                assert!(letters.x + letters.w <= w - camera_strip(), "{w}x{h}: and clear of the camera");
+            });
+        }
+        with_canvas(2340.0, 1080.0, || assert!((grid_gap() - 48.67).abs() < 0.01, "{}", grid_gap()));
+        with_canvas(1920.0, 1080.0, || assert!((grid_gap() - 35.2).abs() < 0.01, "{}", grid_gap()));
     }
 
     #[test]

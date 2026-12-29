@@ -106,7 +106,7 @@ fn a_full_frame_failed_readout_hangs_from_the_top_anchor() {
             }
             let full = full.page(crate::icons::Icon::ClockBadgeAlert);
             let bands = full.bands_measured(&StatusMetrics);
-            assert_eq!(bands.cap.y, StatusOverlay::FULL_ANCHOR_TOP);
+            assert_eq!(bands.cap.y, StatusOverlay::full_anchor_top());
             let copy_bottom = bands.reason.map_or(bands.cap.y + bands.cap.h, |r| r.y + r.h);
             let row = full.action_frame_measured(&StatusMetrics).unwrap();
             let drop = if reason.is_some() { full.row_drop() } else { 0.0 };
@@ -169,7 +169,7 @@ fn the_page_glyph_hangs_above_the_anchor_and_only_a_page_placed_failure_draws_on
 #[test]
 fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
     let icon = crate::icons::Icon::ClockBadgeAlert;
-    let natural_top = StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE;
+    let natural_top = StatusOverlay::full_anchor_top() - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE;
 
     // A ceiling far above the natural glyph box has no effect at all.
     let far = StatusOverlay::new(Rect::full(), c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(natural_top - 66.0);
@@ -193,15 +193,15 @@ fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
          y={} ceiling+margin={want_top}", rect.y);
     assert_eq!(rect.w.fract(), 0.0, "the quantized size must be a whole pixel, w={}", rect.w);
     let natural_ratio = StatusOverlay::GLYPH_SIZE / StatusOverlay::GLYPH_GAP;
-    let shrunk_gap = StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_CEILING_MARGIN - ceiling - rect.h;
+    let shrunk_gap = StatusOverlay::full_anchor_top() - StatusOverlay::GLYPH_CEILING_MARGIN - ceiling - rect.h;
     // A slightly looser bound than the other checks: quantizing `size` down to a whole pixel
     // (here, 76 rather than the exact 76.10) perturbs the size/gap ratio by up to size's own
     // rounding error relative to gap, a few percent at this scale — still "kept together", not
     // independently shrunk.
     assert!((rect.h / shrunk_gap - natural_ratio).abs() < 0.02, "size and gap must shrink together, keeping proportion");
-    assert!(rect.y + rect.h <= StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_CEILING_MARGIN.min(StatusOverlay::GLYPH_GAP),
+    assert!(rect.y + rect.h <= StatusOverlay::full_anchor_top() - StatusOverlay::GLYPH_CEILING_MARGIN.min(StatusOverlay::GLYPH_GAP),
         "the shrunk box must still sit above the verdict's anchor");
-    assert_eq!(StatusOverlay::FULL_ANCHOR_TOP, 540.0, "FULL_ANCHOR_TOP itself never moves for a ceiling caller");
+    assert_eq!(StatusOverlay::full_anchor_top(), 540.0, "FULL_ANCHOR_TOP itself never moves for a ceiling caller");
 
     // A ceiling tight enough that the scaled size would fall below `GLYPH_MIN_SIZE` omits the
     // glyph entirely rather than draw a blurry thumbnail.
@@ -221,7 +221,7 @@ fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
 #[test]
 fn the_librarys_real_ceiling_shrinks_the_glyph_to_a_size_that_rasterizes_1to1() {
     let icon = crate::icons::Icon::ServerBadgeMinus;
-    let natural_top = StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE;
+    let natural_top = StatusOverlay::full_anchor_top() - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE;
     let ceiling = natural_top + 38.0;
     let overlay = StatusOverlay::new(Rect::full(), c"Can\u{2019}t reach your Plex server", StatusKind::Failed)
         .page(icon).glyph_ceiling(ceiling);
@@ -453,4 +453,18 @@ fn the_hint_cap_is_the_alert_cap_with_more_room_and_nothing_else() {
         2.0 * (CapMetrics::HINT.pad_x - CapMetrics::ALERT.pad_x),
         "past the floor only the padding differs ({inner}px of legend)"
     );
+}
+
+#[test]
+fn a_page_filling_verdict_hangs_from_the_middle_of_any_screen() {
+    use plx_base::surface::with_canvas;
+    for (w, h, want) in [(1920.0, 1080.0, 540.0), (2340.0, 1080.0, 540.0), (1920.0, 1200.0, 600.0)] {
+        with_canvas(w, h, || {
+            let page = StatusOverlay::new(Rect::full(), c"Couldn't sign in", StatusKind::Failed)
+                .page(crate::icons::Icon::ClockBadgeAlert);
+            assert_eq!(page.bands_measured(&StatusMetrics).cap.y, want, "{w}x{h}");
+            let glyph = page.glyph_frame().expect("a failed page has its glyph");
+            assert_eq!(glyph.y + glyph.h + StatusOverlay::GLYPH_GAP, want, "{w}x{h}: the glyph moves with it");
+        });
+    }
 }

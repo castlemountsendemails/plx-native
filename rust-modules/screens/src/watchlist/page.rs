@@ -27,6 +27,7 @@ use plx_ui::cards::{
     TileLabel,
 };
 use plx_ui::consts::*;
+use plx_ui::nav_rail::collapsed_w;
 use plx_ui::screen::{
     AxisMask, DrawFrame, EdgeRule, ElemKind, FocusSource, Focusable, GroupKind, GroupSpec, HitSource, Link,
     RenderStrategy, Screen, ScreenEvent, Seat,
@@ -141,19 +142,19 @@ pub enum WatchlistIn {
 pub const GRID_TOP: f32 = plx_ui::page_header::GRID_TOP;
 /// Six columns of 250 posters from the row's text edge, 285 apart: the gap that puts the last
 /// column's right edge on the row's right text edge.
-const COLS: usize = 6;
-fn grid_gap() -> f32 { (header::grid_right() - MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0) }
+fn grid_w() -> f32 { header::grid_right() - collapsed_w() }
+fn cols() -> usize { plx_ui::cards::grid_cols_in(grid_w()) }
 
 /// The grid's cards: the shared home poster, at the Library's gap.
 fn grid_style() -> plx_ui::cards::RowStyle {
-    plx_ui::cards::RowStyle { gap: grid_gap(), ..plx_ui::cards::RowStyle::HOME }
+    plx_ui::cards::RowStyle { gap: plx_ui::cards::grid_gap_in(grid_w()), ..plx_ui::cards::RowStyle::HOME.beside_rail() }
 }
 
 /// The grid's spec: top, columns. Its rows REST, as the Library's do: a focused row below the first
 /// comes to rest with its posters at the first row's y (`GRID_TOP`, 244), held by the document's end
 /// (`GridSpec::resting`).
 fn grid_spec() -> GridSpec {
-    GridSpec::resting(GRID_TOP).columns(COLS, grid_style(), MARGIN_X)
+    GridSpec::resting(GRID_TOP).columns(cols(), grid_style(), collapsed_w())
 }
 
 /// The pill's focus element, below the card keys.
@@ -1205,7 +1206,7 @@ impl WatchlistScreen {
         });
         match step {
             BackStep::Top => {
-                let column = focus.and_then(|key| self.page.cell_of(key.elem)).map_or(0, |index| index % COLS);
+                let column = focus.and_then(|key| self.page.cell_of(key.elem)).map_or(0, |index| index % cols());
                 match self.page.cells.get(column).or_else(|| self.page.cells.last()) {
                     Some(cell) => self.seat_own(FocusTarget::Elem(FocusKey { entry: self.page.entry, elem: cell.elem }), fx),
                     None => self.seat_own(FocusTarget::ContainerGroup(HEADER_GROUP), fx),

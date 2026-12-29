@@ -14,7 +14,8 @@ use crate::registry::{merged_ranges, row_neighbourhood, tile_facts, LibraryIdent
 use plx_ui::caption_policy::CaptionPolicy;
 use plx_ui::cards as ui_cards;
 use plx_ui::cards::{CardSource, Grid, GridSpec, Tile};
-use plx_ui::consts::{MARGIN_X, scr_h};
+use plx_ui::consts::scr_h;
+use plx_ui::nav_rail::collapsed_w;
 use plx_ui::frame::Budget;
 use plx_machine::machine::{Cx, Effects, EntryId, FocusKey, GroupId, Host, Measure, ScreenEvent};
 use plx_ui::screen::{
@@ -187,7 +188,7 @@ impl GridPart {
             // `edge` 0: nothing the document draws is above the screen's top, so no row is culled
             // for being over a snapped scroll's edge (the Library reveals by its own rule)
             grid: Grid::new(entry, GridSpec::new(CONTENT_TOP + layout.grid_top(), 0.0)
-                .columns(layout.cols(), layout.style(), MARGIN_X).external()),
+                .columns(layout.cols(), layout.style(), collapsed_w()).external()),
             snapshot: None,
             indexes: GridIndexes::default(),
             rest: Default::default(),
@@ -238,7 +239,7 @@ impl GridPart {
         self.scroll = scroll;
         self.target_layout = target_layout;
         self.scroll_target = scroll_target;
-        self.grid.set_columns(layout.cols(), layout.style(), MARGIN_X);
+        self.grid.set_columns(layout.cols(), layout.style(), collapsed_w());
         self.grid.set_caption_policy(Some(caption_policy()));
         self.grid.set_page(CONTENT_TOP + layout.grid_top(), scroll);
     }
@@ -478,7 +479,7 @@ impl GridPart {
 
 /// The content panel the grid's stops are clipped to.
 fn grid_clip() -> Rect {
-    Rect::new(MARGIN_X - 32.0, CONTENT_TOP, grid_right() - MARGIN_X + 32.0, scr_h() - CONTENT_TOP)
+    Rect::new(collapsed_w() - 32.0, CONTENT_TOP, grid_right() - collapsed_w() + 32.0, scr_h() - CONTENT_TOP)
 }
 
 #[cfg(test)]
@@ -570,7 +571,7 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Geometric; 4],
-            extent: Rect::new(MARGIN_X, self.target_layout.row_y(0, self.scroll_target), grid_right() - MARGIN_X, self.target_layout.card_h()),
+            extent: Rect::new(collapsed_w(), self.target_layout.row_y(0, self.scroll_target), grid_right() - collapsed_w(), self.target_layout.card_h()),
             len: self.total,
             elem: ElemKind::Card,
         });

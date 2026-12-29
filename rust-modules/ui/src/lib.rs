@@ -2232,6 +2232,24 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_backdrop_keeps_its_top_only_on_a_screen_wider_than_a_tv() {
+        use plx_base::surface::with_canvas;
+        for (tw, th) in [(1920.0, 1080.0), (1280.0, 720.0), (1440.0, 1080.0), (2592.0, 1080.0)] {
+            for (w, h) in [(1920.0, 1080.0), (1920.0, 1200.0)] {
+                with_canvas(w, h, || {
+                    assert_eq!(Rect::full().cover_backdrop(tw, th), Rect::full().cover(tw, th), "{tw}x{th} on {w}x{h}");
+                });
+            }
+            with_canvas(2340.0, 1080.0, || {
+                let (r, centred) = (Rect::full().cover_backdrop(tw, th), Rect::full().cover(tw, th));
+                assert_eq!(r.y, 0.0, "{tw}x{th}: the top of the picture is on screen");
+                assert!(r.y + r.h >= 1080.0 - 1e-3, "{tw}x{th}: and it still fills the screen");
+                assert_eq!((r.x, r.w, r.h), (centred.x, centred.w, centred.h), "{tw}x{th}: at the same size");
+            });
+        }
+    }
+
     /// The window that exists on EVERY frame before a texture lands: the store answers 0 until the
     /// slot is READY. A zero-area or negative rect there would blank the backdrop, so the frame must
     /// come back untouched — the caller simply gets the old stretch for a few frames.

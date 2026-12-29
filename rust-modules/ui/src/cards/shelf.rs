@@ -364,7 +364,7 @@ impl Shelf {
         // after the landing rule above: the offsets are taken against the focused card's own move
         let (scroll, w, margin) = (self.row.scroll_x(), self.style.w, self.margin);
         let on = |x: f32, _: f32| crate::on_axis(x - scroll, w, scr_w(), margin);
-        let (pitch, margin_x) = (self.pitch(), self.style.margin_x);
+        let (pitch, margin_x) = (self.pitch(), self.style.left());
         let slot = |i: usize| (margin_x + i as f32 * pitch, 0.0);
         self.landing.observe(src, &Scene { shift: (scroll - sx0, 0.0), slot: &slot, was: &slot, on: &on, lifted });
         self.landing.step(dt, (self.style.k_scroll, self.style.k_scale), None);
@@ -506,7 +506,7 @@ impl Shelf {
     /// the fold asks too (one page, on the page's open). A row whose cards reach past the screen
     /// has no such cell and still asks only as focus nears its end.
     fn pending_in_view<H: Host, S: CardSource<H>>(&self, src: &S) -> bool {
-        let x = self.style.margin_x + src.len() as f32 * self.pitch() - self.row.scroll_x();
+        let x = self.style.left() + src.len() as f32 * self.pitch() - self.row.scroll_x();
         src.more_after() && crate::on_axis(x, self.style.w, scr_w(), self.margin)
     }
 
@@ -537,7 +537,7 @@ impl Shelf {
     /// The paging rule: the window's last card plus look-ahead (or the focused card's, if further).
     fn want<H: Host, S: CardSource<H>>(&mut self, cx: &Cx<'_, H>, src: &S) -> Option<CardEvent<H::Elem>> {
         let pitch = self.style.w + self.style.gap;
-        let window = ((self.row.scroll_x() + scr_w() - self.style.margin_x) / pitch).ceil().max(0.0) as usize;
+        let window = ((self.row.scroll_x() + scr_w() - self.style.left()) / pitch).ceil().max(0.0) as usize;
         let focus = super::focused_index(&cx.focus, self.entry, src).map_or(0, |i| i + 1);
         let end = window.max(focus).saturating_add(LOOK_AHEAD);
         let retry = self.in_flight == Some(PageEdge::After) && self.retry.due();
@@ -577,8 +577,8 @@ impl Shelf {
         let pitch = self.pitch();
         let sx = self.row.scroll_x();
         // the first card past the painted run on each side (a card is painted while any of it shows)
-        let first_shown = ((sx - self.style.margin_x + self.style.gap) / pitch).floor().max(0.0) as usize;
-        let past_shown = ((sx + scr_w() - self.style.margin_x) / pitch).ceil().max(0.0) as usize;
+        let first_shown = ((sx - self.style.left() + self.style.gap) / pitch).floor().max(0.0) as usize;
+        let past_shown = ((sx + scr_w() - self.style.left()) / pitch).ceil().max(0.0) as usize;
         // Cards between the painted run and the focus are about to scroll in too (the scroll
         // lags a held key), so the walk starts at the painted edge, not at the focus.
         let (edge, lag) = if forward {
@@ -671,7 +671,7 @@ impl Shelf {
 
     /// Card `i`'s settled (unpopped) rect in SCREEN space, a landing's slide folded in (`n` cards).
     fn slot(&self, i: usize, n: usize, at: SectionFrame, sx: f32) -> Rect {
-        let r = card_row::tile_rect(i, self.style.margin_x, self.pitch(), sx, at.y, (self.style.w, self.style.h));
+        let r = card_row::tile_rect(i, self.style.left(), self.pitch(), sx, at.y, (self.style.w, self.style.h));
         Rect::new(r.x + self.landing.offset(n, i), r.y, r.w, r.h)
     }
 
@@ -756,7 +756,7 @@ impl Shelf {
         let n = src.len();
         let y = at.y - pr.dy();
         let cell = |index: f32| {
-            let rect = Rect::new(self.style.margin_x + index * pitch, y, self.style.w, self.style.h);
+            let rect = Rect::new(self.style.left() + index * pitch, y, self.style.w, self.style.h);
             if crate::on_axis(rect.x - sx, rect.w, scr_w(), self.margin) {
                 card_row::draw_tile(pr, Art::Poster(None), rect, 1.0, self.style, None);
             }
@@ -785,7 +785,7 @@ impl Shelf {
         let pr = p.translate(-sx, 0.0);
         for (j, g) in self.landing.ghosts().iter().enumerate().filter(|(j, _)| *j < ghosts.len() && ghosts.loaded(*j)) {
             let a = g.alpha.pos.clamp(0.0, 1.0);
-            let x = self.style.margin_x + g.was as f32 * self.pitch() + g.shift.0;
+            let x = self.style.left() + g.was as f32 * self.pitch() + g.shift.0;
             if a <= 0.0 || !crate::on_axis(x - sx, self.style.w, scr_w(), self.margin) {
                 continue;
             }
@@ -937,7 +937,7 @@ impl Shelf {
         if n == 0 {
             return None;
         }
-        let i = card_row::column_near_x(from.rect.cx(), self.style.margin_x, self.pitch(), self.style.w,
+        let i = card_row::column_near_x(from.rect.cx(), self.style.left(), self.pitch(), self.style.w,
             self.row.scroll_x(), n, from.index.unwrap_or(0) as usize);
         Some(FocusKey { entry: self.entry, elem: src.elem(i) })
     }

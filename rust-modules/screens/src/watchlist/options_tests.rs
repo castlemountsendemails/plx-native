@@ -300,7 +300,7 @@ fn the_readout_hangs_its_verdict_from_540_with_the_reason_under_it() {
     let frame = Rect::full();
     let (cap, reason) = readout::bands(frame, &FixtureMeasure);
     assert_eq!(cap.y, 540.0);
-    assert_eq!(cap.y, StatusOverlay::FULL_ANCHOR_TOP);
+    assert_eq!(cap.y, StatusOverlay::full_anchor_top());
     assert_eq!(reason.y, cap.y + cap.h + theme::space::SM);
     assert!(reason.w <= StatusOverlay::REASON_W);
     assert!((reason.cx() - frame.cx()).abs() < 0.01, "centred on the page");

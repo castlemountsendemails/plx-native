@@ -22,7 +22,7 @@ use std::ffi::CString;
 
 use plx_machine::machine::Measure;
 
-use super::page_header::{HEIGHT, OVERHANG, TEXT_X0, TOP};
+use super::page_header::{HEIGHT, OVERHANG, text_x0, TOP};
 use super::widgets::focus_pill;
 use super::{theme, Rect};
 
@@ -80,8 +80,8 @@ impl Crumb {
     pub fn layout(&self, measure: &dyn Measure) -> CrumbLayout {
         let root_w = text_w(&self.root, false, measure);
         let page_w = text_w(&self.page, false, measure);
-        let root_text = Rect::new(TEXT_X0, TOP, root_w, HEIGHT);
-        let root_plate = Rect::new(TEXT_X0 - OVERHANG, TOP, root_w + 2.0 * OVERHANG, HEIGHT);
+        let root_text = Rect::new(text_x0(), TOP, root_w, HEIGHT);
+        let root_plate = Rect::new(text_x0() - OVERHANG, TOP, root_w + 2.0 * OVERHANG, HEIGHT);
         // The glyph's box stands `AIR` clear of the root's FOCUSED pill, and the page plate `AIR`
         // clear of the box.
         let pill = focus_pill(root_plate);

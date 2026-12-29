@@ -300,7 +300,7 @@ fn a_failed_home_stands_on_the_page_readout_lines() {
     let no_offer = OfferWatch::default();
     let overlay = status_overlay(snapshot.view(), &no_offer, &ClockWatch::default()).unwrap();
     let verdict = overlay.verdict_band_measured(&measure);
-    assert_eq!(verdict.y, StatusOverlay::FULL_ANCHOR_TOP);
+    assert_eq!(verdict.y, StatusOverlay::full_anchor_top());
     let drawn = overlay.action_frame_measured(&measure).unwrap();
     assert_eq!(drawn.y, verdict.y + verdict.h + plx_ui::theme::space::LG);
     let hit = screen(snapshot.view()).action_rect(snapshot.view(), &measure).unwrap();
@@ -3174,4 +3174,13 @@ fn a_caption_input_that_changes_reaches_the_drawn_block() {
     let remounted = screen(plx_data::pms::hubs_snapshot(&state).view());
     assert_eq!(block(&remounted, &state, col), one_line, "nothing in the block is left from before");
     TEST_UNDER_POSTERS.with(|cell| cell.set(None));
+}
+
+#[test]
+fn the_shelf_starts_where_the_rail_ends_on_every_screen() {
+    for (w, h, left) in [(1920.0, 1080.0, 96.0), (1920.0, 1200.0, 96.0), (2340.0, 1080.0, 150.0)] {
+        plx_base::surface::with_canvas(w, h, || {
+            assert_eq!((card_x(0, 0.0), SHELF_STYLE.left()), (left, left), "{w}x{h}");
+        });
+    }
 }

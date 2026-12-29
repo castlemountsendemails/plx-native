@@ -88,7 +88,7 @@ fn the_focus_pill_stands_a_constant_outset_past_its_plate_whatever_the_label_is(
     }
     let (capsules, pop) = settled(&layout, -1, 0);
     let cap = focus_capsule(&rrects(&page, &layout, &capsules, &pop, None)).unwrap();
-    assert!(cap.x >= TEXT_X0 - OVERHANG - PILL_FOCUS_OUTSET - 0.05, "no pill reaches past the first plate's outset: {}", cap.x);
+    assert!(cap.x >= text_x0() - OVERHANG - PILL_FOCUS_OUTSET - 0.05, "no pill reaches past the first plate's outset: {}", cap.x);
 }
 
 /// **S9.** Neighbouring text runs stand `GAP` apart, and `GAP` is the focused pill's extent plus

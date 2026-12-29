@@ -41,7 +41,7 @@ fn every_library_kind_offers_the_header_controls_and_sort_filter_opens_its_menu(
     let fixture = tv_fixture(LibraryType::Primary, 36);
     let mut page = tv_page(&fixture);
     assert_eq!(page.toolbar_elems(), [COLLECTIONS, RECOMMENDED, SORTFILTER]);
-    let mut right = MARGIN_X;
+    let mut right = plx_ui::consts::MARGIN_X;
     for &elem in page.toolbar_elems() {
         let rect = <LibraryScreen as Focusable<HostFixture>>::place(&page, &elem, &fixture.cx(None), At::Drawn).unwrap().rect;
         assert!(rect.x >= right);

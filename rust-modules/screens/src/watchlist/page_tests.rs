@@ -1136,3 +1136,17 @@ fn the_header_row_is_built_once_per_key_not_once_per_question() {
     h.draw();
     assert_eq!(h.screen.probe_header_builds(), built + 1, "and the frames after it build none");
 }
+
+#[test]
+fn a_wider_screen_shows_seven_posters_from_the_rails_edge() {
+    use plx_ui::cards::conformance::CardHarness;
+    plx_base::surface::with_canvas(2340.0, 1080.0, || {
+        let h = Harness::new(tiles(8));
+        let cards = h.cards();
+        let rect = |i: usize| h.drawn_rect(cards[i], 1.0).expect("a drawn stop");
+        assert_eq!((rect(0).x, rect(0).w, rect(0).h), (plx_ui::nav_rail::collapsed_w(), 250.0, 375.0));
+        assert!((rect(6).x + rect(6).w - plx_ui::page_header::text_x1()).abs() < 0.01, "the seventh ends the row");
+        assert_eq!(rect(6).y, rect(0).y);
+        assert_eq!(rect(7).x, rect(0).x, "the eighth starts the next row");
+    });
+}

@@ -1,7 +1,8 @@
 //! Paint from the instance and its retained frame views. No live Search/roster/focus reads.
 use super::*;
 use crate::registry::tile_facts;
-use plx_ui::consts::{MARGIN_X, scr_h};
+use plx_ui::consts::scr_h;
+use plx_ui::nav_rail::collapsed_w;
 use plx_ui::label::{HAlign, Label, VAlign};
 use plx_ui::widgets::{Art, Button, StatusKind, StatusOverlay};
 use plx_ui::{theme, Env, Painter, View};
@@ -140,7 +141,7 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
                     } else {
                         p
                     },
-                    Rect::new(MARGIN_X + dx, top - shelf.heading_lift(), 0.0, cap),
+                    Rect::new(collapsed_w() + dx, top - shelf.heading_lift(), 0.0, cap),
                 );
                 f.cx.measure.width(run, size, bold != 0)
             },
@@ -233,7 +234,7 @@ fn recents<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p
         stop(screen, elem, ElemKind::Bare, f, p);
     }
     Label::new(plx_platform::i18n::msg::browse_search_hint_c().as_ptr(), layout::HINT_SIZE, theme::TEXT_TERTIARY)
-        .draw(p, Rect::new(MARGIN_X, layout::hint_y(!screen.chips.is_empty()) - screen.stack.scroll(), 0.0,
+        .draw(p, Rect::new(collapsed_w(), layout::hint_y(!screen.chips.is_empty()) - screen.stack.scroll(), 0.0,
             layout::HINT_SIZE as f32 * 1.35));
 }
 

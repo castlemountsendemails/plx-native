@@ -47,12 +47,21 @@ pub struct RowStyle {
     /// A reserve from the physical edge, intersected with the shared safe area;
     /// [`RowStyle::with_right_reserve`] is how a screen declares one.
     pub right_reserve: f32,
+    pub beside_rail: bool,
 }
 impl RowStyle {
+    pub const fn beside_rail(self) -> RowStyle {
+        RowStyle { beside_rail: true, ..self }
+    }
+
+    pub fn left(&self) -> f32 {
+        if self.beside_rail { crate::nav_rail::collapsed_w() } else { self.margin_x }
+    }
+
     /// The furthest a row of `n` cells scrolls: the content past the viewport, 0 for a row that
     /// fits whole.
     pub fn max_scroll(&self, n: usize) -> f32 {
-        let viewport = scr_w() - 2.0 * self.margin_x;
+        let viewport = scr_w() - 2.0 * self.left();
         (n as f32 * (self.w + self.gap) - self.gap - viewport).max(0.0)
     }
 
@@ -80,6 +89,7 @@ impl RowStyle {
         k_scroll: K_SCROLL,
         circular: false,
         right_reserve: 0.0,
+        beside_rail: false,
     };
     /// **A shelf of EPISODES: landscape stills.** Same motion as HOME — the spring magnification,
     /// the scroll, the glow ring and the heading lift are all one vocabulary — and a different
@@ -106,6 +116,7 @@ impl RowStyle {
         k_scroll: K_SCROLL,
         circular: false,
         right_reserve: 0.0,
+        beside_rail: false,
     };
     /// Detail "Cast & Crew": circular headshots, the tight strip ring. Same motion as HOME (spring
     /// magnification + scroll), so cast animates like the poster shelves.
@@ -127,6 +138,7 @@ impl RowStyle {
         k_scroll: K_SCROLL,
         circular: true,
         right_reserve: 0.0,
+        beside_rail: false,
     };
     /// "Who's watching" profile pictures: big circular avatars with a clear pop. Centered by the
     /// caller (a short roster), so the scroll spring stays put unless the row overflows.
@@ -147,6 +159,7 @@ impl RowStyle {
         k_scroll: K_SCROLL,
         circular: true,
         right_reserve: 0.0,
+        beside_rail: false,
     };
     /// Corner radius for a tile of size `rect` at radius-scale `s`: half-width for a circle, else the
     /// style's fixed radius scaled with the focus pop.
@@ -375,7 +388,7 @@ impl CardRow {
     /// The scroll offset [`scroll_into_view`] wants for `focused` — what `update` steers the
     /// spring to and `settle_lag` measures the live offset against.
     fn scroll_target(&self, focused: usize, n: usize, sty: &RowStyle) -> f32 {
-        let vw = scr_w() - 2.0 * sty.margin_x;
+        let vw = scr_w() - 2.0 * sty.left();
         scroll_into_view(self.scroll_x.pos, focused, n, sty.w, sty.gap, vw)
     }
     /// Cell `i`'s live focus-pop scale. Cells inside the spring array own a spring each; every cell
@@ -594,8 +607,8 @@ pub fn heading_clearance(focused: Option<usize>, sty: &RowStyle, scroll: f32) ->
     let Some(c) = focused else {
         return 0.0;
     };
-    let x = sty.margin_x + c as f32 * (sty.w + sty.gap) - scroll;
-    let near = ((sty.margin_x + sty.w * 2.5 + sty.gap - x) / sty.w).clamp(0.0, 1.0);
+    let x = sty.left() + c as f32 * (sty.w + sty.gap) - scroll;
+    let near = ((sty.left() + sty.w * 2.5 + sty.gap - x) / sty.w).clamp(0.0, 1.0);
     heading_lift_max(sty) * near
 }
 // ---- the shelf HEADING, shared by every screen that draws a shelf --------------------------
@@ -1494,7 +1507,7 @@ pub fn place_label_wide(p: Painter, rect: Rect, sty: &RowStyle, w: f32, want: f3
     let room = LabelRoom {
         lo: EDGE_PAD - settled_dx,
         hi: scr_w() - sty.right_reserve - EDGE_PAD - settled_dx,
-        floor: sty.margin_x - settled_dx,
+        floor: sty.left() - settled_dx,
     };
     let lead = rect.cx() - sty.w * 0.5;
     anchor_label(lead, lead + sty.w, w, want, room)

@@ -3586,7 +3586,7 @@ impl<'a> StatusOverlay<'a> {
     /// The FULL-SCREEN top anchor: the player's failure glyph, and the verdict band of a
     /// [page-filling](Self::page) `Failed` read-out. Anchored from the top so the verdict stays
     /// put whatever grows below it.
-    pub const FULL_ANCHOR_TOP: f32 = 540.0;
+    pub fn full_anchor_top() -> f32 { crate::consts::scr_h() * 0.5 }
     /// A [page-placed](Self::page) `Failed` read-out's glyph — square, this side.
     pub const GLYPH_SIZE: f32 = 112.0;
     /// The air between the glyph's bottom edge and [`Self::FULL_ANCHOR_TOP`] — the verdict's cap
@@ -3756,7 +3756,7 @@ impl<'a> StatusOverlay<'a> {
         let (gap, size) = match ceiling {
             None => (Self::GLYPH_GAP, Self::GLYPH_SIZE),
             Some(ceiling) => {
-                let available = Self::FULL_ANCHOR_TOP - (ceiling + Self::GLYPH_CEILING_MARGIN);
+                let available = Self::full_anchor_top() - (ceiling + Self::GLYPH_CEILING_MARGIN);
                 if available >= natural_span {
                     (Self::GLYPH_GAP, Self::GLYPH_SIZE)
                 } else {
@@ -3779,7 +3779,7 @@ impl<'a> StatusOverlay<'a> {
         }
         Some(Rect::new(
             frame.cx() - size * 0.5,
-            Self::FULL_ANCHOR_TOP - gap - size,
+            Self::full_anchor_top() - gap - size,
             size,
             size,
         ))
@@ -3896,7 +3896,7 @@ impl<'a> StatusOverlay<'a> {
         let cap_y = if self.kind == StatusKind::Working {
             cy + theme::space::XS
         } else if self.page_placed() {
-            Self::FULL_ANCHOR_TOP
+            Self::full_anchor_top()
         } else {
             cy - cap_h * 0.5
         };

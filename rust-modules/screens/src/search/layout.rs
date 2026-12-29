@@ -1,7 +1,8 @@
 //! Search's document geometry. Both engine placement and rendering use these expressions.
 use plx_data::search::Kind;
 use plx_ui::cards::RowStyle;
-use plx_ui::consts::{CARD_H, CARD_W, MARGIN_X, scr_h, scr_w};
+use plx_ui::consts::{CARD_H, CARD_W, scr_h, scr_w};
+use plx_ui::nav_rail::collapsed_w;
 use plx_machine::machine::GroupId;
 use plx_ui::Rect;
 
@@ -10,9 +11,9 @@ use plx_ui::Rect;
 /// — the deleted legacy Search renderer's own `FIELD`/`CONTENT_TOP` this replaces.
 pub fn field() -> Rect {
     Rect {
-    x: MARGIN_X,
+    x: collapsed_w(),
     y: 138.0,
-    w: scr_w() - 2.0 * MARGIN_X,
+    w: scr_w() - 2.0 * collapsed_w(),
     h: 80.0,
 }
 }
@@ -39,9 +40,9 @@ pub(super) fn ordinal(kind: Kind) -> u32 {
 pub(super) fn group(kind: Kind) -> GroupId {
     GroupId(0x5345_4200 + ordinal(kind))
 }
-static EPISODE: RowStyle = RowStyle { w: 420.0, h: 236.0, ..RowStyle::HOME };
-static PERSON: RowStyle = RowStyle { w: 250.0, h: 250.0, circular: true, ..RowStyle::HOME };
-static POSTER: RowStyle = RowStyle { w: CARD_W, h: CARD_H, ..RowStyle::HOME };
+static EPISODE: RowStyle = RowStyle { w: 420.0, h: 236.0, ..RowStyle::HOME.beside_rail() };
+static PERSON: RowStyle = RowStyle { w: 250.0, h: 250.0, circular: true, ..RowStyle::HOME.beside_rail() };
+static POSTER: RowStyle = RowStyle { w: CARD_W, h: CARD_H, ..RowStyle::HOME.beside_rail() };
 
 /// The row style of `kind`'s shelf: the poster shelf's, with the still and the headshot sized to
 /// their own aspect.
@@ -179,5 +180,15 @@ mod tests {
             clearance >= plx_ui::theme::space::LG,
             "the hint ends at {bottom} and the keyboard starts at {kbd_top} — {clearance}px"
         );
+    }
+
+    #[test]
+    fn the_field_and_every_row_start_where_the_rail_ends_on_every_screen() {
+        for (w, h, left) in [(1920.0, 1080.0, 96.0), (1920.0, 1200.0, 96.0), (2340.0, 1080.0, 150.0)] {
+            plx_base::surface::with_canvas(w, h, || {
+                assert_eq!((field().x, field().w), (left, w - 2.0 * left), "{w}x{h}");
+                for kind in ALL { assert_eq!(style(kind).left(), left, "{kind:?} at {w}x{h}"); }
+            });
+        }
     }
 }

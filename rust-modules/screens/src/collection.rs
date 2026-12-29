@@ -405,7 +405,7 @@ impl Page {
     /// made for that revision and these ranges is left as it is.
     fn project(&mut self, collection: &Collection, revision: Option<u64>) {
         let shown = collection.shown();
-        let default = [0..4 * ui_cards::GRID_COLS];
+        let default = [0..4 * ui_cards::grid_cols()];
         let ranges = merged_ranges(if self.want.0.is_empty() { default.to_vec() } else { self.want.0.clone() }, shown);
         if revision.is_some() && self.proj.revision == revision && self.proj.total == shown && self.proj.applied == ranges {
             return;
@@ -485,7 +485,7 @@ impl Page {
     /// Test support: also keep the rows around `index`, as navigating to it would have.
     #[cfg(test)]
     fn reach(&mut self, collection: &Collection, index: usize) {
-        self.want.0.push(index.saturating_sub(ui_cards::GRID_COLS)..index + 2 * ui_cards::GRID_COLS);
+        self.want.0.push(index.saturating_sub(ui_cards::grid_cols())..index + 2 * ui_cards::grid_cols());
         self.project(collection, None);
     }
 
@@ -742,7 +742,7 @@ impl CollectionScreen {
     /// range, so a scroll that moves the view without moving focus moves what is kept.
     fn plan<H: ContentLike + CollectionLike>(&mut self, cx: &Cx<'_, H>) {
         let Some(collection) = self.collection(cx) else { return };
-        let cols = ui_cards::GRID_COLS;
+        let cols = ui_cards::grid_cols();
         let mut ranges = match self.painted(cx) {
             Some(painted) => vec![painted.start.saturating_sub(cols)..painted.end + cols],
             None => vec![0..4 * cols],
@@ -1539,6 +1539,17 @@ mod tests {
         assert!(ITEMS_HEADING_Y + theme::size::HEADLINE as f32 <= GRID_TOP);
     }
 
+    #[test]
+    fn a_wider_screen_shows_seven_members_and_keeps_the_page_margin() {
+        plx_base::surface::with_canvas(2340.0, 1080.0, || {
+            let (store, mut screen) = seeded();
+            screen.page.sync(store.view().current().unwrap(), &FixtureMeasure);
+            assert_eq!(ui_cards::grid_cols(), 7);
+            assert_eq!(Page::art_rect(screen.stack.scroll()).x, MARGIN_X, "a page without the rail stays put");
+            assert_eq!(screen.rest_cell(&store, 0).x, MARGIN_X);
+        });
+    }
+
     /// **The Collection screen names its way back with the host's answer.** Its heading is its own
     /// big title (the Settings family's shape, not the Library's header row), so the page says where
     /// BACK goes the way that family does: "‹ Parent" above the title. The name is the title of the
@@ -1611,7 +1622,7 @@ mod tests {
         let (mut store, mut screen) = seeded();
         store.edit_for_test(|c| c.replace_items_for_test((0..30).map(|i| item(&format!("m{i}"))).collect()));
         screen.page.sync(store.view().current().unwrap(), &FixtureMeasure);
-        let cols = plx_ui::cards::GRID_COLS;
+        let cols = plx_ui::cards::grid_cols();
         let key = screen.key_at(store.view().current().unwrap(), 2 * cols);
         step(&mut screen, ScreenEvent::FocusMoved { from: None, to: key, by: By::Restore }, &cx(store.view(), Some(key)));
         for n in 0..240 { tick_at(&mut screen, &store, Some(key), 16 + n * 16); }
@@ -1650,7 +1661,7 @@ mod tests {
         let (mut store, mut screen) = seeded();
         let many: Vec<PmsMovie> = (0..5000).map(|i| item(&format!("m{i}"))).collect();
         let walk: Vec<usize> = (0..5000).step_by(45).chain((0..5000).step_by(45).rev()).collect();
-        let cols = plx_ui::cards::GRID_COLS;
+        let cols = plx_ui::cards::grid_cols();
         let mut ms = 32;
         let mut peak_keys = 0;
         for (n, &idx) in walk.iter().enumerate() {

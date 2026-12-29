@@ -752,7 +752,7 @@ fn a_roster_readout_offers_a_focused_back_whose_ok_is_the_back_key() {
         let at = |k: FocusKey<u32>| Focusable::<SessionHost>::place(&s, &k.elem, &c, At::Drawn)
             .expect("placed").rect;
         assert!(at(back).x < at(sign_out).x, "Back leads the row; Sign out is secondary");
-        assert!(at(back).y >= StatusOverlay::FULL_ANCHOR_TOP, "the row stands under the verdict");
+        assert!(at(back).y >= StatusOverlay::full_anchor_top(), "the row stands under the verdict");
         assert_eq!(Focusable::<SessionHost>::reconcile(&s, sign_out, &c), sign_out,
             "Sign out stays reachable");
         assert!(matches!(Focusable::<SessionHost>::neighbour(&s, back, Dir::Right, &c), Step::Move(k) if k == sign_out));

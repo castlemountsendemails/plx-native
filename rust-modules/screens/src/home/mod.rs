@@ -18,6 +18,7 @@ use plx_data::stores::{StoreCmd, StoreId, StoreWork};
 use plx_ui::cards::{self as ui_cards, RowStyle};
 use plx_ui::cards::{CardSource, SectionFrame, Shelf};
 use plx_ui::consts::*;
+use plx_ui::nav_rail::collapsed_w;
 use plx_ui::frame::Budget;
 use plx_ui::hold_hint::{HintInput, HoldHint};
 use plx_machine::machine::{
@@ -448,7 +449,7 @@ impl HomeScreen {
             None => self.shelf = None,
             Some(row) => {
                 let entry = self.entry;
-                let shelf = self.shelf.get_or_insert_with(|| Shelf::new(entry, &RowStyle::HOME).cull_margin(GLOW_PAD)
+                let shelf = self.shelf.get_or_insert_with(|| Shelf::new(entry, &SHELF_STYLE).cull_margin(GLOW_PAD)
                     .animate_landings(true));
                 if let Some(scroll) = self.restored_scroll.take() {
                     shelf.restore_scroll(scroll, row.elems.len());
@@ -962,7 +963,7 @@ impl HomeScreen {
             p,
             hub.title,
             "",
-            MARGIN_X,
+            collapsed_w(),
             heading_y(shelf.base_y(), shelf.heading_lift()),
             f32::INFINITY,
             f.measure,
@@ -1164,7 +1165,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 EdgeRule::Screen,
                 EdgeRule::Screen,
             ],
-            extent: action.unwrap_or(Rect::new(MARGIN_X, 0.0, 0.0, 0.0)),
+            extent: action.unwrap_or(Rect::new(collapsed_w(), 0.0, 0.0, 0.0)),
             len: usize::from(action.is_some()),
             elem: ElemKind::Control,
         });
@@ -1181,9 +1182,9 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                     EdgeRule::Stop,
                 ],
                 extent: Rect::new(
-                    MARGIN_X,
+                    collapsed_w(),
                     GRID_TOP_Y + CARD_DY,
-                    scr_w() - 2.0 * MARGIN_X,
+                    scr_w() - 2.0 * collapsed_w(),
                     CARD_H + band_h(),
                 ),
                 len: row.elems.len(),
@@ -1291,7 +1292,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
         }
         let col = ui_cards::column_near_x(
             from.rect.cx(),
-            MARGIN_X,
+            collapsed_w(),
             CARD_W + GAP,
             CARD_W,
             self.shelf.as_ref().map_or(0.0, Shelf::scroll),
@@ -1428,7 +1429,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         // catalog order. Rest the reconciled item's shelf before first draw.
                         let count = row.elems.len();
                         let scroll = ui_cards::scroll_into_view(shelf.scroll(), col, count,
-                            CARD_W, GAP, scr_w() - 2.0 * MARGIN_X);
+                            CARD_W, GAP, scr_w() - 2.0 * collapsed_w());
                         shelf.restore_scroll(scroll, count);
                     }
                     self.layout_shelf();
@@ -1630,8 +1631,10 @@ fn has_action(view: HubsView<'_>) -> bool {
     status_read(view).is_some_and(|(_, _, action)| action.is_some())
 }
 
+static SHELF_STYLE: RowStyle = RowStyle::HOME.beside_rail();
+
 fn card_x(col: usize, scroll: f32) -> f32 {
-    MARGIN_X + col as f32 * (CARD_W + GAP) - scroll
+    collapsed_w() + col as f32 * (CARD_W + GAP) - scroll
 }
 #[cfg(test)]
 fn col_at(x: f32, scroll: f32, count: usize) -> Option<usize> {

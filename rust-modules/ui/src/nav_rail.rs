@@ -10,23 +10,22 @@
 
 use std::ffi::CString;
 
-use crate::consts::{MARGIN_X, MARGIN_Y, scr_h};
+use crate::consts::{camera_strip, MARGIN_X, MARGIN_Y, scr_h};
 use crate::containers::tabs::StripMember;
 use crate::icons::Icon;
 use crate::{theme, Painter, Rect, Spring};
 
-pub const COLLAPSED_W: f32 = MARGIN_X;
-pub const EXPANDED_W: f32 = 480.0;
+const EXPANDED_W: f32 = 480.0;
 /// How far the page slides right with the rail fully expanded.
-pub const PUSH: f32 = EXPANDED_W - COLLAPSED_W;
+pub const PUSH: f32 = EXPANDED_W - MARGIN_X;
 const ITEM_H: f32 = 64.0;
 const PITCH: f32 = 72.0;
 const HEADER_PITCH: f32 = 48.0;
 const MARK_D: f32 = 32.0;
+const MARK_X: f32 = (MARGIN_X - MARK_D) * 0.5;
 const STAR_BOX: f32 = 48.0;
 const STAR_D: f32 = 28.0;
 const INSET: f32 = 8.0;
-const LABEL_X: f32 = COLLAPSED_W + theme::space::XS;
 const LABEL_TRACKING: f32 = 1.5;
 const K_EXPAND: f32 = 240.0;
 const K_SCROLL: f32 = 240.0;
@@ -77,9 +76,26 @@ pub struct RailItem {
     pub dim: bool,
 }
 
+fn camera_shift() -> f32 {
+    let strip = camera_strip();
+    if strip > 0.0 { strip + theme::space::XS - MARK_X } else { 0.0 }
+}
+
+pub fn collapsed_w() -> f32 {
+    MARGIN_X + camera_shift()
+}
+
+pub fn expanded_w() -> f32 {
+    collapsed_w() + PUSH
+}
+
+fn label_x() -> f32 {
+    collapsed_w() + theme::space::XS
+}
+
 /// The rail's width at expansion `e` (0 collapsed, 1 expanded).
 pub fn width(e: f32) -> f32 {
-    COLLAPSED_W + PUSH * e.clamp(0.0, 1.0)
+    collapsed_w() + PUSH * e.clamp(0.0, 1.0)
 }
 
 /// The background panel's width at expansion `e`: [`width`], short of the clearance while
@@ -109,7 +125,7 @@ fn top_count(items: &[RailItem]) -> usize {
 fn band(items: &[RailItem]) -> Rect {
     let y = MARGIN_Y + top_count(items) as f32 * PITCH + BAND_GAP;
     let bottom = scr_h() - MARGIN_Y;
-    Rect::new(0.0, y, EXPANDED_W, (bottom - y).max(0.0))
+    Rect::new(0.0, y, expanded_w(), (bottom - y).max(0.0))
 }
 
 /// Item `i`'s y inside the band's content, unscrolled.
@@ -214,7 +230,8 @@ impl RailRender {
     }
 
     fn item_rect(&self, items: &[RailItem], i: usize) -> Rect {
-        Rect::new(INSET, item_y(items, i, self.scroll.pos), width(self.expand_pos()) - 2.0 * INSET, height(&items[i]))
+        let x = camera_shift() + INSET;
+        Rect::new(x, item_y(items, i, self.scroll.pos), width(self.expand_pos()) - INSET - x, height(&items[i]))
     }
 
     /// The items as focus members, at the rects drawn this frame and clipped to where they show:
@@ -276,7 +293,7 @@ impl RailRender {
         if item.role == RailRole::Header {
             if e > 0.0 {
                 let ty = plx_gfx::text::text_vcenter_y(theme::size::CAPTION, 1, r.y + r.h * 0.6);
-                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), LABEL_X, ty, theme::size::CAPTION,
+                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), label_x(), ty, theme::size::CAPTION,
                     theme::TEXT_TERTIARY, 0, 1, LABEL_TRACKING);
             }
             p.clip_clear();
@@ -288,7 +305,7 @@ impl RailRender {
             p.alpha(dim_a).rrect(r, r.h * 0.5, r.h * 0.5, theme::ACCENT);
         }
         if is_active {
-            p.alpha(dim_a).rrect(Rect::new(0.0, r.y + 16.0, 4.0, r.h - 32.0), 2.0, 2.0, theme::ACCENT);
+            p.alpha(dim_a).rrect(Rect::new(camera_shift(), r.y + 16.0, 4.0, r.h - 32.0), 2.0, 2.0, theme::ACCENT);
         }
         let ink = if is_focused { theme::INK_ON_ACCENT }
             else if is_active { theme::TEXT_PRIMARY }
@@ -300,17 +317,17 @@ impl RailRender {
             if let RailRole::Row { star, starred } = item.role {
                 let s = star_rect(r);
                 p.clip(clip.intersect(Rect::new(0.0, 0.0, s.x, scr_h())));
-                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), LABEL_X, ty, theme::size::LABEL, ink, 0, 1, spacing);
+                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), label_x(), ty, theme::size::LABEL, ink, 0, 1, spacing);
                 p.clip(clip);
                 self.draw_star(p.alpha(e * e * dim_a), s, starred, focused == Some(star));
             } else if moving == Some(key) {
                 let s = star_rect(r);
                 p.clip(clip.intersect(Rect::new(0.0, 0.0, s.x, scr_h())));
-                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), LABEL_X, ty, theme::size::LABEL, ink, 0, 1, spacing);
+                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), label_x(), ty, theme::size::LABEL, ink, 0, 1, spacing);
                 p.clip(clip);
                 self.draw_move_mark(p.alpha(e * e * dim_a), s, ink);
             } else {
-                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), LABEL_X, ty, theme::size::LABEL, ink, 0, 1, spacing);
+                p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), label_x(), ty, theme::size::LABEL, ink, 0, 1, spacing);
             }
         }
         p.clip_clear();
@@ -339,7 +356,7 @@ impl RailRender {
     }
 
     fn draw_mark(&self, p: Painter, item: &RailItem, r: Rect, ink: [f32; 4], focused: bool) {
-        let m = Rect::new(COLLAPSED_W * 0.5 - MARK_D * 0.5, r.cy() - MARK_D * 0.5, MARK_D, MARK_D);
+        let m = Rect::new(camera_shift() + MARK_X, r.cy() - MARK_D * 0.5, MARK_D, MARK_D);
         match &item.mark {
             RailMark::Icon(icon) => {
                 let env = self.pulse.filter(|(key, _)| *key == item.key)
@@ -504,8 +521,8 @@ mod tests {
 
     #[test]
     fn the_collapsed_panel_clears_a_focused_card_but_the_expanded_one_is_flush_with_content() {
-        assert_eq!(panel_width(0.0), COLLAPSED_W - COLLAPSED_BLEED_CLEARANCE);
-        assert_eq!(panel_width(1.0), EXPANDED_W, "no content can be focused once the rail expands");
+        assert_eq!(panel_width(0.0), collapsed_w() - COLLAPSED_BLEED_CLEARANCE);
+        assert_eq!(panel_width(1.0), expanded_w(), "no content can be focused once the rail expands");
         assert!(panel_width(0.5) > panel_width(0.0) && panel_width(0.5) < panel_width(1.0));
     }
 
@@ -515,5 +532,25 @@ mod tests {
         let mut render = RailRender::new();
         settle(&mut render, &items, Some(439));
         assert!(inside_band(&render, &items, 239), "the starred row is on screen");
+    }
+
+    #[test]
+    fn the_rail_and_its_pages_clear_the_camera_only_on_a_screen_wider_than_a_tv() {
+        use plx_base::surface::with_canvas;
+        let items = rail(2);
+        for (w, h) in [(1920.0, 1080.0), (1920.0, 1200.0)] {
+            with_canvas(w, h, || {
+                assert_eq!((collapsed_w(), expanded_w(), camera_shift()), (96.0, 480.0, 0.0), "{w}x{h}");
+                assert_eq!(RailRender::new().item_rect(&items, 0), Rect::new(8.0, 54.0, 80.0, 64.0), "{w}x{h}");
+            });
+        }
+        with_canvas(2340.0, 1080.0, || {
+            let mark = camera_shift() + MARK_X;
+            assert!(mark >= camera_strip() + theme::space::XS, "a mark at {mark} is under the camera");
+            assert!(mark + MARK_D < collapsed_w(), "and still left of the page");
+            let r = RailRender::new().item_rect(&items, 0);
+            assert_eq!((r.w, r.x - camera_shift()), (80.0, INSET), "the item moves with its mark, at its own size");
+            assert_eq!(expanded_w() - collapsed_w(), PUSH, "the page still slides by exactly what the rail grows");
+        });
     }
 }

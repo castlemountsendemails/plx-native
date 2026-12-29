@@ -34,7 +34,8 @@ use plx_machine::machine::{
 };
 use plx_machine::present::Provenance;
 use plx_ui::cards::{self as ui_cards, CardSource, RowStyle, SectionFrame, Tile};
-use plx_ui::consts::{CARD_DY, CARD_H, K_SCROLL, MARGIN_X, MARGIN_Y, scr_h, scr_w, TITLE_DY, UNDER_LABEL_AIR};
+use plx_ui::consts::{CARD_DY, CARD_H, K_SCROLL, MARGIN_Y, scr_h, scr_w, TITLE_DY, UNDER_LABEL_AIR};
+use plx_ui::nav_rail::collapsed_w;
 use plx_ui::frame::Budget;
 use plx_ui::screen::{
     At, DrawFrame, ElemKind, Enter, FocusTarget, Focusable,
@@ -285,7 +286,10 @@ pub(super) fn shelf_pitch(landscape: bool, band_h: f32, expanded: f32) -> f32 {
     TITLE_DY + CARD_DY + art + ui_cards::under_band_for(band_h, expanded) + UNDER_LABEL_AIR
 }
 
-fn hub_style(landscape: bool) -> &'static RowStyle { if landscape { &RowStyle::EPISODE } else { &RowStyle::HOME } }
+static STILLS: RowStyle = RowStyle::EPISODE.beside_rail();
+static POSTERS: RowStyle = RowStyle::HOME.beside_rail();
+
+fn hub_style(landscape: bool) -> &'static RowStyle { if landscape { &STILLS } else { &POSTERS } }
 
 fn row_style(row: &Row) -> &'static RowStyle { hub_style(row.landscape) }
 
@@ -1047,8 +1051,8 @@ impl RecommendedScreen {
         let focused = cx.focus.current.filter(|key| key.entry == self.entry)
             .and_then(|key| row.elems.iter().position(|elem| *elem == key.elem));
         let x = focused.map(|col| ui_cards::scroll_into_view(row.cards.scroll(), col,
-            row.elems.len(), style.w, style.gap, scr_w() - 2.0 * MARGIN_X)).unwrap_or(row.cards.scroll());
-        ui_cards::tile_rect(col, MARGIN_X, style.w + style.gap, x,
+            row.elems.len(), style.w, style.gap, scr_w() - 2.0 * collapsed_w())).unwrap_or(row.cards.scroll());
+        ui_cards::tile_rect(col, collapsed_w(), style.w + style.gap, x,
             shelf_y(&self.target_run, index, self.scroll_target) + CARD_DY, (style.w, style.h))
             .scaled(if focused == Some(col) { style.focus_scale } else { 1.0 })
     }
@@ -1058,7 +1062,7 @@ impl RecommendedScreen {
         self.shelves.get(index)?.heading?;
         let shelf = H::section_hubs(cx).shelves().get(index)?;
         Some(plx_ui::linked_heading::LinkedHeading::heading(&shelf.title, "").total(shelf.total)
-            .bounded(scr_w() - 2.0 * MARGIN_X))
+            .bounded(scr_w() - 2.0 * collapsed_w()))
     }
 
     /// The linked heading's face, cap top where an unlinked heading's would be.
@@ -1070,7 +1074,7 @@ impl RecommendedScreen {
             At::Drawn => shelf_y(&self.run, index, self.scroll.pos) - TITLE_DY - row.cards.heading_lift(),
             At::SpringTarget => shelf_y(&self.target_run, index, self.scroll_target) - TITLE_DY,
         };
-        Some(heading.face_rect(MARGIN_X, y, f32::from(focused), &heading.measure(cx.measure)))
+        Some(heading.face_rect(collapsed_w(), y, f32::from(focused), &heading.measure(cx.measure)))
     }
 }
 
@@ -1078,8 +1082,8 @@ impl<H: LibraryLike> Focusable<H> for RecommendedScreen {
     fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         out.extend(self.header_focus(&self.header(cx)).group_spec());
         for (index, row) in self.shelves.iter().enumerate() {
-            let mut shelf = row_group(row.group, row.elems.len(), Rect::new(MARGIN_X,
-                shelf_y(&self.target_run, index, self.scroll_target) + CARD_DY, scr_w() - 2.0 * MARGIN_X, row_style(row).h), ElemKind::Card);
+            let mut shelf = row_group(row.group, row.elems.len(), Rect::new(collapsed_w(),
+                shelf_y(&self.target_run, index, self.scroll_target) + CARD_DY, scr_w() - 2.0 * collapsed_w(), row_style(row).h), ElemKind::Card);
             shelf.reachable = plx_ui::screen::AxisMask::BOTH;
             if let Some((group, elem)) = row.heading {
                 if let Some(rect) = self.heading_rect(index, cx, At::SpringTarget) {
@@ -1213,9 +1217,9 @@ impl RecommendedScreen {
                 let heading_y = origin - TITLE_DY - row.cards.heading_lift();
                 if let Some(heading) = self.heading_widget(index, f.cx) {
                     let focused = f.focus.current.is_some_and(|key| key.entry == self.entry && Some(key.elem) == row.heading_elem());
-                    heading.draw(p, MARGIN_X, heading_y, f32::from(focused), &heading.measure(f.measure), f.measure);
+                    heading.draw(p, collapsed_w(), heading_y, f32::from(focused), &heading.measure(f.measure), f.measure);
                 } else {
-                    ui_cards::draw_heading(p, &shelf.title, "", MARGIN_X, heading_y, scr_w() - 2.0 * MARGIN_X, f.measure);
+                    ui_cards::draw_heading(p, &shelf.title, "", collapsed_w(), heading_y, scr_w() - 2.0 * collapsed_w(), f.measure);
                 }
                 row.cards.paint(f, p, &self.hub_src(index, f.cx), self.shelf_frame(index));
             }
@@ -1227,7 +1231,7 @@ impl RecommendedScreen {
             }
             Readout::Empty => {
                 let caption = std::ffi::CString::new(plx_platform::i18n::msg::recommended_page_empty()).unwrap_or_default();
-                let frame = Rect::new(MARGIN_X, CONTENT_TOP + plx_ui::page_header::BLOCK_H, scr_w() - 2.0 * MARGIN_X, scr_h() - (CONTENT_TOP + plx_ui::page_header::BLOCK_H) - MARGIN_Y);
+                let frame = Rect::new(collapsed_w(), CONTENT_TOP + plx_ui::page_header::BLOCK_H, scr_w() - 2.0 * collapsed_w(), scr_h() - (CONTENT_TOP + plx_ui::page_header::BLOCK_H) - MARGIN_Y);
                 plx_ui::widgets::StatusOverlay::new(frame, &caption, plx_ui::widgets::StatusKind::Empty)
                     .phase(f.cx.tick.ms).draw_measured(&env, p, f.cx.measure);
             }

@@ -9,7 +9,7 @@
 //! the SHOW, and a show container carries no `Chapter[]`.
 #![allow(dead_code)]
 use plx_data::metadata;
-use plx_ui::consts::{MARGIN_X, scr_w};
+use plx_ui::consts::{MARGIN_X, scr_h, scr_w};
 use plx_ui::frame::Budget;
 use plx_ui::geom::IndexElem;
 use plx_machine::machine::{Cx, EntryId, FocusKey, GroupId, Host};
@@ -25,7 +25,7 @@ use std::os::raw::c_int;
 const CH_W: f32 = 288.0;
 const CH_H: f32 = 162.0; // 16:9 still
 const CH_GAP: f32 = 24.0;
-const CH_TOP: f32 = 684.0; // thumbnail top — name/time fit above the tabs (scr_h()-128)
+fn ch_top() -> f32 { scr_h() - 396.0 } // thumbnail top — name/time fit above the tabs (scr_h()-128)
 const CH_RAD: f32 = 10.0;
 /// Focus rim on the selected chapter. The card family's resting sheen ([`theme::CARD_SHEEN`] .22 /
 /// 1px) washes out over the hardware video plane the same way an unkeyed control's edge did — pure
@@ -138,7 +138,7 @@ impl ChaptersState {
                 continue; // culled off-screen (the shared cull primitive)
             }
             let focused = i as c_int == sel;
-            let card = Rect::new(x, CH_TOP, CH_W, CH_H);
+            let card = Rect::new(x, ch_top(), CH_W, CH_H);
             plx_ui::widgets::draw_card(
                 p,
                 card,
@@ -161,7 +161,7 @@ impl ChaptersState {
                 );
             }
             // name + timestamp beneath the card
-            let ty = CH_TOP + CH_H + 26.0;
+            let ty = ch_top() + CH_H + 26.0;
             let titc = if focused {
                 theme::TEXT_PRIMARY
             } else {
@@ -216,13 +216,13 @@ fn scroll_target(sel: c_int) -> f32 {
 /// (`MARGIN_X + i*(CH_W+CH_GAP)`, translated by `-scroll`, exactly as the draw's own painter
 /// cascade does), so a stop registered from it lands on the pixel the card was drawn at.
 fn card_rect(i: usize, scroll: f32) -> Rect {
-    Rect::new(MARGIN_X + i as f32 * (CH_W + CH_GAP) - scroll, CH_TOP, CH_W, CH_H)
+    Rect::new(MARGIN_X + i as f32 * (CH_W + CH_GAP) - scroll, ch_top(), CH_W, CH_H)
 }
 
 /// The strip's own clip — every card's stop is bounded to it, matching the cull test
 /// [`ChaptersState::draw`] runs per card (`plx_ui::on_axis`).
 fn strip_extent() -> Rect {
-    Rect::new(0.0, CH_TOP, scr_w(), CH_H)
+    Rect::new(0.0, ch_top(), scr_w(), CH_H)
 }
 
 fn step_index<K: IndexElem>(entry: EntryId, k: FocusKey<K>, dir: Dir, n: usize) -> Step<K> {
@@ -422,9 +422,17 @@ mod focus_tests {
     fn a_cards_rect_matches_the_draw_formula() {
         let r = card_rect(2, 40.0);
         assert_eq!(r.x, MARGIN_X + 2.0 * (CH_W + CH_GAP) - 40.0);
-        assert_eq!(r.y, CH_TOP);
+        assert_eq!(r.y, ch_top());
         assert_eq!(r.w, CH_W);
         assert_eq!(r.h, CH_H);
+    }
+
+    #[test]
+    fn the_strip_keeps_its_distance_from_the_foot_of_any_screen() {
+        use plx_base::surface::with_canvas;
+        for (w, h, want) in [(1920.0, 1080.0, 684.0), (2340.0, 1080.0, 684.0), (1920.0, 1200.0, 804.0)] {
+            with_canvas(w, h, || assert_eq!(card_rect(0, 0.0).y, want, "{w}x{h}"));
+        }
     }
 
     /// `Focusable::place`/`group_of`/`reconcile` agree with the pure helpers above through the

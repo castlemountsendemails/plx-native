@@ -54,13 +54,38 @@ static CANVAS_H_BITS: AtomicU32 = AtomicU32::new(LOGICAL_H.to_bits());
 /// shape on Android ([`recompute`]). It can change while running, so read it where it is used.
 #[inline]
 pub fn canvas_w() -> f32 {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some((w, _)) = TEST_CANVAS.with(std::cell::Cell::get) {
+        return w;
+    }
     f32::from_bits(CANVAS_W_BITS.load(Ordering::Relaxed))
 }
 
 /// [`canvas_w`]'s height.
 #[inline]
 pub fn canvas_h() -> f32 {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some((_, h)) = TEST_CANVAS.with(std::cell::Cell::get) {
+        return h;
+    }
     f32::from_bits(CANVAS_H_BITS.load(Ordering::Relaxed))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+crate::tls! {
+    static TEST_CANVAS: std::cell::Cell<Option<(f32, f32)>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub fn with_canvas<R>(w: f32, h: f32, f: impl FnOnce() -> R) -> R {
+    struct Restore(Option<(f32, f32)>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            TEST_CANVAS.with(|c| c.set(self.0));
+        }
+    }
+    let _restore = Restore(TEST_CANVAS.with(|c| c.replace(Some((w, h)))));
+    f()
 }
 
 /// The real drawable, in pixels. Starts at the logical size so any reader before [`probe`] gets

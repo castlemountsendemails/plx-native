@@ -130,7 +130,7 @@ impl CardHarness for Harness {
         self.index(elem).map(|i| c.item(i).map(|m| m.rk.clone()).unwrap_or_default()).unwrap_or_default()
     }
     fn scroll(&self) -> Option<f32> { Some(self.screen.stack.scroll()) }
-    fn columns(&self) -> Option<usize> { Some(plx_ui::cards::GRID_COLS) }
+    fn columns(&self) -> Option<usize> { Some(plx_ui::cards::grid_cols()) }
     fn landing(&mut self, l: Landing) -> Result<(), &'static str> {
         let focused = self.focus.map(|k| k.elem);
         let at = focused.and_then(|e| self.index(e)).ok_or("nothing focused")?;

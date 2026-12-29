@@ -257,7 +257,7 @@ impl CardHarness for Harness {
     fn scroll_max(&self) -> Option<f32> {
         (self.set == Set::Shelf).then(|| self.rec.shelves.first().map(|s| s.cards.style().max_scroll(self.cards().len()))).flatten()
     }
-    fn columns(&self) -> Option<usize> { (self.set == Set::Grid).then_some(super::layout::COLS) }
+    fn columns(&self) -> Option<usize> { (self.set == Set::Grid).then(|| super::layout::Layout::new(false, 0).cols()) }
     fn landing(&mut self, l: Landing) -> Result<(), &'static str> {
         let (_, at) = self.focus.and_then(|k| self.cell(k.elem)).ok_or("nothing focused")?;
         match l {

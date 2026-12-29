@@ -7,7 +7,7 @@ use super::tests::{cx, item, set, step, CollectionHost};
 use super::*;
 use plx_data::stores::collection::CollectionStore;
 use plx_machine::machine::{FocusKey, Fx};
-use plx_ui::cards::GRID_COLS;
+use plx_ui::cards::grid_cols;
 use plx_ui::screen::Step;
 use std::ops::Range;
 
@@ -144,7 +144,7 @@ fn walk(total: usize) -> (usize, usize) {
             assert!(sim.screen.page.cell_elem(i).is_some(), "painted cell {i} has no key at move {moves}");
         }
         let at = sim.index(sim.focus.unwrap()).expect("the focused card keeps an index");
-        assert_eq!(at, moves * GRID_COLS, "focus moved one row");
+        assert_eq!(at, moves * grid_cols(), "focus moved one row");
         for dir in [Dir::Up, Dir::Down, Dir::Left, Dir::Right] {
             if let Step::Move(to) = Focusable::<CollectionHost>::neighbour(&sim.screen, sim.focus.unwrap(), dir,
                 &cx(sim.store.view(), sim.focus)) {
@@ -152,7 +152,7 @@ fn walk(total: usize) -> (usize, usize) {
             }
         }
     }
-    assert_eq!(moves, (total - 1) / GRID_COLS, "the walk reached the last row");
+    assert_eq!(moves, (total - 1) / grid_cols(), "the walk reached the last row");
     (peak_cells, peak_keys)
 }
 
@@ -160,7 +160,7 @@ fn walk(total: usize) -> (usize, usize) {
 fn a_5000_member_walk_projects_and_keys_a_bounded_window() {
     let (cells_5000, keys_5000) = walk(5000);
     let (cells_1200, keys_1200) = walk(1200);
-    assert!(cells_5000 <= cells_1200 && keys_5000 <= keys_1200 + GRID_COLS,
+    assert!(cells_5000 <= cells_1200 && keys_5000 <= keys_1200 + grid_cols(),
         "bounds do not grow with the list: {cells_5000}/{keys_5000} vs {cells_1200}/{keys_1200}");
 }
 
@@ -193,7 +193,7 @@ fn focus_on_a_hole_keeps_its_slot_column_and_cell_when_its_page_lands() {
     sim.store.edit_for_test(|c| c.evict_for_test(3000..3000 + 2 * PAGE_SIZE, None, None));
     let hole = FocusKey { entry: EntryId(9), elem: hole_elem(3125) };
     sim.focus = Some(hole);
-    sim.screen.stack.jump_to(ROW_PITCH * (3125 / GRID_COLS) as f32);
+    sim.screen.stack.jump_to(ROW_PITCH * (3125 / grid_cols()) as f32);
     sim.events(ScreenEvent::FocusMoved { from: None, to: hole, by: By::Restore });
     // the frame whose tick asks for page 52 (it lands after the tick)
     sim.ms += 16;
@@ -209,7 +209,7 @@ fn focus_on_a_hole_keeps_its_slot_column_and_cell_when_its_page_lands() {
     assert_ne!(seated.elem, hole.elem, "the landed slot is seated on its member's own key");
     assert!(seated.elem < HOLE_ELEM_BASE);
     assert_eq!(sim.index(seated), Some(3125), "the same slot");
-    assert_eq!(sim.index(seated).unwrap() % GRID_COLS, 3125 % GRID_COLS, "the same column");
+    assert_eq!(sim.index(seated).unwrap() % grid_cols(), 3125 % grid_cols(), "the same column");
     let member_cell = sim.centre(seated.elem);
     assert!((member_cell.0 - hole_cell.0).abs() < 0.5 && (member_cell.1 - hole_cell.1).abs() < 0.5,
         "the same cell on screen: {hole_cell:?} then {member_cell:?}");
@@ -244,7 +244,7 @@ fn focus_survives_the_eviction_and_refetch_of_its_neighbours() {
     assert_eq!(sim.index(key), at, "the same slot");
     let after = sim.centre(key.elem);
     assert!((after.0 - cell.0).abs() < 0.5 && (after.1 - cell.1).abs() < 0.5, "the same cell: {cell:?} then {after:?}");
-    for neighbour in [2999usize, 3001, 3000 - GRID_COLS, 3000 + GRID_COLS] {
+    for neighbour in [2999usize, 3001, 3000 - grid_cols(), 3000 + grid_cols()] {
         assert!(sim.collection().item(neighbour).is_some(), "neighbour {neighbour} was read again");
         assert!(sim.screen.page.cell_elem(neighbour).is_some_and(|e| e < HOLE_ELEM_BASE), "and keyed");
     }

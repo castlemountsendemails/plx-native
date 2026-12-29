@@ -550,3 +550,16 @@ fn reconcile_reseats_a_foreign_key_on_the_first_avatar_and_a_stale_index_on_the_
     assert_eq!(at(2), 2);
     assert_eq!(at(FOOTER), FOOTER, "the footer is its own control and stays");
 }
+
+#[test]
+fn the_picker_sits_at_the_same_height_about_the_middle_of_any_screen() {
+    use plx_base::surface::with_canvas;
+    let from_middle = |w: f32, h: f32| with_canvas(w, h, || {
+        let mid = h * 0.5;
+        [row_y() - mid, footer_rect(&plx_ui::fixture::FixtureMeasure).y - mid, error_y() - mid]
+    });
+    let tv = from_middle(1920.0, 1080.0);
+    assert_eq!((tv[0], tv[1]), (384.0 - 540.0, 780.0 - 540.0));
+    assert_eq!(from_middle(1920.0, 1200.0), tv);
+    assert_eq!(from_middle(2340.0, 1080.0), tv);
+}

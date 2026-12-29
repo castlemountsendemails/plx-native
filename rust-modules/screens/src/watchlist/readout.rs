@@ -66,7 +66,7 @@ pub fn unreachable_overlay<'a>() -> StatusOverlay<'a> {
 pub fn bands(frame: Rect, measure: &dyn Measure) -> (Rect, Rect) {
     let (cap_sz, _, _) = StatusOverlay::verdict_face(StatusKind::Failed);
     let (reason_sz, _) = StatusOverlay::reason_face(StatusKind::Failed);
-    let cap = Rect::new(frame.x, StatusOverlay::FULL_ANCHOR_TOP, frame.w, measure.line_h(cap_sz));
+    let cap = Rect::new(frame.x, StatusOverlay::full_anchor_top(), frame.w, measure.line_h(cap_sz));
     let w = StatusOverlay::REASON_W.min(frame.w);
     let reason = Rect::new(frame.cx() - w * 0.5, cap.y + cap.h + theme::space::SM, w, 2.0 * measure.line_h(reason_sz));
     (cap, reason)

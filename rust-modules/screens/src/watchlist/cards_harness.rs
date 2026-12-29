@@ -334,7 +334,7 @@ impl CardHarness for Harness {
         Some(self.screen.scroll())
     }
     fn columns(&self) -> Option<usize> {
-        Some(plx_ui::cards::GRID_COLS)
+        Some(plx_ui::cards::grid_cols())
     }
     fn landing(&mut self, l: Landing) -> Result<(), &'static str> {
         let focused = self.focus.map(|k| k.elem);

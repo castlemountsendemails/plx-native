@@ -451,8 +451,8 @@ mod tests {
 
     #[test]
     fn the_rail_is_the_boards_column_at_pitch_32_starting_higher_before_it_shrinks() {
-        use super::super::layout::{RAIL_CAP_PAD, RAIL_MIN_PITCH, RAIL_PITCH, RAIL_CX};
-        assert_eq!((RAIL_PITCH, RAIL_TRACK_W, RAIL_CX), (32.0, 44.0, 1844.0));
+        use super::super::layout::{RAIL_CAP_PAD, RAIL_MIN_PITCH, RAIL_PITCH, rail_cx};
+        assert_eq!((RAIL_PITCH, RAIL_TRACK_W, rail_cx()), (32.0, 44.0, 1844.0));
         for n in [9usize, 26, 27] {
             let (y, x, h, max) = rail_geom(n);
             let pitch = rail_pitch(n);

@@ -2781,7 +2781,7 @@ impl DetailScreen {
             .is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS);
         let art = plx_ui::widgets::WashArt {
             tex: texture,
-            rect: Rect::full().cover(width, height),
+            rect: Rect::full().cover_backdrop(width, height),
             uv: plx_gfx::gfx::UV_FULL,
             tint: theme::with_a(theme::dim(theme::TINT_WHITE, 1.0 - sf * 0.55), art_alpha),
         };

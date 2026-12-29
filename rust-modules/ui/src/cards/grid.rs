@@ -16,7 +16,7 @@ use crate::card_row;
 use crate::consts::{K_SCROLL, MARGIN_X, scr_h};
 use crate::card_row::RowStyle;
 use super::pool::{self, Drawn, LetGoCards};
-use crate::poster_grid::{self, Card, Geom, GridBand, GridBands, GridPop, COLS, MAX_GRID_BANDS};
+use crate::poster_grid::{self, Card, Geom, GridBand, GridBands, GridPop, MAX_GRID_BANDS};
 use crate::screen::{
     Activate, At, AxisMask, By, DrawFrame, Dir, EdgeRule, ElemKind, GroupKind, GroupSpec, Hover, Placed, Seat, Step,
     Stop,
@@ -86,7 +86,7 @@ pub struct GridSpec {
 impl GridSpec {
     /// A grid that scrolls home when focus leaves it.
     pub fn new(top: f32, edge: f32) -> Self {
-        Self { top, edge, home_when_unfocused: true, cols: COLS, style: poster_grid::style(), left: MARGIN_X, scroll: ScrollMode::Own, landings: false, rests: false }
+        Self { top, edge, home_when_unfocused: true, cols: poster_grid::cols(), style: poster_grid::style(), left: MARGIN_X, scroll: ScrollMode::Own, landings: false, rests: false }
     }
 
     /// **A grid whose rows rest where the first row does** (the Library's rule, `poster_grid::rest_scroll`):

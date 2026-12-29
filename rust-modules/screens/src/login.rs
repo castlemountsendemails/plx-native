@@ -2939,7 +2939,7 @@ mod tests {
         assert!(has_reason, "the sign-in failure always says why");
         let overlay = readout_overlay(c"", failed.readout_kind(), Some(c""), labels, None, failed.readout_glyph());
         let verdict = overlay.verdict_band_measured(&m);
-        assert_eq!(verdict.y, StatusOverlay::FULL_ANCHOR_TOP);
+        assert_eq!(verdict.y, StatusOverlay::full_anchor_top());
         assert_eq!(overlay.action_frame_measured(&m).unwrap().y, primary.y, "the drawn row is the hit row");
         assert!(primary.y > verdict.y + verdict.h, "the row stacks under the copy");
         assert_eq!(details.y, primary.y, "Details shares the row");

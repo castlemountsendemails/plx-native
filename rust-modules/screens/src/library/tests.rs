@@ -487,7 +487,7 @@ fn a_failed_source_names_a_wrong_clock_when_key_mode_cannot_help() {
         if owner.is_empty() {
             assert!(row.y > plain_row.y, "the reason moves the row");
         }
-        assert!(row.y >= StatusOverlay::FULL_ANCHOR_TOP);
+        assert!(row.y >= StatusOverlay::full_anchor_top());
 
         keypin::key_changed(&key);
         assert!(tick(&mut page, &fixture));
@@ -588,7 +588,7 @@ fn a_failed_library_section_and_a_failed_home_share_the_verdict_and_the_row() {
         let library = page.status_overlay(&cx, &caption, reason.as_deref());
         let (lv, hv) = (library.verdict_band_measured(cx.measure), home.verdict_band_measured(cx.measure));
         assert_eq!(lv.y, hv.y, "owner={owner:?}: the verdicts share a line");
-        assert_eq!(lv.y, StatusOverlay::FULL_ANCHOR_TOP);
+        assert_eq!(lv.y, StatusOverlay::full_anchor_top());
         let lr = page.place(&RETRY, &cx, At::Drawn).unwrap().rect;
         let hr = home.action_frame_measured(cx.measure).unwrap();
         assert_eq!(lr.cx(), hr.cx(), "owner={owner:?}: one column");
@@ -1315,7 +1315,7 @@ fn the_page_glyph_and_the_header_row_never_overlap() {
     let glyph = overlay.glyph_frame().expect("the header row never costs the page its glyph");
     assert!(glyph.y >= control.y + control.h + StatusOverlay::GLYPH_CEILING_MARGIN,
         "the glyph box (top y={}) must start clear of the header row's bottom (y={})", glyph.y, control.y + control.h);
-    assert_eq!(glyph.y, StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE,
+    assert_eq!(glyph.y, StatusOverlay::full_anchor_top() - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE,
         "the glyph stands at its natural position");
     assert_eq!(glyph.h, StatusOverlay::GLYPH_SIZE, "and at its natural size");
 }

@@ -75,3 +75,12 @@ fn cards_arriving_in_the_tick_of_a_focus_change_keep_the_view_in_place() {
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
 }
+
+#[test]
+fn card_screens_keep_to_the_same_list_on_a_phone_and_a_tablet() {
+    for (w, h) in [(2340.0, 1080.0), (1920.0, 1200.0)] {
+        let matrix = plx_base::surface::with_canvas(w, h, || run_all(&table()));
+        let complaints = check_expected(&matrix, EXPECTED);
+        assert!(complaints.is_empty(), "{w}x{h}\n{}", complaints.join("\n"));
+    }
+}

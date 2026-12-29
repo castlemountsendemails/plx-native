@@ -43,7 +43,7 @@ use super::xfade::Xfade;
 use super::{icons::{self, Icon}, theme, Painter, Rect};
 
 /// Left text edge of the first item.
-pub const TEXT_X0: f32 = 96.0;
+pub fn text_x0() -> f32 { super::nav_rail::collapsed_w() }
 /// From the page's right edge to the right text edge of the last right-cluster item.
 const TEXT_RIGHT: f32 = 149.0;
 /// Right text edge of the last right-cluster item.
@@ -254,7 +254,7 @@ impl PageHeader {
         };
         let left: Vec<(Slot, f32, bool)> = self.spec.left.iter().enumerate()
             .map(|(i, it)| (Slot::Left(i), run_w(it, measure), it.focusable && !it.title)).collect();
-        let mut x = TEXT_X0;
+        let mut x = text_x0();
         for (n, &(slot, w, focusable)) in left.iter().enumerate() {
             place(slot, x, w, focusable);
             if left.get(n + 1).is_some() { x += w + GAP; }
@@ -847,8 +847,8 @@ impl HeaderFocus<'_> {
             reachable: AxisMask::VERTICAL,
             edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
             // The row's plates, so a move from the content below ranks it by x.
-            extent: Rect::new(TEXT_X0 - OVERHANG, self.layout.top() - self.scroll.1,
-                text_x1() - TEXT_X0 + 2.0 * OVERHANG, HEIGHT),
+            extent: Rect::new(text_x0() - OVERHANG, self.layout.top() - self.scroll.1,
+                text_x1() - text_x0() + 2.0 * OVERHANG, HEIGHT),
             len: self.stops.len(),
             elem: ElemKind::Control,
         })

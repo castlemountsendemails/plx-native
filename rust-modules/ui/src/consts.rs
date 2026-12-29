@@ -84,6 +84,10 @@ pub const CONTENT_Y: f32 = 200.0;
 pub const GLOW_PAD: f32 = 64.0;
 pub use plx_base::surface::{canvas_h as scr_h, canvas_w as scr_w};
 
+pub fn camera_strip() -> f32 {
+    if scr_w() > plx_base::surface::LOGICAL_W { 78.0 } else { 0.0 }
+}
+
 /// **The safe area itself** — the box every piece of REQUIRED content has to fit inside, as one
 /// value so no caller re-derives it from the two margins and gets a sign wrong.
 ///
