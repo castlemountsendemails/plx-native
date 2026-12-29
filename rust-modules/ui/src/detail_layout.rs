@@ -1,7 +1,7 @@
 //! Shared detail hero geometry, also used by the contrast and safe-area audits.
-use super::{consts::{MARGIN_X, MARGIN_Y, SCR_H}, theme, widgets};
+use super::{consts::{MARGIN_X, MARGIN_Y, scr_h}, theme, widgets};
 #[cfg(any(test, feature = "test-support"))]
-use super::{consts::SCR_W, Rect};
+use super::{consts::scr_w, Rect};
 
 pub const HERO_TEXT_W: f32 = 943.0;
 pub const TITLE_BOTTOM: f32 = 566.0;
@@ -109,17 +109,17 @@ pub fn people_top(btn_y: f32, lines: usize) -> f32 {
 
 pub fn base_scrim_a(y: f32, hero_vis: f32) -> f32 {
     0.95 * hero_vis.clamp(0.0, 1.0)
-        * ((y - widgets::HERO_BASE_SCRIM_Y0).max(0.0) / (SCR_H - widgets::HERO_BASE_SCRIM_Y0)).min(1.0)
+        * ((y - widgets::hero_base_scrim_y0()).max(0.0) / (scr_h() - widgets::hero_base_scrim_y0())).min(1.0)
 }
 
 #[cfg(any(test, feature = "test-support"))]
 pub fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
     let tall = theme::logo::COMPACT_H_MAX;
     out.push(("detail pinned compact title (tallest logo)",
-        Rect::new(MARGIN_X, COMPACT_TITLE_BOT - tall, SCR_W - 2.0 * MARGIN_X, tall)));
+        Rect::new(MARGIN_X, COMPACT_TITLE_BOT - tall, scr_w() - 2.0 * MARGIN_X, tall)));
     out.push(("detail hero text column", Rect::new(MARGIN_X, TITLE_BOTTOM - 200.0, HERO_TEXT_W, 200.0)));
-    out.push(("detail people column (right edge)", Rect::new(SCR_W - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0)));
-    out.push(("detail below-hero flow, at rest", Rect::new(MARGIN_X, TOP_MARGIN, SCR_W - 2.0 * MARGIN_X, 100.0)));
+    out.push(("detail people column (right edge)", Rect::new(scr_w() - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0)));
+    out.push(("detail below-hero flow, at rest", Rect::new(MARGIN_X, TOP_MARGIN, scr_w() - 2.0 * MARGIN_X, 100.0)));
 }
 
 #[cfg(test)]
@@ -131,9 +131,9 @@ mod tests {
     /// width bound and nothing else.
     #[test]
     fn the_facts_row_stops_short_of_the_people_column() {
-        let facts_r = SCR_W - MARGIN_X - PEOPLE_W - theme::space::SM;
+        let facts_r = scr_w() - MARGIN_X - PEOPLE_W - theme::space::SM;
         assert!(
-            facts_r < SCR_W - MARGIN_X - PEOPLE_W,
+            facts_r < scr_w() - MARGIN_X - PEOPLE_W,
             "the facts row's bound must sit LEFT of the column it is bounded against"
         );
         let measure = crate::fixture::FixtureMeasure;
@@ -262,9 +262,9 @@ mod tests {
     #[test]
     fn base_scrim_preserves_the_legacy_foot_and_clamps_inputs() {
         assert_eq!(base_scrim_a(0.0, 1.0), 0.0);
-        assert_eq!(base_scrim_a(SCR_H, 1.0), 0.95);
-        assert_eq!(base_scrim_a(SCR_H + 100.0, 2.0), 0.95);
-        assert_eq!(base_scrim_a(SCR_H, -1.0), 0.0);
+        assert_eq!(base_scrim_a(scr_h(), 1.0), 0.95);
+        assert_eq!(base_scrim_a(scr_h() + 100.0, 2.0), 0.95);
+        assert_eq!(base_scrim_a(scr_h(), -1.0), 0.0);
     }
 
     #[test]
@@ -279,7 +279,7 @@ mod tests {
                 Rect::new(
                     MARGIN_X,
                     COMPACT_TITLE_BOT - theme::logo::COMPACT_H_MAX,
-                    SCR_W - 2.0 * MARGIN_X,
+                    scr_w() - 2.0 * MARGIN_X,
                     theme::logo::COMPACT_H_MAX,
                 ),
             ),
@@ -289,11 +289,11 @@ mod tests {
             ),
             (
                 "detail people column (right edge)",
-                Rect::new(SCR_W - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0),
+                Rect::new(scr_w() - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0),
             ),
             (
                 "detail below-hero flow, at rest",
-                Rect::new(MARGIN_X, TOP_MARGIN, SCR_W - 2.0 * MARGIN_X, 100.0),
+                Rect::new(MARGIN_X, TOP_MARGIN, scr_w() - 2.0 * MARGIN_X, 100.0),
             ),
         ];
         for (got, want) in got.iter().zip(want.iter()) {

@@ -1,5 +1,5 @@
 //! [`Grid`] — the poster grid with a collapsing caption band under the focused row: six
-//! `poster_grid::STYLE` columns by default, any column count / style / left edge through
+//! `poster_grid::style` columns by default, any column count / style / left edge through
 //! [`GridSpec`] (`poster_grid`'s `_in` functions are its geometry). The Collection page is its first
 //! adopter; [`ScrollMode::External`] serves a grid inside a document another owner scrolls.
 //!
@@ -13,10 +13,10 @@ use plx_machine::present::{PresentEvent, Provenance};
 use super::landing::{Landing, Occupancy, Scene};
 use super::{CardEvent, CardSource, Landed, Retry, Seen, Tile};
 use crate::card_row;
-use crate::consts::{K_SCROLL, MARGIN_X, SCR_H};
+use crate::consts::{K_SCROLL, MARGIN_X, scr_h};
 use crate::card_row::RowStyle;
 use super::pool::{self, Drawn, LetGoCards};
-use crate::poster_grid::{self, Card, Geom, GridBand, GridBands, GridPop, COLS, MAX_GRID_BANDS, STYLE};
+use crate::poster_grid::{self, Card, Geom, GridBand, GridBands, GridPop, COLS, MAX_GRID_BANDS};
 use crate::screen::{
     Activate, At, AxisMask, By, DrawFrame, Dir, EdgeRule, ElemKind, GroupKind, GroupSpec, Hover, Placed, Seat, Step,
     Stop,
@@ -55,7 +55,7 @@ pub enum ScrollMode {
 }
 
 /// The grid's geometry and scroll policy. [`GridSpec::new`] is the Collection page's six columns
-/// of `poster_grid::STYLE` from `MARGIN_X`; [`columns`](Self::columns) and
+/// of `poster_grid::style` from `MARGIN_X`; [`columns`](Self::columns) and
 /// [`external`](Self::external) generalise it.
 #[derive(Clone, Copy)]
 pub struct GridSpec {
@@ -85,8 +85,8 @@ pub struct GridSpec {
 
 impl GridSpec {
     /// A grid that scrolls home when focus leaves it.
-    pub const fn new(top: f32, edge: f32) -> Self {
-        Self { top, edge, home_when_unfocused: true, cols: COLS, style: STYLE, left: MARGIN_X, scroll: ScrollMode::Own, landings: false, rests: false }
+    pub fn new(top: f32, edge: f32) -> Self {
+        Self { top, edge, home_when_unfocused: true, cols: COLS, style: poster_grid::style(), left: MARGIN_X, scroll: ScrollMode::Own, landings: false, rests: false }
     }
 
     /// **A grid whose rows rest where the first row does** (the Library's rule, `poster_grid::rest_scroll`):
@@ -96,7 +96,7 @@ impl GridSpec {
     /// calls with its own end), so this is a [`ScrollMode::External`] grid's rule. Rows above the
     /// rested one stay drawn, under the page's chrome, as on the Library: nothing is culled that
     /// the screen still shows, so the edge is the screen's top (0).
-    pub const fn resting(top: f32) -> Self {
+    pub fn resting(top: f32) -> Self {
         Self { rests: true, ..Self::new(top, 0.0) }
     }
 
@@ -468,7 +468,7 @@ impl Grid {
             let r = poster_grid::cell_in_for(band_h, &geom, i, top, 0.0, &bands);
             (r.x, r.y)
         };
-        let on = |_: f32, y: f32| crate::on_axis(y - scroll, h, SCR_H, 0.0);
+        let on = |_: f32, y: f32| crate::on_axis(y - scroll, h, scr_h(), 0.0);
         // the layout the last frame drew: the caption band may have settled on another row since
         let drawn = self.bands_was.take();
         let was = |i: usize| {
@@ -517,7 +517,7 @@ impl Grid {
     fn want<H: Host, S: CardSource<H>>(&mut self, cx: &Cx<'_, H>, src: &S) -> Option<CardEvent<H::Elem>> {
         let pitch = self.spec.geom().pitch();
         let cols = self.spec.cols;
-        let window = ((self.scroll.pos + SCR_H - self.spec.top) / pitch).ceil().max(0.0) as usize * cols;
+        let window = ((self.scroll.pos + scr_h() - self.spec.top) / pitch).ceil().max(0.0) as usize * cols;
         let first = ((self.scroll.pos - self.spec.top) / pitch).floor().max(0.0) as usize * cols;
         let at = super::focused_index(&cx.focus, self.entry, src);
         let focus = at.map_or(0, |i| i + 1 + self.ahead);
@@ -765,7 +765,7 @@ impl Grid {
             At::Drawn => self.drawn_rect(pool::let_go_cards(&self.pop, src), cx, src, i, &bands),
             At::SpringTarget => cell.scaled(if focus == Some(i) { self.spec.style.focus_scale } else { 1.0 }),
         };
-        Some(Placed { rect, rest_rect: cell.scaled(self.spec.style.focus_scale), clip: Rect::FULL, index: Some(i as u32) })
+        Some(Placed { rect, rest_rect: cell.scaled(self.spec.style.focus_scale), clip: Rect::full(), index: Some(i as u32) })
     }
 
     /// Card `i` as it is DRAWN now: its slot (a landing's slide folded in) scaled by its live pop
@@ -905,7 +905,7 @@ impl Grid {
                 key: FocusKey { entry: self.entry, elem: src.elem(i) },
                 rect: cell.scaled(s),
                 rest_rect: cell.scaled(self.spec.style.focus_scale),
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 hover: Hover::Focus,
                 activate: Activate::Press,
             });

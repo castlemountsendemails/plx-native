@@ -271,7 +271,7 @@ mod real_draw {
                 let i = self.at(elem).unwrap();
                 let slot = ui_cards::tile_rect(i, style.margin_x, self.pitch(), self.shelf().scroll(), 0.0,
                     (style.w, style.h));
-                plx_ui::on_axis(slot.x, style.w, plx_ui::consts::SCR_W, 0.0)
+                plx_ui::on_axis(slot.x, style.w, plx_ui::consts::scr_w(), 0.0)
             }).collect()
         }
 

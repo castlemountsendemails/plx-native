@@ -1425,7 +1425,7 @@ impl TableView {
         // the screen instead ([`Self::draw_page`]). A `ClipScope`, so it intersects with an
         // enclosing panel clip and restores it when this fn returns.
         let clip = if page {
-            Rect::new(frame.x, frame.y, frame.w, (crate::consts::SCR_H - frame.y).max(frame.h))
+            Rect::new(frame.x, frame.y, frame.w, (crate::consts::scr_h() - frame.y).max(frame.h))
         } else {
             frame
         };
@@ -2604,7 +2604,7 @@ mod tests {
         assert!(panel.iter().all(|&y| y < frame.h), "a panel is cut at its frame");
         assert!(page.iter().any(|&y| y >= frame.h), "a page keeps drawing rows below its frame");
         // a row that STARTS on screen is drawn (and scissored at the edge); one that starts past it is culled
-        assert!(page.iter().all(|&y| y < crate::consts::SCR_H + ROW_H), "rows past the screen's bottom edge are culled");
+        assert!(page.iter().all(|&y| y < crate::consts::scr_h() + ROW_H), "rows past the screen's bottom edge are culled");
     }
 
     /// **The top edge dissolves; whatever rests at the top never does.** The first section label,

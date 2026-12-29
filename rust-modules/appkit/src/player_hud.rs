@@ -8,13 +8,13 @@ use plx_gfx::gfx::{delete_tex, upload_rgba};
 use plx_machine::machine::Measure;
 // The caption's look (face, pitch, wrap, lift, anchors) is one definition, media's `text_style`,
 // shared with the synthesized ASS header (plan `libass-text-subs` §2.5, PR 5a).
-pub use plx_media::player::text_style::CAPSULE_BOTTOM_Y;
+pub use plx_media::player::text_style::capsule_bottom_y;
 use plx_media::player::text_style::{
-    position_lift, size_scale, wrap_width, CAPTION_ANCHOR_LINES, CAPTION_FACE, CAPTION_FLOOR_Y,
-    CAPTION_LINE_PITCH, CAPTION_TEXT_INSET, HUD_CONTROLS_TOP_Y, SUB_BASE_Y, SUB_CEIL_Y,
+    position_lift, size_scale, wrap_width, CAPTION_ANCHOR_LINES, CAPTION_FACE, caption_floor_y,
+    CAPTION_LINE_PITCH, CAPTION_TEXT_INSET, hud_controls_top_y, sub_base_y, sub_ceil_y,
 };
 use crate::knob_spring::KnobSpring;
-use plx_ui::consts::{SCR_H, SCR_W};
+use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::theme;
 use plx_ui::widgets::{
     ControlGround, Spinner, StatusKind, StatusOverlay, TabPill, TransportButton,
@@ -156,13 +156,13 @@ fn caption_geometry_for(
     hud_up: bool,
 ) -> (f32, f32, f32) {
     let scale = size_scale(size);
-    let baseline = (if hud_up { SUB_CEIL_Y } else { SUB_BASE_Y }) - position_lift(position);
-    let floor = if hud_up { SUB_CEIL_Y } else { CAPTION_FLOOR_Y };
+    let baseline = (if hud_up { sub_ceil_y() } else { sub_base_y() }) - position_lift(position);
+    let floor = if hud_up { sub_ceil_y() } else { caption_floor_y() };
     (scale, baseline, floor)
 }
 
 fn draw_caption_block(lines: &[String], lay: &CaptionLayout) {
-    let cx = SCR_W * 0.5;
+    let cx = scr_w() * 0.5;
     let ink = subtitle_ink(); // white unless the viewer picked a dimmer tone (track menu)
     let outline = theme::scrim_black(0.85);
     let p = Painter::root();
@@ -279,8 +279,8 @@ fn subtitle_ink_for(tone: plx_plex::plex::session::SubtitleTone) -> [f32; 4] {
 /// Deliberately NOT snapped to whole pixels: this is scaled content, and the crispness contract
 /// (`docs/agent-reference.md`) snaps 1:1-texel content only.
 fn sub_screen_rect(r: (i32, i32, i32, i32), cw: i32, ch: i32) -> Rect {
-    let sx = if cw > 0 { SCR_W / cw as f32 } else { 1.0 };
-    let sy = if ch > 0 { SCR_H / ch as f32 } else { 1.0 };
+    let sx = if cw > 0 { scr_w() / cw as f32 } else { 1.0 };
+    let sy = if ch > 0 { scr_h() / ch as f32 } else { 1.0 };
     Rect::new(
         r.0 as f32 * sx,
         r.1 as f32 * sy,
@@ -311,12 +311,12 @@ fn hud_lift<I: Iterator<Item = Rect>>(rects: I, hud_up: bool) -> f32 {
     if top > bottom {
         return 0.0; // nothing overhangs
     }
-    (bottom - SUB_CEIL_Y).max(0.0).min(top.max(0.0))
+    (bottom - sub_ceil_y()).max(0.0).min(top.max(0.0))
 }
 
 /// Does this rect reach below the transport ceiling? Only such rects take the lift.
 fn overhangs(r: Rect) -> bool {
-    r.y + r.h > SUB_CEIL_Y
+    r.y + r.h > sub_ceil_y()
 }
 
 /// Client-rendered IMAGE subtitles (PGS/VobSub): composite the active decoded display set over
@@ -466,14 +466,14 @@ impl SubtitleBitmaps {
 // scrubber (and title, and the bottom tab pills) left margin — the app's own, not a second copy of
 // it: this was a literal 90 and so stayed put when `MARGIN_X` moved to the overscan-safe 96
 const SB_X: f32 = plx_ui::consts::MARGIN_X;
-pub const fn sb_w() -> f32 {
-    SCR_W - 2.0 * SB_X
+pub fn sb_w() -> f32 {
+    scr_w() - 2.0 * SB_X
 }
-const SB_Y: f32 = SCR_H - 198.0;
+fn sb_y() -> f32 { scr_h() - 198.0 }
 const SB_H: f32 = 8.0;
 const BTN_S: f32 = 64.0; // right-side control button size (mockup ≈ 68)
 const BTN_GAP: f32 = 22.0;
-const BTN_Y: f32 = HUD_CONTROLS_TOP_Y;
+fn btn_y() -> f32 { hud_controls_top_y() }
 
 // The control row, exported for `skip_pill` — while a marker is under the playhead the Skip button
 // STANDS IN for the two discs, and it has to land on exactly their row and right edge or the
@@ -481,13 +481,13 @@ const BTN_Y: f32 = HUD_CONTROLS_TOP_Y;
 /// control-row height (one disc's diameter)
 pub const CTRL_H: f32 = BTN_S;
 /// control-row top
-pub const CTRL_Y: f32 = BTN_Y;
+pub fn ctrl_y() -> f32 { btn_y() }
 /// control-row right edge — the app's side margin, matching the track-menu panel.
 ///
 /// The mock's `right: 80` put the Subtitles/Audio/`…` discs 16px past the 5% overscan frame, and the
 /// track and `…` panels were aligned to the same 80 (`track_menu`/`more_menu`). All three moved onto
 /// `MARGIN_X` together on 2026-08-23 — they are one right edge by design, so they take one number.
-pub const CTRL_RIGHT: f32 = SCR_W - plx_ui::consts::MARGIN_X;
+pub fn ctrl_right() -> f32 { scr_w() - plx_ui::consts::MARGIN_X }
 /// how many control discs the row holds: Subtitles, Audio, More
 const BTN_N: i32 = 3;
 
@@ -674,7 +674,7 @@ pub fn ctrl_slot(row: &mut TransportRow, label: &str, measure: &dyn plx_machine:
             measured
         }
     };
-    Rect::new(CTRL_RIGHT - w, CTRL_Y, w, CTRL_H)
+    Rect::new(ctrl_right() - w, ctrl_y(), w, CTRL_H)
 }
 
 /// [`ctrl_slot`]'s width without writing the memo — the cached width when the draw has measured
@@ -757,7 +757,7 @@ impl ControlSlot {
             ControlSlot::Discs => disc_hit_rect(idx),
             ControlSlot::Skip(pr) => {
                 let w = ctrl_slot_w(row, pr.label(), measure);
-                Rect::new(CTRL_RIGHT - w, CTRL_Y, w, CTRL_H)
+                Rect::new(ctrl_right() - w, ctrl_y(), w, CTRL_H)
             }
             ControlSlot::UpNext(_) => {
                 let l = crate::up_next::layout_peek(row, measure);
@@ -1052,13 +1052,13 @@ pub fn transport_mark(
 ///
 /// It is deliberately NOT carved down to dodge the transport. The block [`StatusOverlay`] builds is
 /// only ~91 px tall, so centred on the panel it spans y≈482…573 — clear of the scrim's top edge at
-/// `SCR_H - SCRIM_H` (610) and of the transport's highest ink (the Up Next still at ≈597). The
-/// carve-out this replaces (`SCR_H - 340`) centred it at y=370, visibly high, and bought nothing:
+/// `scr_h() - SCRIM_H` (610) and of the transport's highest ink (the Up Next still at ≈597). The
+/// carve-out this replaces (`scr_h() - 340`) centred it at y=370, visibly high, and bought nothing:
 /// at 370 the block was already 200 px above a scrim that is fully TRANSPARENT at its top edge
 /// anyway. Every "sit above the transport" framing pushes it UP — the un-scrimmed band's own centre
 /// is 305 — which is the opposite of the fix the report asked for.
 fn readout_frame() -> Rect {
-    Rect::FULL
+    Rect::full()
 }
 
 /// The load / seek / failure read-out. Drawn EVERY player frame, independent of the transport's
@@ -1121,7 +1121,7 @@ const PLEX_PASS: &str = "Plex Pass";
 /// bottom margin band's upper edge, clear of the row by construction, and
 /// `the_diagnostics_footer_sits_below_the_row_inside_the_safe_bottom_band` fails if a taller row or
 /// note ever meets it.
-const FOOTER_TOP: f32 = SCR_H - plx_ui::consts::MARGIN_Y - theme::space::XL;
+fn footer_top() -> f32 { scr_h() - plx_ui::consts::MARGIN_Y - theme::space::XL }
 
 /// Everything the failure read-out draws, resolved once from the live failure. The draw, the
 /// pointer stops and the key ladder all build it the same way, so the row a click lands on is the
@@ -1241,7 +1241,7 @@ impl FailureReadout {
     }
 
     fn overlay(&self, labels: &[&'static std::ffi::CStr], focus: Option<usize>) -> StatusOverlay<'_> {
-        StatusOverlay::new(Rect::FULL, plx_platform::i18n::msg::widgets_status_failed_c(), StatusKind::Failed)
+        StatusOverlay::new(Rect::full(), plx_platform::i18n::msg::widgets_status_failed_c(), StatusKind::Failed)
             .page(self.glyph)
             .reason(&self.reason)
             .row(labels)
@@ -1268,7 +1268,7 @@ impl FailureReadout {
             .max_lines(1)
             // the full safe width, not the reason's: the failure code is the line's LAST field
             // and the one support needs, so it must not be the part an ellipsis eats
-            .draw(p, Rect::new(plx_ui::consts::MARGIN_X, FOOTER_TOP, SCR_W - 2.0 * plx_ui::consts::MARGIN_X, 0.0));
+            .draw(p, Rect::new(plx_ui::consts::MARGIN_X, footer_top(), scr_w() - 2.0 * plx_ui::consts::MARGIN_X, 0.0));
     }
 }
 
@@ -1301,12 +1301,12 @@ pub const ELEM_FAILURE_END: u32 = ELEM_FAILURE_BASE + plx_ui::widgets::STATUS_RO
 /// every control over the band outranks it (issue #162); it was `scrub_hit`'s own rectangle until phase 12 made
 /// the hit map the one thing that tests it.
 pub fn scrub_hit_rect() -> Rect {
-    Rect::new(SB_X, SCR_H - 270.0, sb_w(), 160.0)
+    Rect::new(SB_X, scr_h() - 270.0, sb_w(), 160.0)
 }
 
 /// One disc's rect — [`icon_hit`]'s own per-button geometry, exposed for registration.
 pub fn disc_hit_rect(idx: i32) -> Rect {
-    Rect::new(btn_x(idx), BTN_Y, BTN_S, BTN_S)
+    Rect::new(btn_x(idx), btn_y(), BTN_S, BTN_S)
 }
 
 /// **The control row's band at its floor width** ([`CTRL_ROW_W`]) — the row GROUP's extent only.
@@ -1317,7 +1317,7 @@ pub fn disc_hit_rect(idx: i32) -> Rect {
 /// left *Watch Credits* (drawn left of it) unclickable and made a click on *Next Episode* land on
 /// item 0, *Watch Credits* (issue #162's audit).
 pub fn ctrl_row_hit_rect() -> Rect {
-    Rect::new(CTRL_RIGHT - CTRL_ROW_W, CTRL_Y, CTRL_ROW_W, CTRL_H)
+    Rect::new(ctrl_right() - CTRL_ROW_W, ctrl_y(), CTRL_ROW_W, CTRL_H)
 }
 
 /// One bottom tab's rect, matching the left-to-right layout [`draw_hud`] lays the pills out with.
@@ -1325,7 +1325,7 @@ pub fn tab_hit_rect(idx: i32, has_chapters: bool, measure: &dyn plx_machine::mac
     let tabs: &[&str] = if has_chapters { &[plx_platform::i18n::msg::widgets_player_info(), plx_platform::i18n::msg::widgets_player_chapters()] } else { &[plx_platform::i18n::msg::widgets_player_info()] };
     let label = *tabs.get(idx as usize)?;
     let ph = BTN_S;
-    let py = (SB_Y + SCR_H) * 0.5 - ph * 0.5;
+    let py = (sb_y() + scr_h()) * 0.5 - ph * 0.5;
     let mut px = SB_X;
     for (i, l) in tabs.iter().enumerate() {
         let pw = TabPill::width_measured(l, theme::size::BODY, measure);
@@ -1370,17 +1370,17 @@ fn draw_failed_readout(
     // black by the time an error is up" is usually true and not always — `busy_surface` resolves
     // Error to Failed for BOTH values of `seen_frame`, i.e. a mid-playback failure over a held
     // frame is a state the code contemplates.
-    p.rrect(Rect::FULL, 0.0, 0.0, theme::scrim_black(1.0));
+    p.rrect(Rect::full(), 0.0, 0.0, theme::scrim_black(1.0));
     FailureReadout::now(ps).draw(p, focus, measure);
 }
 
 /// x of control button `idx`, left to right: 0 = Subtitles, 1 = Audio, 2 = More.
 ///
-/// The row is RIGHT-anchored — the LAST disc's edge is `CTRL_RIGHT` — so adding a button pushes
+/// The row is RIGHT-anchored — the LAST disc's edge is `ctrl_right()` — so adding a button pushes
 /// the existing ones left instead of moving the row's right margin, which is what keeps the discs
 /// and every stand-in (`ctrl_slot`) sharing one edge.
 fn btn_x(idx: i32) -> f32 {
-    CTRL_RIGHT - BTN_S - (BTN_N - 1 - idx) as f32 * (BTN_S + BTN_GAP)
+    ctrl_right() - BTN_S - (BTN_N - 1 - idx) as f32 * (BTN_S + BTN_GAP)
 }
 
 /// which control button a pointer at (cx,cy) is over: 0 = Subtitles, 1 = Audio, 2 = More, or None.
@@ -1389,7 +1389,7 @@ fn btn_x(idx: i32) -> f32 {
 /// `slot` is passed in rather than re-derived: while a stand-in owns the row the discs are not on
 /// screen, and a click in that band must not open a track menu the user cannot see.
 pub fn icon_hit(slot: ControlSlot, cx: f32, cy: f32) -> Option<i32> {
-    if !slot.is_discs() || cy < BTN_Y || cy > BTN_Y + BTN_S {
+    if !slot.is_discs() || cy < btn_y() || cy > btn_y() + BTN_S {
         return None;
     }
     (0..BTN_N).find(|&idx| {
@@ -1557,7 +1557,7 @@ pub fn scrub_clamp_target(ns: i64, duration_ns: i64) -> i64 {
 /// panel bottom, [`SCRIM_H`] tall. Drawn under every transport, the player's and the trailer's.
 pub fn draw_scrim(p: Painter) {
     p.rect(
-        Rect::new(0.0, SCR_H - SCRIM_H, SCR_W, SCRIM_H),
+        Rect::new(0.0, scr_h() - SCRIM_H, scr_w(), SCRIM_H),
         0.0,
         theme::scrim_black(0.0),
         theme::scrim_black(0.86),
@@ -1587,7 +1587,7 @@ pub fn draw_title(p: Painter, kicker: Kicker, title: *const std::os::raw::c_char
     p.text(
         text,
         SB_X,
-        SCR_H - 312.0,
+        scr_h() - 312.0,
         theme::size::CAPTION,
         ink,
         0,
@@ -1596,7 +1596,7 @@ pub fn draw_title(p: Painter, kicker: Kicker, title: *const std::os::raw::c_char
     p.text(
         title,
         SB_X,
-        SCR_H - 278.0,
+        scr_h() - 278.0,
         HUD_TITLE_SZ,
         theme::TEXT_PRIMARY,
         0,
@@ -1689,7 +1689,7 @@ pub fn draw_playbar(p: Painter, bar: Playbar, measure: &dyn plx_machine::machine
     let track = theme::RAIL_TRACK;
     let sx = SB_X;
     let sw = sb_w();
-    let sy = SB_Y;
+    let sy = sb_y();
     let sh = SB_H;
     let dispos = bar.pos_ns;
     let dur = bar.dur_ns;
@@ -1948,7 +1948,7 @@ pub fn draw_hud(
                 ControlSlot::Discs => {
                     for i in 0..BTN_N {
                         let pop = row.scale(i);
-                        TransportButton::new(i, Rect::new(btn_x(i), BTN_Y, BTN_S, BTN_S))
+                        TransportButton::new(i, Rect::new(btn_x(i), btn_y(), BTN_S, BTN_S))
                             .focused(focus == 1 && btn == i)
                             // The whole control row stands on the VIDEO PLANE — see `ControlGround`. It is
                             // the HUD's own bottom ramp (drawn at the top of this function) that makes the
@@ -1978,9 +1978,9 @@ pub fn draw_hud(
         &[plx_platform::i18n::msg::widgets_player_info()]
     };
     // tabs match the transport control buttons' height (BTN_S), centred vertically between the
-    // play bar (scrubber, at SB_Y) and the bottom edge of the screen
+    // play bar (scrubber, at sb_y()) and the bottom edge of the screen
     let ph = BTN_S; // = 64, same as the Subtitles/Audio buttons
-    let py = (SB_Y + SCR_H) * 0.5 - ph * 0.5;
+    let py = (sb_y() + scr_h()) * 0.5 - ph * 0.5;
     let mut px = SB_X;
     for (i, label) in tabs.iter().enumerate().filter(|_| chrome) {
         let (focused, selected) = hud_tab_state(transport, focus, tab, i as i32);
@@ -2043,13 +2043,13 @@ fn draw_scrub_preview(p: Painter, ps: &plx_media::route::PlaybackSession, row: &
         (otex != 0 && oh > 0.0 && ((ow / oh) - (tw / th)).abs() < 0.01).then_some((otex, t))
     });
     let (w, _) = card_size(tw, th);
-    let rest = card_rect(sh.knob_x, SB_X, sb_w(), SB_Y, w);
-    let r = scaled_about(rest, sh.knob_x, SB_Y + SB_H * 0.5, sh.scale);
+    let rest = card_rect(sh.knob_x, SB_X, sb_w(), sb_y(), w);
+    let r = scaled_about(rest, sh.knob_x, sb_y() + SB_H * 0.5, sh.scale);
     draw(p.alpha(sh.alpha), r, tex, tw, th, prev);
 }
 
 /// **The transport's outermost drawn chrome, for the overscan audit**
-/// ([`plx_ui::consts::SAFE`]). Private geometry, so the rects are built where they are drawn
+/// ([`plx_ui::consts::safe()`]). Private geometry, so the rects are built where they are drawn
 /// rather than restated in the module that grades them.
 ///
 /// The bottom tab row is measured at its widest — `Info` + `Chapters`, the pair an item with
@@ -2059,16 +2059,16 @@ fn draw_scrub_preview(p: Painter, ps: &plx_media::route::PlaybackSession, row: &
 /// the audit is about here is the row's left edge and its BOTTOM, and both are font-independent.
 #[cfg(any(test, feature = "test-support"))]
 pub fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
-    out.push(("player scrubber", Rect::new(SB_X, SB_Y, sb_w(), SB_H)));
+    out.push(("player scrubber", Rect::new(SB_X, sb_y(), sb_w(), SB_H)));
     out.push((
         "player control row",
-        Rect::new(CTRL_RIGHT - CTRL_ROW_W, CTRL_Y, CTRL_ROW_W, CTRL_H),
+        Rect::new(ctrl_right() - CTRL_ROW_W, ctrl_y(), CTRL_ROW_W, CTRL_H),
     ));
-    let py = (SB_Y + SCR_H) * 0.5 - BTN_S * 0.5;
+    let py = (sb_y() + scr_h()) * 0.5 - BTN_S * 0.5;
     out.push(("player bottom tab row", Rect::new(SB_X, py, 0.0, BTN_S)));
     out.push((
         "player title / elapsed clock",
-        Rect::new(SB_X, SCR_H - 312.0, 0.0, 0.0),
+        Rect::new(SB_X, scr_h() - 312.0, 0.0, 0.0),
     ));
 }
 
@@ -2225,7 +2225,7 @@ mod tests {
     /// half-wired control this file's `ControlSlot` note exists to prevent.
     #[test]
     fn every_disc_hit_tests_back_to_itself() {
-        let cy = BTN_Y + BTN_S * 0.5;
+        let cy = btn_y() + BTN_S * 0.5;
         for i in 0..BTN_N {
             let cx = btn_x(i) + BTN_S * 0.5;
             assert_eq!(
@@ -2237,14 +2237,14 @@ mod tests {
     }
 
     /// The row is right-anchored and does not overlap itself: the LAST disc ends exactly at
-    /// `CTRL_RIGHT`, each disc sits a full `BTN_GAP` clear of its neighbour, and the whole span is
+    /// `ctrl_right()`, each disc sits a full `BTN_GAP` clear of its neighbour, and the whole span is
     /// `CTRL_ROW_W` — which is the floor `ctrl_slot` gives a stand-in, so a drifting span would
     /// silently let the Skip pill shrink the row.
     #[test]
     fn the_disc_row_is_right_anchored_and_spans_ctrl_row_w() {
         assert_eq!(
             btn_x(BTN_N - 1) + BTN_S,
-            CTRL_RIGHT,
+            ctrl_right(),
             "last disc must end at the row's edge"
         );
         for i in 1..BTN_N {
@@ -2255,7 +2255,7 @@ mod tests {
             );
         }
         assert_eq!(
-            CTRL_RIGHT - btn_x(0),
+            ctrl_right() - btn_x(0),
             CTRL_ROW_W,
             "drawn span vs the stand-in floor"
         );
@@ -2266,14 +2266,14 @@ mod tests {
     /// menu from a press on empty chrome.
     #[test]
     fn gaps_and_the_row_ends_belong_to_no_disc() {
-        let cy = BTN_Y + BTN_S * 0.5;
+        let cy = btn_y() + BTN_S * 0.5;
         assert_eq!(
             icon_hit(ControlSlot::Discs, btn_x(0) - 1.0, cy),
             None,
             "left of the row"
         );
         assert_eq!(
-            icon_hit(ControlSlot::Discs, CTRL_RIGHT + 1.0, cy),
+            icon_hit(ControlSlot::Discs, ctrl_right() + 1.0, cy),
             None,
             "right of the row"
         );
@@ -2288,12 +2288,12 @@ mod tests {
         // and the band itself is bounded vertically
         let cx = btn_x(0) + BTN_S * 0.5;
         assert_eq!(
-            icon_hit(ControlSlot::Discs, cx, BTN_Y - 1.0),
+            icon_hit(ControlSlot::Discs, cx, btn_y() - 1.0),
             None,
             "above the row"
         );
         assert_eq!(
-            icon_hit(ControlSlot::Discs, cx, BTN_Y + BTN_S + 1.0),
+            icon_hit(ControlSlot::Discs, cx, btn_y() + BTN_S + 1.0),
             None,
             "below the row"
         );
@@ -2303,7 +2303,7 @@ mod tests {
     /// report a disc — the rule `icon_hit`'s `slot` parameter exists for.
     #[test]
     fn a_stand_in_owning_the_row_hides_every_disc_from_the_hit_test() {
-        let cy = BTN_Y + BTN_S * 0.5;
+        let cy = btn_y() + BTN_S * 0.5;
         let slot = slot_for(Some(marker(MarkerKind::Intro, false)), false, NextEpisodeMode::Countdown);
         for i in 0..BTN_N {
             assert_eq!(
@@ -2513,7 +2513,7 @@ mod tests {
         let r = sub_screen_rect((180, 240, 360, 48), 720, 480);
         assert_rect(r, 480.0, 540.0, 960.0, 108.0);
         assert!(
-            close(r.x + r.w * 0.5, SCR_W * 0.5),
+            close(r.x + r.w * 0.5, scr_w() * 0.5),
             "a canvas-centred rect stays centred"
         );
     }
@@ -2567,7 +2567,7 @@ mod tests {
         // transport up: a bottom-anchored cue rises exactly its overhang, landing ON the ceiling
         let lift = hud_lift([dialogue].into_iter(), true);
         assert!(
-            close(1035.0 - lift, SUB_CEIL_Y),
+            close(1035.0 - lift, sub_ceil_y()),
             "lifted bottom should sit at the ceiling"
         );
         // a sign at the top of frame already clears it and must stay put
@@ -2576,12 +2576,12 @@ mod tests {
         assert!(!overhangs(sign) && overhangs(dialogue));
         // a set too tall to lift is clamped instead of being pushed off the top of the screen
         assert_eq!(
-            hud_lift([Rect::new(0.0, 0.0, 1920.0, SCR_H)].into_iter(), true),
+            hud_lift([Rect::new(0.0, 0.0, 1920.0, scr_h())].into_iter(), true),
             0.0
         );
         assert_eq!(
             hud_lift(
-                [Rect::new(0.0, 50.0, 1920.0, SCR_H - 50.0)].into_iter(),
+                [Rect::new(0.0, 50.0, 1920.0, scr_h() - 50.0)].into_iter(),
                 true
             ),
             50.0
@@ -2598,11 +2598,11 @@ mod tests {
         let dialogue = Rect::new(300.0, 900.0, 1320.0, 135.0);
         let lift = hud_lift([sign, dialogue].into_iter(), true);
         assert!(
-            close(lift, 1035.0 - SUB_CEIL_Y),
+            close(lift, 1035.0 - sub_ceil_y()),
             "the sign's top must not clamp the lift"
         );
         assert!(
-            close(dialogue.y + dialogue.h - lift, SUB_CEIL_Y),
+            close(dialogue.y + dialogue.h - lift, sub_ceil_y()),
             "dialogue clears the transport"
         );
         assert!(!overhangs(sign), "and the sign is not shifted at all");
@@ -2612,7 +2612,7 @@ mod tests {
         let l2 = Rect::new(300.0, 960.0, 1320.0, 50.0); // bottom 1010
         let two = hud_lift([l1, l2].into_iter(), true);
         assert!(
-            close(two, 1010.0 - SUB_CEIL_Y),
+            close(two, 1010.0 - sub_ceil_y()),
             "measured over the group, not per rect"
         );
         assert!(overhangs(l1) && overhangs(l2), "both take the same shift");
@@ -2790,7 +2790,7 @@ mod tests {
             r.draw(plx_ui::Painter::recording(), 0, &plx_ui::fixture::FixtureMeasure);
         });
         let texts: Vec<Rect> = log.iter().filter(|(tag, _)| *tag == 100).map(|(_, r)| *r).collect();
-        assert!(texts.iter().any(|t| (t.y - FOOTER_TOP).abs() < theme::size::CAPTION as f32 * 2.0),
+        assert!(texts.iter().any(|t| (t.y - footer_top()).abs() < theme::size::CAPTION as f32 * 2.0),
             "the footer line is drawn at the foot of the screen: {texts:?}");
     }
 
@@ -2806,10 +2806,10 @@ mod tests {
         assert!(row_bottom > 0.0, "the row was laid out");
         // a two-line CAPTION note sits between them, with room to spare
         let note_box = theme::size::CAPTION as f32 * 1.5 * 2.0;
-        assert!(FOOTER_TOP > row_bottom + note_box + theme::space::MD,
-            "footer top {FOOTER_TOP} must clear the row ({row_bottom}) and its note");
+        assert!(footer_top() > row_bottom + note_box + theme::space::MD,
+            "footer top {} must clear the row ({row_bottom}) and its note", footer_top());
         let line_box = theme::size::CAPTION as f32 * 1.5;
-        assert!(FOOTER_TOP + line_box < SCR_H - theme::space::XL + 1.0);
+        assert!(footer_top() + line_box < scr_h() - theme::space::XL + 1.0);
     }
 
     /// **Every row fits the screen, in every shipped language**: the longest row each kind can
@@ -2830,11 +2830,11 @@ mod tests {
             let _guard = language_on_this_thread_for_test(language);
             for row in rows {
                 let labels: Vec<&'static std::ffi::CStr> = row.iter().map(|a| failure_action_label(*a)).collect();
-                let o = StatusOverlay::new(Rect::FULL, c"", StatusKind::Failed).page(plx_ui::icons::Icon::Alert).reason(c"x").row(&labels);
+                let o = StatusOverlay::new(Rect::full(), c"", StatusKind::Failed).page(plx_ui::icons::Icon::Alert).reason(c"x").row(&labels);
                 let frames = o.row_frames_measured(&ShippedMeasure);
                 let lo = frames.iter().flatten().map(|f| f.x).fold(f32::MAX, f32::min);
                 let hi = frames.iter().flatten().map(|f| f.x + f.w).fold(0.0, f32::max);
-                let limit = SCR_W - 2.0 * plx_ui::consts::MARGIN_X;
+                let limit = scr_w() - 2.0 * plx_ui::consts::MARGIN_X;
                 if (hi - lo) > limit * HEADROOM || lo < plx_ui::consts::MARGIN_X {
                     out.push(format!("{}: {row:?} spans {:.0}px of {limit:.0}", language.tag(), hi - lo));
                 }
@@ -2940,12 +2940,12 @@ mod tests {
         let f = readout_frame();
         assert_eq!(
             f.cy(),
-            SCR_H * 0.5,
+            scr_h() * 0.5,
             "the wait is about the whole picture, so it centres on it"
         );
-        assert_eq!(f.cx(), SCR_W * 0.5);
+        assert_eq!(f.cx(), scr_w() * 0.5);
         assert!(
-            f.cy() + StatusOverlay::above() < SCR_H - SCRIM_H,
+            f.cy() + StatusOverlay::above() < scr_h() - SCRIM_H,
             "the read-out must not reach into the transport scrim"
         );
         assert!(
@@ -3118,7 +3118,7 @@ mod tests {
         let cue = "I don't know why you came here tonight,\nbut you had better leave right now.";
         let lines = caption_wrap(cue, xl, &FM);
         assert_eq!(lines, ["I don't know why you came here tonight,", "but you had better leave right now."]);
-        let lay = caption_layout(lines.len(), xl, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let lay = caption_layout(lines.len(), xl, sub_base_y(), caption_floor_y());
         assert_eq!(lay.face, 54, "full Extra large size");
     }
 
@@ -3130,7 +3130,7 @@ mod tests {
         let cue = "I don't know why you came here tonight,\nbut you had better leave right now.";
         let lines = caption_wrap(cue, huge, &FM);
         assert_eq!(lines, ["I don't know why you came here tonight,", "but you had better leave right now."]);
-        let lay = caption_layout(lines.len(), huge, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let lay = caption_layout(lines.len(), huge, sub_base_y(), caption_floor_y());
         assert_eq!(lay.face, 65, "full Huge size");
     }
 
@@ -3156,8 +3156,8 @@ mod tests {
     fn text_style_baseline_ties_to_caption_geometry_and_layout() {
         use plx_media::player::text_style::{today_baseline, today_layout};
         use plx_plex::plex::session::{SubtitlePosition, SubtitleSize};
-        assert_eq!(CAPTION_FLOOR_Y, SCR_H - plx_ui::consts::MARGIN_Y, "media hard-codes the screen margin");
-        assert_eq!((plx_media::player::text_style::SCR_W, plx_media::player::text_style::SCR_H), (SCR_W, SCR_H));
+        assert_eq!(caption_floor_y(), scr_h() - plx_ui::consts::MARGIN_Y, "media hard-codes the screen margin");
+        assert_eq!((plx_media::player::text_style::scr_w(), plx_media::player::text_style::scr_h()), (scr_w(), scr_h()));
         let mut n = 0;
         for position in SubtitlePosition::LADDER {
             for size in SubtitleSize::LADDER {
@@ -3181,15 +3181,15 @@ mod tests {
     /// viewer's default size, a 48 px pitch, and the block's bottom on the baseline.
     #[test]
     fn a_three_line_caption_keeps_its_size_and_position() {
-        let lay = caption_layout(3, 1.0, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let lay = caption_layout(3, 1.0, sub_base_y(), caption_floor_y());
         assert_eq!(lay.face, 36);
         assert_eq!(lay.pitch, 48.0);
         assert_eq!(lay.top, 836.0);
         assert_eq!(lay.line_top(0), 836.0);
         assert_eq!(lay.line_top(2), 932.0);
-        let one = caption_layout(1, 1.0, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let one = caption_layout(1, 1.0, sub_base_y(), caption_floor_y());
         assert_eq!((one.face, one.top), (36, 932.0), "one line sits on the baseline");
-        let two = caption_layout(2, 1.0, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let two = caption_layout(2, 1.0, sub_base_y(), caption_floor_y());
         assert_eq!((two.face, two.top), (36, 884.0));
     }
 
@@ -3197,36 +3197,36 @@ mod tests {
     /// steps down, and every one of its lines is still laid out inside the floor.**
     #[test]
     fn a_six_line_block_steps_down_and_keeps_every_line() {
-        let lay = caption_layout(6, 1.0, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let lay = caption_layout(6, 1.0, sub_base_y(), caption_floor_y());
         assert!(lay.face < 36, "the face steps down, got {}", lay.face);
         assert_eq!(lay.lines, 6);
         let bottom = lay.line_top(5) + lay.pitch;
-        assert!(bottom <= CAPTION_FLOOR_Y, "the block ends at {bottom}, past the floor");
+        assert!(bottom <= caption_floor_y(), "the block ends at {bottom}, past the floor");
     }
 
     /// **A block that cannot fit even at the smallest step is still drawn whole.** Lines are never
     /// dropped to make room.
     #[test]
     fn a_block_too_tall_for_any_step_keeps_all_its_lines() {
-        let lay = caption_layout(12, 1.5, SUB_BASE_Y, CAPTION_FLOOR_Y);
+        let lay = caption_layout(12, 1.5, sub_base_y(), caption_floor_y());
         assert_eq!(lay.lines, 12);
         assert_eq!(lay.face, (36.0 * 1.5 * CAPTION_FIT_STEPS[3]).round() as i32, "smallest step");
     }
 
     /// **The Timing capsule's y is the same for a 1, 3 or 6-line caption.** Its bottom edge is
-    /// [`CAPSULE_BOTTOM_Y`], and a taller block grows down from that edge, never up into the
+    /// [`capsule_bottom_y()`], and a taller block grows down from that edge, never up into the
     /// capsule.
     #[test]
     fn the_capsule_edge_is_fixed_and_a_taller_block_grows_away_from_it() {
-        assert_eq!(CAPSULE_BOTTOM_Y, 836.0);
+        assert_eq!(capsule_bottom_y(), 836.0);
         for n in [1usize, 3, 6] {
-            let lay = caption_layout(n, 1.0, SUB_BASE_Y, CAPTION_FLOOR_Y);
+            let lay = caption_layout(n, 1.0, sub_base_y(), caption_floor_y());
             assert!(
-                lay.top >= CAPSULE_BOTTOM_Y,
-                "{n} lines: block top {} rises into the capsule (bottom {CAPSULE_BOTTOM_Y})",
-                lay.top
+                lay.top >= capsule_bottom_y(),
+                "{n} lines: block top {} rises into the capsule (bottom {})",
+                lay.top, capsule_bottom_y(),
             );
         }
-        assert_eq!(caption_layout(6, 1.0, SUB_BASE_Y, CAPTION_FLOOR_Y).top, CAPSULE_BOTTOM_Y);
+        assert_eq!(caption_layout(6, 1.0, sub_base_y(), caption_floor_y()).top, capsule_bottom_y());
     }
 }

@@ -205,7 +205,7 @@ pub(crate) fn encode_key_repeat(sym: c_uint, wcode: c_uint) -> [u8; 128] {
 }
 
 #[inline]
-/// An SDL pointer event's position, converted from window pixels to the authored 1920x1080 canvas.
+/// An SDL pointer event's position, converted from window pixels to the canvas.
 ///
 /// THE one place event coordinates enter the UI, so the conversion cannot be forgotten at a new
 /// call site — there are nine, and patching them individually is how the tenth ends up wrong.
@@ -298,8 +298,8 @@ fn remote_token_pointer(tok: &str) -> Option<(RemotePointer, i32, i32)> {
     };
     let (x, y) = coords.split_once(',')?;
     Some((kind,
-        x.parse::<i32>().ok()?.clamp(0, plx_base::surface::LOGICAL_W as i32 - 1),
-        y.parse::<i32>().ok()?.clamp(0, plx_base::surface::LOGICAL_H as i32 - 1)))
+        x.parse::<i32>().ok()?.clamp(0, plx_base::surface::canvas_w() as i32 - 1),
+        y.parse::<i32>().ok()?.clamp(0, plx_base::surface::canvas_h() as i32 - 1)))
 }
 
 /// SDL pointer bytes shared by clicks, held-pointer FIFO edges and recorded-event replay.

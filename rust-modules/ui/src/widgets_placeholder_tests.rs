@@ -159,7 +159,7 @@ fn a_recorded_skeleton_counts_nothing() {
 
 fn status(kind: StatusKind) -> placeholder::Frame {
     placeholder::capture_declared(|| {
-        StatusOverlay::new(Rect::FULL, c"Loading\u{2026}", kind)
+        StatusOverlay::new(Rect::full(), c"Loading\u{2026}", kind)
             .draw_measured(&Env::inert(), Painter::root(), &crate::fixture::FixtureMeasure)
     })
     .1

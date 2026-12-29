@@ -1613,7 +1613,7 @@ impl HeaderLayout {
 /// Two consequences, and both REMOVE code rather than adding it. The video stays visible around it,
 /// which is the point of a stats overlay you watch playback under — the first version was a
 /// full-screen opaque card that made "is anything on screen?" unanswerable while the panel was up.
-/// And it sits entirely ABOVE the transport (`player_hud::CTRL_Y`), so a pointer click can never
+/// And it sits entirely ABOVE the transport (`player_hud::ctrl_y()`), so a pointer click can never
 /// land on the scrubber's rects THROUGH an opaque card — which was the only reason the click path
 /// needed a close-on-click arm at all.
 impl Diagnostics {
@@ -1890,7 +1890,7 @@ fn draw_chart(&self, p: Painter, r: Rect) {
 }
 }
 
-/// The reserved playback footprint for the overscan audit ([`plx_ui::consts::SAFE`]). The
+/// The reserved playback footprint for the overscan audit ([`plx_ui::consts::safe()`]). The
 /// default instance covers the row floor and single-line header. Multiline header growth and
 /// compact device-card layout have separate content-driven tests below.
 #[cfg(test)]
@@ -2001,7 +2001,7 @@ mod tests {
             assert!(route_line(&ps, &d).contains("enh=unverified"));
         }
     }
-    use plx_ui::consts::{SCR_H, SCR_W};
+    use plx_ui::consts::{scr_h, scr_w};
 
     fn header_fixture(idle: bool, head: [String; 2]) -> Diagnostics {
         let mut panel = Diagnostics { idle, head, ..Diagnostics::default() };
@@ -2042,7 +2042,7 @@ mod tests {
                     + panel.head_lines[1].len().max(1) as f32 * HEAD_LINE_H);
                 assert!(layout.fields_y >= layout.sections_y + HEAD_LINE_H);
                 assert!(plx_ui::consts::inside_safe(frame));
-                assert!(frame.y + frame.h < plx_appkit::player_hud::CTRL_Y);
+                assert!(frame.y + frame.h < plx_appkit::player_hud::ctrl_y());
             }
         }
     }
@@ -2060,7 +2060,7 @@ mod tests {
         for panel in [&short, &long] {
             let chart_top = panel.header_layout().fields_y + FieldList::height(RIGHT_ROWS);
             assert_eq!(panel.panel_rect().h - PAD - chart_top, FieldList::height(CHART_ROWS));
-            assert!(panel.panel_rect().y + panel.panel_rect().h < plx_appkit::player_hud::CTRL_Y);
+            assert!(panel.panel_rect().y + panel.panel_rect().h < plx_appkit::player_hud::ctrl_y());
         }
         assert_eq!(long.head_lines[0].concat(), long.head[0], "opaque build IDs must never lose a suffix");
     }
@@ -2615,16 +2615,16 @@ mod tests {
     fn the_panel_clears_the_transport() {
         let bottom = MARGIN + HEAD_H + FieldList::height(LEFT_ROWS) + PAD;
         assert!(
-            bottom < plx_appkit::player_hud::CTRL_Y,
+            bottom < plx_appkit::player_hud::ctrl_y(),
             "panel bottom {bottom} overlaps the control row at {}",
-            plx_appkit::player_hud::CTRL_Y
+            plx_appkit::player_hud::ctrl_y()
         );
         // through `panel_rect` itself, not a restatement of its arithmetic: its x is `MARGIN_X`
         // (the overscan side margin) while its y is `MARGIN`, and a copy here would have kept
         // spelling 60 for both.
         let p = Diagnostics::default().panel_rect();
         assert!(
-            p.x + p.w <= SCR_W - plx_ui::consts::MARGIN_X,
+            p.x + p.w <= scr_w() - plx_ui::consts::MARGIN_X,
             "panel is wider than the safe frame"
         );
         assert!(
@@ -2942,7 +2942,7 @@ mod tests {
     #[test]
     fn it_leaves_most_of_the_picture_visible() {
         let a = PANEL_W * (HEAD_H + FieldList::height(LEFT_ROWS) + PAD);
-        let pct = 100.0 * a / (SCR_W * SCR_H);
+        let pct = 100.0 * a / (scr_w() * scr_h());
         // One column at 30px rows costs about 27% where two at 36px cost 34%. The ceiling stays
         // where it was rather than being tightened onto today's number: a row added tomorrow
         // should cost a row, not a redesign.

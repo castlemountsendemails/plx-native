@@ -219,18 +219,18 @@ pub struct Layout {
 /// are one arrangement and the arrangement is host-testable. Measuring is the impure half and lives
 /// in [`layout`]: `text_width` is `TTF_SizeUTF8`, which the host suite cannot even link against.
 pub fn layout_of(next_w: f32, credits_w: f32) -> Layout {
-    use crate::player_hud::{CTRL_H, CTRL_RIGHT, CTRL_Y};
-    let next = Rect::new(CTRL_RIGHT - next_w, CTRL_Y, next_w, CTRL_H);
+    use crate::player_hud::{CTRL_H, ctrl_right, ctrl_y};
+    let next = Rect::new(ctrl_right() - next_w, ctrl_y(), next_w, CTRL_H);
     let credits = Rect::new(next.x - PILL_GAP - credits_w, next.y, credits_w, next.h);
     let caption = Rect::new(
-        CTRL_RIGHT - CAPTION_W,
-        CTRL_Y - BTN_GAP - CAPTION_H,
+        ctrl_right() - CAPTION_W,
+        ctrl_y() - BTN_GAP - CAPTION_H,
         CAPTION_W,
         CAPTION_H,
     );
     let still_h = (next_w * 9.0 / 16.0).round();
     let still = Rect::new(
-        CTRL_RIGHT - next_w,
+        ctrl_right() - next_w,
         caption.y - CAP_GAP - still_h,
         next_w,
         still_h,
@@ -420,7 +420,7 @@ mod tests {
         // little under it — which is the asymmetry the design is making a point of
         let l = layout_of(243.0, 226.0);
         let (n, c, t, cap) = (l.next, l.credits, l.still, l.caption);
-        let right = crate::player_hud::CTRL_RIGHT;
+        let right = crate::player_hud::ctrl_right();
         assert_eq!(n.x + n.w, right, "the primary holds the row's right edge");
         assert_eq!(t.x + t.w, right, "…and the still shares it");
         assert_eq!(

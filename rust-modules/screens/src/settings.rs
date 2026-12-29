@@ -847,7 +847,7 @@ impl<H: DirectoryLike> Screen<H> for RouteSurface {
                 // the scrim over the live host while the modal fades in; invisible under the
                 // opaque ground at rest and what fades out over the host on dismissal
                 let dim = theme::scrim_black(settings_scrim_alpha(a, f.nav_page_alpha));
-                root.rect(Rect::FULL, 0.0, dim, dim, 0.0);
+                root.rect(Rect::full(), 0.0, dim, dim, 0.0);
                 plx_ui::profile::phase("st.ground", || self.ground.draw_host(root.alpha(a)));
             }
             Family::FirstRunConsent => {
@@ -857,7 +857,7 @@ impl<H: DirectoryLike> Screen<H> for RouteSurface {
         self.ground_ready = a >= 0.995;
         let entrance = match self.kind {
             Family::Settings => root.alpha(settings_entrance_alpha(a, f.nav_page_alpha)),
-            Family::FirstRunConsent => root.alpha(a).translate(Rect::FULL.w * (1.0 - a), 0.0),
+            Family::FirstRunConsent => root.alpha(a).translate(Rect::full().w * (1.0 - a), 0.0),
         };
         self.draw_pages(f, entrance);
     }
@@ -1611,7 +1611,7 @@ impl Screen<InnerHost> for RootPage {
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
         let mut v = self.view();
-        plx_ui::screen::Part::<InnerHost>::draw(&mut v, f, Rect::FULL);
+        plx_ui::screen::Part::<InnerHost>::draw(&mut v, f, Rect::full());
         self.alert.draw(f, self.entry);
     }
     fn render(&self) -> RenderStrategy {
@@ -1877,7 +1877,7 @@ impl Screen<InnerHost> for LanguagePage {
     fn crumb(&self, _cx: &Cx<'_, InnerHost>) -> Option<Cow<'_, str>> { Some(Cow::Borrowed(plx_platform::i18n::msg::settings_title())) }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
-        plx_ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL);
+        plx_ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::full());
     }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }
     fn focus_source(&self) -> FocusSource { FocusSource::Engine }

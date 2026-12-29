@@ -505,7 +505,7 @@ impl Transport {
 /// centred on the screen. Split out from [`Transport::draw_hint`] so the centring itself is
 /// host-testable without a `Measure` or a live draw.
 pub(super) fn hint_cx(width: f32) -> f32 {
-    (consts::SCR_W - width) * 0.5
+    (consts::scr_w() - width) * 0.5
 }
 
 /// Where the hint sits VERTICALLY: dead centre of the header row `[row_top, row_top + row_h)` —
@@ -798,7 +798,7 @@ mod tests {
             let x = hint_cx(width);
             assert_eq!(
                 x + width * 0.5,
-                consts::SCR_W * 0.5,
+                consts::scr_w() * 0.5,
                 "width={width}: the line's own centre must land on the screen's centre"
             );
         }

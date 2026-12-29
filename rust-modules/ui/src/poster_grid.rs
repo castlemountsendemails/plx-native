@@ -15,12 +15,12 @@ use crate::card_row::{self, RowStyle, LABEL_BAND_COLLAPSED};
 use crate::card_row::UNDER_LABEL_H;
 #[cfg(test)]
 use crate::consts::CARD_H;
-use crate::consts::{CARD_W, MARGIN_X, MARGIN_Y, SCR_H, SCR_W, UNDER_LABEL_AIR};
+use crate::consts::{CARD_W, MARGIN_X, MARGIN_Y, scr_h, scr_w, UNDER_LABEL_AIR};
 use crate::{Rect, Spring};
 
 pub const COLS: usize = 6;
-pub const GAP: f32 = (SCR_W - 2.0 * MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0);
-pub const STYLE: RowStyle = RowStyle { gap: GAP, ..RowStyle::HOME };
+pub fn gap() -> f32 { (scr_w() - 2.0 * MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0) }
+pub fn style() -> RowStyle { RowStyle { gap: gap(), ..RowStyle::HOME } }
 /// A COLLAPSED row's pitch; a row whose band is open adds its share of `card_row::BAND_OPEN`.
 #[cfg(test)]
 pub const ROW_PITCH: f32 = CARD_H + LABEL_BAND_COLLAPSED + UNDER_LABEL_AIR;
@@ -384,7 +384,7 @@ pub fn settled(row: Option<usize>) -> [GridBand; 1] {
     [row.map_or(GridBand::CLOSED, |row| GridBand { row, expansion: 1.0 })]
 }
 
-/// A grid's column geometry: the free functions below are this with [`Geom::DEFAULT`] (the six
+/// A grid's column geometry: the free functions below are this with [`Geom::six_across()`] (the six
 /// columns of a page without an alphabet rail); a page with another column count, card size or
 /// left edge (the Library's rail-aware grid) passes its own to the `_in` variants.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -399,7 +399,7 @@ pub struct Geom {
 
 impl Geom {
     #[cfg(test)]
-    pub const DEFAULT: Self = Self { cols: COLS, left: MARGIN_X, w: CARD_W, h: CARD_H, gap: GAP };
+    pub fn six_across() -> Self { Self { cols: COLS, left: MARGIN_X, w: CARD_W, h: CARD_H, gap: gap() } }
 
     pub const fn of(cols: usize, left: f32, style: &RowStyle) -> Self {
         Self { cols, left, w: style.w, h: style.h, gap: style.gap }
@@ -426,7 +426,7 @@ pub fn growth_before_for(band_h: f32, row: usize, bands: &[GridBand]) -> f32 {
 
 /// Row `row`'s top in document space (before scroll), with every open band above it counted.
 #[cfg(test)]
-pub fn row_top(row: usize, top: f32, bands: &[GridBand]) -> f32 { row_top_in(&Geom::DEFAULT, row, top, bands) }
+pub fn row_top(row: usize, top: f32, bands: &[GridBand]) -> f32 { row_top_in(&Geom::six_across(), row, top, bands) }
 
 pub fn row_top_in(g: &Geom, row: usize, top: f32, bands: &[GridBand]) -> f32 {
     row_top_in_for(card_row::LEGACY_BAND_H, g, row, top, bands)
@@ -439,7 +439,7 @@ pub fn row_top_in_for(band_h: f32, g: &Geom, row: usize, top: f32, bands: &[Grid
 
 #[cfg(test)]
 pub fn cell(index: usize, top: f32, scroll: f32, bands: &[GridBand]) -> Rect {
-    cell_in(&Geom::DEFAULT, index, top, scroll, bands)
+    cell_in(&Geom::six_across(), index, top, scroll, bands)
 }
 
 pub fn cell_in(g: &Geom, index: usize, top: f32, scroll: f32, bands: &[GridBand]) -> Rect {
@@ -455,23 +455,23 @@ pub fn cell_in_for(band_h: f32, g: &Geom, index: usize, top: f32, scroll: f32, b
 
 #[cfg(test)]
 pub fn max_scroll(len: usize, top: f32, bands: &[GridBand]) -> f32 {
-    max_scroll_in(&Geom::DEFAULT, len, top, bands)
+    max_scroll_in(&Geom::six_across(), len, top, bands)
 }
 
 #[cfg(test)]
 pub fn max_scroll_in(g: &Geom, len: usize, top: f32, bands: &[GridBand]) -> f32 {
-    (row_top_in(g, len.div_ceil(g.cols), top, bands) - (SCR_H - MARGIN_Y)).max(0.0)
+    (row_top_in(g, len.div_ceil(g.cols), top, bands) - (scr_h() - MARGIN_Y)).max(0.0)
 }
 
 /// The scroll that shows row `row` focused — its posters AND its open caption band above the
 /// bottom margin — computed from the settled bands of that focus.
 #[cfg(test)]
 pub fn reveal_row(current: f32, row: usize, len: usize, top: f32) -> f32 {
-    let g = Geom::DEFAULT;
+    let g = Geom::six_across();
     let bands = settled(Some(row));
     let row_top = row_top_in(&g, row, top, &bands);
     card_row::reveal(current,
-        row_top + CARD_H + UNDER_LABEL_H - (SCR_H - MARGIN_Y),
+        row_top + CARD_H + UNDER_LABEL_H - (scr_h() - MARGIN_Y),
         row_top - MARGIN_Y,
         max_scroll(len, top, &bands))
 }
@@ -483,7 +483,7 @@ pub fn reveal_row(current: f32, row: usize, len: usize, top: f32) -> f32 {
 /// Library's `row_reveal(0)` does; no rounding passes `row` itself, so the focused row always shows.
 #[cfg(test)]
 pub fn snap_row(current: f32, row: usize, len: usize, top: f32, edge: f32) -> f32 {
-    snap_row_in(&Geom::DEFAULT, current, row, len, top, edge)
+    snap_row_in(&Geom::six_across(), current, row, len, top, edge)
 }
 
 pub fn snap_row_in(g: &Geom, current: f32, row: usize, len: usize, top: f32, edge: f32) -> f32 {
@@ -495,7 +495,7 @@ pub fn snap_row_in_for(band_h: f32, g: &Geom, current: f32, row: usize, len: usi
     if row == 0 || len == 0 { return 0.0; }
     let bands = settled(Some(row));
     let focused_top = row_top_in_for(band_h, g, row, top, &bands);
-    let min = card_row::reveal(current, focused_top + g.h + shown_band(band_h) - (SCR_H - MARGIN_Y),
+    let min = card_row::reveal(current, focused_top + g.h + shown_band(band_h) - (scr_h() - MARGIN_Y),
         focused_top - edge, f32::INFINITY);
     if min <= 0.0 { return 0.0; }
     (0..=row).map(|k| row_top_in_for(band_h, g, k, top, &bands) - edge).find(|&at| at >= min - 0.5)
@@ -540,7 +540,7 @@ pub fn neighbour(index: usize, len: usize, cols: usize, dir: crate::screen::Dir)
 /// collapsed pitch alone says, so an open band shifting rows down never culls a visible one.
 #[cfg(test)]
 pub fn visible(len: usize, top: f32, scroll: f32) -> std::ops::Range<usize> {
-    visible_in(&Geom::DEFAULT, len, top, scroll)
+    visible_in(&Geom::six_across(), len, top, scroll)
 }
 
 pub fn visible_in(g: &Geom, len: usize, top: f32, scroll: f32) -> std::ops::Range<usize> {
@@ -552,7 +552,7 @@ pub fn visible_in_for(band_h: f32, g: &Geom, len: usize, top: f32, scroll: f32) 
     if len == 0 { return 0..0; }
     let pitch = g.pitch();
     let first = ((scroll - top - g.h - shown_band(band_h)) / pitch).floor().max(0.0) as usize;
-    let last = ((scroll + SCR_H - top) / pitch).ceil().max(0.0) as usize + 1;
+    let last = ((scroll + scr_h() - top) / pitch).ceil().max(0.0) as usize + 1;
     first.saturating_mul(g.cols)..last.saturating_mul(g.cols).min(len)
 }
 
@@ -566,7 +566,7 @@ mod tests {
         let b = cell(5, 400.0, 0.0, &[]);
         let next = cell(6, 400.0, 0.0, &[]);
         assert_eq!((a.w, a.h), (CARD_W, CARD_H));
-        assert!(b.x + b.w <= SCR_W - MARGIN_X + 0.01);
+        assert!(b.x + b.w <= scr_w() - MARGIN_X + 0.01);
         assert_eq!(next.x, a.x);
         assert!((next.y - a.y - ROW_PITCH).abs() < 0.01);
     }
@@ -580,7 +580,7 @@ mod tests {
         let at = snap_row(0.0, 1, len, top, edge);
         assert_eq!(cell(0, top, at, &settled(Some(1))).y, edge, "row 0 rests on the edge");
         let focused = cell(6, top, at, &settled(Some(1)));
-        assert!(focused.y + CARD_H + UNDER_LABEL_H <= SCR_H - MARGIN_Y, "and the focused row shows whole");
+        assert!(focused.y + CARD_H + UNDER_LABEL_H <= scr_h() - MARGIN_Y, "and the focused row shows whole");
         let at2 = snap_row(at, 2, len, top, edge);
         assert_eq!(cell(6, top, at2, &settled(Some(2))).y, edge, "down again: the next row takes the edge");
         assert_eq!(snap_row(at2, 1, len, top, edge), at2, "up to a row already on screen: no move");
@@ -598,7 +598,7 @@ mod tests {
         for row in [0, 3, rows(len) - 1] {
             let scroll = reveal_row(0.0, row, len, 400.0);
             let r = cell(row * COLS, 400.0, scroll, &settled(Some(row)));
-            assert!(r.y + CARD_H + UNDER_LABEL_H <= SCR_H - MARGIN_Y + 0.01, "row {row} caption clipped");
+            assert!(r.y + CARD_H + UNDER_LABEL_H <= scr_h() - MARGIN_Y + 0.01, "row {row} caption clipped");
             assert!(r.y >= MARGIN_Y - 0.01, "row {row} pushed off the top");
         }
     }
@@ -698,7 +698,7 @@ mod tests {
     /// unannounced, lets the old cell back down and sleeps once settled.
     #[test]
     fn the_focus_pop_grows_from_rest_adopts_a_seat_whole_and_settles() {
-        let style = STYLE;
+        let style = style();
         let dt = 1.0 / 60.0;
         let mut pop = GridPop::new();
         assert_eq!(pop.scale(3, true, &style), style.focus_scale, "an unannounced focus draws whole");
@@ -725,7 +725,7 @@ mod tests {
     /// landing differs: the let-go runs the same constants toward the same target.
     #[test]
     fn a_released_grid_card_lands_by_the_shared_rule_and_never_snaps_while_moving() {
-        let style = STYLE;
+        let style = style();
         let dt = 1.0 / 60.0;
         let mut pop = GridPop::new();
         pop.tick(Some(at(3)), &style, dt); // seated whole
@@ -760,7 +760,7 @@ mod tests {
     /// letting go takes up its spring where it is.
     #[test]
     fn a_press_adds_a_let_go_and_replaces_none() {
-        let style = STYLE;
+        let style = style();
         let dt = 1.0 / 60.0;
         let mut pop = GridPop::new();
         pop.tick(Some(at(3)), &style, dt); // seated whole
@@ -799,7 +799,7 @@ mod tests {
     /// the pop's spring and lets go under its new key.
     #[test]
     fn a_let_go_is_born_with_its_element_and_a_pick_up_is_by_element() {
-        let style = STYLE;
+        let style = style();
         let dt = 1.0 / 60.0;
         let mut pop = GridPop::new();
         pop.tick(Some(Card { cell: 5, key: 50 }), &style, dt);
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn the_canon_is_the_pop_then_a_counted_sequence_of_let_gos() {
         use plx_machine::machine::Canon;
-        let style = STYLE;
+        let style = style();
         let dt = 1.0 / 60.0;
         let written = |pop: &GridPop| { let mut c = Canon::new(); pop.write(&mut c); c.finish() };
         let expect = |pop: (Option<usize>, f32, f32), let_gos: &[(usize, f32, f32)]| {
@@ -863,7 +863,7 @@ mod tests {
     #[test]
     fn a_grid_pop_canon_does_not_run_into_the_state_after_it() {
         use plx_machine::machine::Canon;
-        let style = STYLE;
+        let style = style();
         let dt = 1.0 / 60.0;
         // focus on 5, with 3 letting go
         let mut one = GridPop::new();

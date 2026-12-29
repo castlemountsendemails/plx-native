@@ -61,7 +61,7 @@ fn pill_w_adds_icon_boxes_only_when_asked() {
 #[test]
 fn disc_caps_stay_circles_when_the_verb_cannot_fit() {
     // The last control already ends at the People column: no room for any verb.
-    let caps = disc_caps_with([1.0; 3], [200.0; 3], |_| FACTS_R);
+    let caps = disc_caps_with([1.0; 3], [200.0; 3], |_| facts_r());
     assert_eq!(caps, [CD; 3]);
 }
 
@@ -69,8 +69,8 @@ fn disc_caps_stay_circles_when_the_verb_cannot_fit() {
 fn disc_caps_open_when_room_and_close_when_the_trial_row_overruns() {
     let roomy = disc_caps_with([1.0; 3], [60.0, 60.0, 60.0], |disc| 100.0 + disc.iter().sum::<f32>());
     assert!(roomy.iter().all(|w| *w > CD), "all three unfurl with room: {roomy:?}");
-    // Three open discs together overrun FACTS_R although one alone would fit.
-    let tight = disc_caps_with([1.0; 3], [60.0; 3], |disc| FACTS_R - 3.0 * CD - 20.0 + disc.iter().sum::<f32>());
+    // Three open discs together overrun facts_r() although one alone would fit.
+    let tight = disc_caps_with([1.0; 3], [60.0; 3], |disc| facts_r() - 3.0 * CD - 20.0 + disc.iter().sum::<f32>());
     assert_eq!(tight, [CD; 3]);
     // A closed fraction keeps a circle.
     let shut = disc_caps_with([0.0; 3], [60.0; 3], |_| 100.0);

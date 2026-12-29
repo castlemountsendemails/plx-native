@@ -218,21 +218,21 @@ fn pad_nearest_col_deflects_onto_the_nearest_occupied_column() {
 fn the_pad_is_one_centred_unit_with_the_keypad_below_the_title() {
     let m = FixtureMeasure;
     let (title_y, dots_y, grid_y) = pad_geom(&m);
-    assert!(title_y > 0.0 && title_y < SCR_H as f32);
+    assert!(title_y > 0.0 && title_y < scr_h() as f32);
     assert!(grid_y > title_y, "the keypad sits below the title");
     assert!(
         dots_y > title_y && dots_y < grid_y,
         "the dot row sits between the two"
     );
     assert!(
-        grid_y + PAD_GRID_H < SCR_H as f32,
+        grid_y + PAD_GRID_H < scr_h() as f32,
         "the keypad fits on the panel"
     );
     // The unit's own top edge is `title_y` (the title is the first thing drawn in it) and its
     // bottom edge is `grid_y + PAD_GRID_H` (the keypad is the last) — a centred block puts an
     // EQUAL gap above and below those two edges.
     let top_gap = title_y;
-    let bottom_gap = SCR_H as f32 - (grid_y + PAD_GRID_H);
+    let bottom_gap = scr_h() as f32 - (grid_y + PAD_GRID_H);
     assert!(
         (top_gap - bottom_gap).abs() < 0.5,
         "the unit is not centred: {top_gap:.1}px above it, {bottom_gap:.1}px below it"
@@ -277,7 +277,7 @@ fn the_footer_rect_widens_with_the_measured_label() {
         "the pill's width must be the measured label plus its own side padding"
     );
     assert!(
-        (r.cx() - SCR_W as f32 * 0.5).abs() < 0.01,
+        (r.cx() - scr_w() as f32 * 0.5).abs() < 0.01,
         "centred on the panel"
     );
 }
@@ -326,7 +326,7 @@ fn the_sign_out_pill_is_the_only_group_with_no_roster_on_screen() {
     let from = Placed {
         rect: groups[0].extent,
         rest_rect: groups[0].extent,
-        clip: Rect::FULL,
+        clip: Rect::full(),
         index: None,
     };
     assert_eq!(

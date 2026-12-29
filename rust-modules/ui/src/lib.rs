@@ -265,10 +265,10 @@ impl Env {
     /// The throwaway Env for leaf widgets that draw purely from their own fields and ignore it.
     /// Deliberately NOT `Default`: a screen that should compute a real per-frame Env must not be
     /// able to silently grab a zeroed one — reach for this only where the callee ignores its Env.
-    pub const fn inert() -> Self {
+    pub fn inert() -> Self {
         Self {
             dt: 0.0,
-            screen: Rect::FULL,
+            screen: Rect::full(),
             fr: 0,
             fc: 0,
             sp: 0.0,
@@ -670,19 +670,19 @@ impl Painter {
         true
     }
 
-    pub const fn root() -> Self {
+    pub fn root() -> Self {
         Self {
             dx: 0.0,
             dy: 0.0,
             a: 1.0,
             rgb: 1.0,
             scale: 1.0,
-            clip: Rect::FULL,
+            clip: Rect::full(),
             text_recorder: false,
             zoom: Zoom::NONE,
         }
     }
-    pub const fn recording() -> Self {
+    pub fn recording() -> Self {
         Self { text_recorder: true, ..Self::root() }
     }
     /// This painter records rather than paints: it was made by [`recording`](Self::recording), or
@@ -768,7 +768,7 @@ impl Painter {
     /// Exposed for exactly one job: clamping a run against the PANEL edges from inside a translated
     /// tree. A horizontally scrolled shelf draws through `translate(-scroll_x, 0)`, so a rect
     /// handed to a child is a content coordinate — and `card_row`'s label clamp compared one of
-    /// those against `SCR_W` and pinned every focused caption at a fixed screen x once a row had
+    /// those against `scr_w()` and pinned every focused caption at a fixed screen x once a row had
     /// scrolled a screen's worth (device-observed on the Search episode shelf: the words under the
     /// tile changed with focus while the block itself never moved). Reach for it only where a
     /// SCREEN bound is genuinely the thing being tested; ordinary drawing must stay in the
@@ -1969,7 +1969,7 @@ impl Painter {
 
 /// Is a child visible along one axis? `start` = its leading edge ALREADY in screen space (the caller
 /// subtracted the scroll/offset), `extent` = its size along the axis, `span` = the viewport extent
-/// (`SCR_W`/`SCR_H`), `lead` = slack past the near (0) edge (e.g. home's `GLOW_PAD` room for the
+/// (`scr_w()`/`scr_h()`), `lead` = slack past the near (0) edge (e.g. home's `GLOW_PAD` room for the
 /// focus glow). Pure + `#[inline]`, so culling stays zero-alloc on the hot path.
 #[inline]
 pub fn on_axis(start: f32, extent: f32, span: f32, lead: f32) -> bool {
@@ -2180,9 +2180,9 @@ mod tests {
             (640.0, 360.0),
             (3840.0, 2160.0),
         ] {
-            let r = Rect::FULL.cover(tw, th);
+            let r = Rect::full().cover(tw, th);
             assert!(
-                near(r, Rect::FULL, 1e-3),
+                near(r, Rect::full(), 1e-3),
                 "{tw}x{th} → {:?}",
                 (r.x, r.y, r.w, r.h)
             );
@@ -2200,14 +2200,14 @@ mod tests {
             (1000.0, 1000.0),
             (1000.0, 1500.0),
         ] {
-            let r = Rect::FULL.cover(tw, th);
+            let r = Rect::full().cover(tw, th);
             assert!(
-                r.w >= Rect::FULL.w - 1e-3,
+                r.w >= Rect::full().w - 1e-3,
                 "{tw}x{th}: frame not covered horizontally ({})",
                 r.w
             );
             assert!(
-                r.h >= Rect::FULL.h - 1e-3,
+                r.h >= Rect::full().h - 1e-3,
                 "{tw}x{th}: frame not covered vertically ({})",
                 r.h
             );
@@ -2217,16 +2217,16 @@ mod tests {
                 r.w / r.h
             );
             assert!(
-                (r.cx() - Rect::FULL.cx()).abs() < 1e-3,
+                (r.cx() - Rect::full().cx()).abs() < 1e-3,
                 "{tw}x{th}: not centred in x"
             );
             assert!(
-                (r.cy() - Rect::FULL.cy()).abs() < 1e-3,
+                (r.cy() - Rect::full().cy()).abs() < 1e-3,
                 "{tw}x{th}: not centred in y"
             );
             // exactly one axis overflows (or neither, at the frame's own aspect)
             assert!(
-                r.w <= Rect::FULL.w + 1e-3 || r.h <= Rect::FULL.h + 1e-3,
+                r.w <= Rect::full().w + 1e-3 || r.h <= Rect::full().h + 1e-3,
                 "{tw}x{th}: both axes overflow"
             );
         }

@@ -4,7 +4,7 @@
 //! while it's open and hides the normal transport middle behind it. Data from plx_data::metadata.
 #![allow(dead_code)]
 use plx_data::metadata;
-use plx_ui::consts::{SCR_H, SCR_W};
+use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::frame::Budget;
 use plx_ui::geom::IndexElem;
 use plx_ui::icons::Icon;
@@ -611,14 +611,14 @@ fn actions(meta: metadata::MetadataView<'_>) -> [&'static str; 2] {
 }
 
 /// The card's own rect and its side padding — **pure**, since every input is a fixed layout
-/// constant (`SCR_W`/`SCR_H` alone). Shared by [`InfoPanelState::draw`] (the still/title/synopsis
+/// constant (`scr_w()`/`scr_h()` alone). Shared by [`InfoPanelState::draw`] (the still/title/synopsis
 /// layout) and [`button_rect`] (the action column), so the two formulas can never drift apart —
 /// they used to be two copies of the same five numbers, seven lines apart.
 fn card_geometry() -> (Rect, f32) {
     let cx = 80.0f32;
-    let cw = SCR_W - 160.0;
+    let cw = scr_w() - 160.0;
     let ch = 236.0f32;
-    let cyt = SCR_H - 176.0 - ch; // sit just above the Info/Chapters tabs (tabs at SCR_H-128)
+    let cyt = scr_h() - 176.0 - ch; // sit just above the Info/Chapters tabs (tabs at scr_h()-128)
     (Rect::new(cx, cyt, cw, ch), 28.0f32)
 }
 

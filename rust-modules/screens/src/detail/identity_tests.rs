@@ -184,7 +184,7 @@ fn first(d: &Dispatcher<TestHost>, group: GroupId) -> FocusKey<u32> {
     let cx = Cx::<TestHost> { views: (), tick: tick(16), measure: &measure,
         press: Default::default(), focus: Default::default(), owner: InputOwner::Entry(s.entry) };
     let r = Rect::new(0.0, 0.0, 1.0, 1.0);
-    Focusable::<TestHost>::seat(s, group, Placed { rect: r, rest_rect: r, clip: Rect::FULL, index: Some(0) }, &cx)
+    Focusable::<TestHost>::seat(s, group, Placed { rect: r, rest_rect: r, clip: Rect::full(), index: Some(0) }, &cx)
 }
 fn land(d: &mut Dispatcher<TestHost>, rig: &mut TestRig, data: Detail, ms: u32) {
     plx_data::metadata::set_current_for_test(test_store().state_mut(), Some(data));
@@ -498,8 +498,8 @@ fn census(detail: Detail) -> std::collections::BTreeMap<(u64, bool), usize> {
     });
     let mut out = std::collections::BTreeMap::new();
     for (tag, r) in log {
-        let off = r.x >= plx_ui::consts::SCR_W || r.x + r.w.max(1.0) <= 0.0
-            || r.y >= plx_ui::consts::SCR_H || r.y + r.h.max(1.0) <= 0.0;
+        let off = r.x >= plx_ui::consts::scr_w() || r.x + r.w.max(1.0) <= 0.0
+            || r.y >= plx_ui::consts::scr_h() || r.y + r.h.max(1.0) <= 0.0;
         *out.entry((tag, off)).or_insert(0) += 1;
     }
     out

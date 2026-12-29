@@ -389,7 +389,7 @@ mod tests {
         let c = cx(&m, &v);
         let mut rows = TableView::new();
         rows.set_sections(vec![Section::new("").row(Row::new("a")).row(Row::new("b"))], 0, false);
-        let table = Table { table: &rows, frame: Rect::FULL, group: GroupId(0), entry: E };
+        let table = Table { table: &rows, frame: Rect::full(), group: GroupId(0), entry: E };
         for k in [2, 0x4000_0000, 0x8000_0000, u32::MAX] {
             assert_eq!(Focusable::<FixtureHost>::group_of(&table, &k, &c), None, "foreign key {k}");
         }
@@ -415,7 +415,7 @@ mod tests {
             pitch,
             group: GroupId(1),
             entry: E,
-            extent: Rect::FULL,
+            extent: Rect::full(),
         };
         for i in [0usize, 3, 7] {
             let p = Focusable::<FixtureHost>::place(&shelf, &(i as u32), &cx, At::Drawn).unwrap();
@@ -451,7 +451,7 @@ mod tests {
             pitch,
             group: GroupId(g),
             entry: E,
-            extent: Rect::FULL,
+            extent: Rect::full(),
             }
         }
         let shelves = [mk(&rows[0], &sty, 10, 100.0, 1), mk(&rows[1], &sty, 4, 600.0, 2)];

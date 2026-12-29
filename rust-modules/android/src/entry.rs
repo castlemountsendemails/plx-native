@@ -203,7 +203,7 @@ fn run(clip: Option<clip::Clip>, harness_lines: Option<Vec<String>>) -> Result<(
             return Err(sdl_error("TTF_Init"));
         }
         SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-        // Android sizes the window to the surface, which PlxActivity fixes at 1920x1080.
+        // Android sizes the window to the surface, which PlxActivity sizes to the canvas.
         let window = SDL_CreateWindow(
             c"PlxNative".as_ptr(),
             0,

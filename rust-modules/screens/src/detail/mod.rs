@@ -1249,7 +1249,7 @@ impl DetailScreen {
     /// Where the tiles of the shelf in `section` sit for the component: `y` their top, and what is
     /// under their caption ([`Self::below_rise`]).
     fn shelf_frame(&self, section: i32, d: &Detail, y: f32) -> SectionFrame {
-        SectionFrame { below_rise: self.below_rise(section, d), ..SectionFrame::new(y, Rect::FULL) }
+        SectionFrame { below_rise: self.below_rise(section, d), ..SectionFrame::new(y, Rect::full()) }
     }
 
     /// Where a section comes to REST, with every band collapsed behind it. A scroll target must be
@@ -1529,7 +1529,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                     extent: Rect::new(
                         plx_ui::consts::MARGIN_X,
                         top,
-                        plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                        plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                         season::ROW_H,
                     ),
                     len: d.seasons.len(),
@@ -1547,7 +1547,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                     extent: Rect::new(
                         plx_ui::consts::MARGIN_X,
                         top,
-                        plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                        plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                         self.block_h(2, d, measure),
                     ),
                     len: d.episodes.len() * 2,
@@ -1562,7 +1562,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                     extent: Rect::new(
                         plx_ui::consts::MARGIN_X,
                         top,
-                        plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                        plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                         self.block_h(6, d, measure),
                     ),
                     len: extras::len(d),
@@ -1577,7 +1577,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                     extent: Rect::new(
                         plx_ui::consts::MARGIN_X,
                         top,
-                        plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                        plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                         self.block_h(3, d, measure),
                     ),
                     len: d.related.len(),
@@ -1602,7 +1602,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                         extent: Rect::new(
                             plx_ui::consts::MARGIN_X,
                             top + related::LABEL_H,
-                            plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                            plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                             self.block_h(7, d, measure) - related::LABEL_H,
                         ),
                         len: collection::len(d),
@@ -1618,7 +1618,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                     extent: Rect::new(
                         plx_ui::consts::MARGIN_X,
                         top,
-                        plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                        plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                         self.block_h(4, d, measure),
                     ),
                     len: d.credits_len(),
@@ -1640,8 +1640,8 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
                         extent: Rect::new(
                             plx_ui::consts::MARGIN_X,
                             top,
-                            plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
-                            plx_ui::consts::SCR_H - plx_ui::detail_layout::TOP_MARGIN,
+                            plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
+                            plx_ui::consts::scr_h() - plx_ui::detail_layout::TOP_MARGIN,
                         ),
                         len: 1 + usize::from(tracks),
                         elem: ElemKind::Control,
@@ -1836,7 +1836,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
         Some(Placed {
             rect,
             rest_rect,
-            clip: Rect::FULL,
+            clip: Rect::full(),
             index,
         })
     }
@@ -2529,7 +2529,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Screen<H> for DetailScreen 
             let below_hero = p.alpha(self.preview_chrome);
             for &section in &sections[1..n] {
                 let top = self.section_top(section, d, measure) - self.scroll.pos;
-                if top > plx_ui::consts::SCR_H || top + self.block_h(section, d, measure) < 0.0 {
+                if top > plx_ui::consts::scr_h() || top + self.block_h(section, d, measure) < 0.0 {
                     continue;
                 }
                 match section {
@@ -2563,7 +2563,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Screen<H> for DetailScreen 
                         if meta.season_loading() {
                             plx_ui::placeholder::note(below_hero, plx_ui::placeholder::Reason::SeasonSpinner, &self.rk);
                             plx_ui::widgets::Spinner::new(
-                                plx_ui::consts::SCR_W * 0.5,
+                                plx_ui::consts::scr_w() * 0.5,
                                 top + episodes::H * 0.5,
                                 26.0,
                             )
@@ -2636,8 +2636,8 @@ impl<H: ContentLike + crate::registry::MetadataLike> Screen<H> for DetailScreen 
         } else if meta.detail_loading() {
             plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::DetailSpinner, &self.rk);
             plx_ui::widgets::Spinner::new(
-                plx_ui::consts::SCR_W * 0.5,
-                (self.content_top(measure, meta) + plx_ui::consts::SCR_H) * 0.5 - self.scroll.pos,
+                plx_ui::consts::scr_w() * 0.5,
+                (self.content_top(measure, meta) + plx_ui::consts::scr_h()) * 0.5 - self.scroll.pos,
                 26.0,
             )
             .phase(self.spin_ms as u32)
@@ -2781,23 +2781,23 @@ impl DetailScreen {
             .is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS);
         let art = plx_ui::widgets::WashArt {
             tex: texture,
-            rect: Rect::FULL.cover(width, height),
+            rect: Rect::full().cover(width, height),
             uv: plx_gfx::gfx::UV_FULL,
             tint: theme::with_a(theme::dim(theme::TINT_WHITE, 1.0 - sf * 0.55), art_alpha),
         };
         let visible = hero_alpha(self.scroll.pos, HERO_FADE);
         // The atmospheric ramp: nothing above the scrim's top, one straight stop to its foot.
         let ramp = (visible > 0.01).then(|| {
-            let y0 = plx_ui::widgets::HERO_BASE_SCRIM_Y0;
-            let foot = plx_ui::detail_layout::base_scrim_a(plx_ui::consts::SCR_H, visible)
+            let y0 = plx_ui::widgets::hero_base_scrim_y0();
+            let foot = plx_ui::detail_layout::base_scrim_a(plx_ui::consts::scr_h(), visible)
                 * self.preview_base_scrim;
-            let h = plx_ui::consts::SCR_H;
+            let h = plx_ui::consts::scr_h();
             plx_ui::widgets::WashRamp { ink: theme::scrim(1.0), stops: [(y0, 0.0), (h, foot), (h, foot)] }
         });
         // The still dissolves over its ground while the page scrolls, so where the ground is drawn
         // the ground, the still and the ramp are one pass (`AmbientWash::draw_ground`).
         let ramp_in_ground = if keyed_ground_over_plane(preview.picture, texture, art_alpha, ground_flat) {
-            self.ground.draw_ground(p, Rect::FULL, Some(art), ramp)
+            self.ground.draw_ground(p, Rect::full(), Some(art), ramp)
         } else {
             if texture != 0 {
                 p.tex_uv(art.tex, art.uv, art.rect, 0.0, art.tint);
@@ -2807,7 +2807,7 @@ impl DetailScreen {
         if let Some(ramp) = ramp.filter(|_| !ramp_in_ground) {
             let y0 = ramp.stops[0].0;
             p.rect(
-                Rect::new(0.0, y0, plx_ui::consts::SCR_W, plx_ui::consts::SCR_H - y0),
+                Rect::new(0.0, y0, plx_ui::consts::scr_w(), plx_ui::consts::scr_h() - y0),
                 0.0,
                 theme::scrim(0.0),
                 theme::scrim(ramp.stops[1].1),
@@ -2824,7 +2824,7 @@ impl DetailScreen {
         if self.scroll.pos > 0.0 && preview.picture {
             let a = (self.scroll.pos / plx_media::player::preview::COVER_SCROLL).clamp(0.0, 1.0);
             let cover = theme::with_a(theme::PLANE_COVER, a);
-            p.rect(Rect::FULL, 0.0, cover, cover, 0.0);
+            p.rect(Rect::full(), 0.0, cover, cover, 0.0);
         }
     }
 
@@ -3008,7 +3008,7 @@ impl DetailScreen {
                 })
                 .collect();
             let width = plx_ui::widgets::rating_group_w(provider, &cells, measure);
-            if x + width > plx_ui::consts::SCR_W - plx_ui::consts::MARGIN_X {
+            if x + width > plx_ui::consts::scr_w() - plx_ui::consts::MARGIN_X {
                 break;
             }
             x += plx_ui::widgets::rating_group(p, x, cy, provider, &cells, measure) + 32.0;
@@ -3151,7 +3151,7 @@ impl DetailScreen {
                 Rect::new(
                     plx_ui::consts::MARGIN_X,
                     plx_ui::detail_layout::COMPACT_TITLE_BOT - band,
-                    plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                    plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                     band,
                 ),
                 measure,
@@ -3828,12 +3828,12 @@ impl DetailScreen {
                     d.episodes.len(),
                     episodes::W,
                     episodes::GAP,
-                    plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X,
+                    plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X,
                 );
                 // A target more than two screens away (a restore onto episode 700) is seated, not
                 // flown to: the spring would sweep every cell between, and the strip would ask for
                 // every page on the way.
-                if (target - self.episode_scroll.pos).abs() > 2.0 * plx_ui::consts::SCR_W {
+                if (target - self.episode_scroll.pos).abs() > 2.0 * plx_ui::consts::scr_w() {
                     self.episode_scroll.jump(target);
                 }
                 self.episode_scroll.step(target, K_STRIP_SCROLL, dt);

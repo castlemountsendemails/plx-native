@@ -1562,7 +1562,7 @@ pub fn keyline_chip(p: Painter, x: f32, cy: f32, text: &str, col: [f32; 4], meas
 // a colour or weight change does not.
 //
 // The idiom was written first as a private `draw_hint_with_keycap` in `player_hud.rs`, screen-local
-// and centred on `SCR_W`. It is here because the alert panels want the same object RIGHT-aligned
+// and centred on `scr_w()`. It is here because the alert panels want the same object RIGHT-aligned
 // inside a panel, and the guide's rule 4 answers that: promote the widget, don't fork it. Three
 // alert lanes reached for it independently and all three rejected the HUD's CONSTRUCTION for the
 // same reason, below.
@@ -2264,12 +2264,12 @@ pub fn art_scrim(p: Painter, card: Rect, rad: f32, h: f32, a: f32) {
 /// (`MARGIN_X` + its `HERO_TEXT_W`) and its facts line to ~1270. A tighter falloff strands exactly
 /// the ends of the lines a long title or blurb produces. The last fifth of the frame is left
 /// completely alone: that is the side of the picture the composition is usually about.
-const HERO_SCRIM_W: f32 = 0.80 * crate::consts::SCR_W; // 1536
+fn hero_scrim_w() -> f32 { 0.80 * crate::consts::scr_w() } // 1536
 
 /// Where the wedge starts feathering in. Clears the tab track's own band ([`TOP_BAR_Y`] 62 +
 /// [`TAB_PILL_H`] 60 + [`TAB_TRACK_PAD`] 8 = 130) by 32px: the top chrome owns its legibility with
 /// its own ground and must not get a second treatment stacked under it.
-const HERO_SCRIM_TOP: f32 = 0.15 * crate::consts::SCR_H; // 162
+fn hero_scrim_top() -> f32 { 0.15 * crate::consts::scr_h() } // 162
 /// Where the wedge reaches full strength — and the seam between its two quads, named once so the
 /// pair is watertight by construction. It sits above every hero TEXT anchor, which is what lets
 /// [`hero_scrim_a`] be a function of x alone: both heroes baseline their title on the bottom of a
@@ -2281,7 +2281,7 @@ const HERO_SCRIM_TOP: f32 = 0.15 * crate::consts::SCR_H; // 162
 /// is still feathering in (~0.27 of its peak at y=260) rather than absent, which is the reason nit
 /// 2's taller logos were sequenced AFTER this component; the clearance that binds them is the top
 /// chrome's ([`TOP_BAR_BOTTOM`]), asserted in `home.rs`, not this knee.
-const HERO_SCRIM_KNEE: f32 = 0.39 * crate::consts::SCR_H; // 421.2
+fn hero_scrim_knee() -> f32 { 0.39 * crate::consts::scr_h() } // 421.2
 
 /// The mirrored RIGHT wedge — for a hero with a right-aligned column, which today means detail's
 /// "Starring" block at x 1270..1830, the one piece of hero copy the left wedge by definition cannot
@@ -2290,7 +2290,7 @@ const HERO_SCRIM_KNEE: f32 = 0.39 * crate::consts::SCR_H; // 421.2
 /// risk (`GL_DITHER` is deliberately off) — ~1 8-bit code per 4–5px near its origin. If it bands,
 /// make these SMALLER (steeper = fewer codes per pixel); never re-enable dithering.
 const HERO_SCRIM_R_W: f32 = 700.0;
-const HERO_SCRIM_R_TOP: f32 = 0.65 * crate::consts::SCR_H; // 702
+fn hero_scrim_r_top() -> f32 { 0.65 * crate::consts::scr_h() } // 702
 const HERO_SCRIM_R_A: f32 = 0.50;
 
 /// Where the frame-wide ATMOSPHERIC ramp starts — the treatment's other half, which both heroes
@@ -2303,9 +2303,9 @@ const HERO_SCRIM_R_A: f32 = 0.50;
 /// other everywhere. Retuning the atmospheric floor is a different decision from sharing its
 /// origin, and only the panel can judge it; the curves stay as `ui::landing_hero::base_scrim_a` /
 /// `detail::base_scrim_a`, which is also what the legibility table below grades.
-pub const HERO_BASE_SCRIM_Y0: f32 = 0.34 * crate::consts::SCR_H; // 367.2
+pub fn hero_base_scrim_y0() -> f32 { 0.34 * crate::consts::scr_h() } // 367.2
 
-/// The hero wedge's alpha at `x`, at or below [`HERO_SCRIM_KNEE`] — which is where every hero text
+/// The hero wedge's alpha at `x`, at or below [`hero_scrim_knee()`] — which is where every hero text
 /// anchor sits, by construction (see that const). Pure, because the legibility contract is graded
 /// on it: this is the arithmetic the anchor table in this module's tests reads, so the promise and
 /// the paint cannot come from two different curves.
@@ -2316,7 +2316,7 @@ pub const HERO_BASE_SCRIM_Y0: f32 = 0.34 * crate::consts::SCR_H; // 367.2
 /// rather than lingering over the shelves. The clamp is that video-bound ceiling, not 1, so the
 /// raised row stays on this curve.
 pub fn hero_scrim_a(x: f32, strength: f32) -> f32 {
-    let u = (x.max(0.0) / HERO_SCRIM_W).min(1.0);
+    let u = (x.max(0.0) / hero_scrim_w()).min(1.0);
     theme::SCRIM_TEXT_A
         * (1.0 - u)
         * strength.clamp(0.0, crate::landing_hero::PREVIEW_FIELD)
@@ -2326,9 +2326,9 @@ pub fn hero_scrim_a(x: f32, strength: f32) -> f32 {
 /// the field that is two-dimensional, since it feathers in from its left edge AND from its top and
 /// peaks only in the bottom-right corner. Pure for the same reason.
 pub fn hero_scrim_right_a(x: f32, y: f32, strength: f32) -> f32 {
-    let u = ((x - (crate::consts::SCR_W - HERO_SCRIM_R_W)).max(0.0) / HERO_SCRIM_R_W).min(1.0);
+    let u = ((x - (crate::consts::scr_w() - HERO_SCRIM_R_W)).max(0.0) / HERO_SCRIM_R_W).min(1.0);
     let v =
-        ((y - HERO_SCRIM_R_TOP).max(0.0) / (crate::consts::SCR_H - HERO_SCRIM_R_TOP)).min(1.0);
+        ((y - hero_scrim_r_top()).max(0.0) / (crate::consts::scr_h() - hero_scrim_r_top())).min(1.0);
     HERO_SCRIM_R_A * strength.clamp(0.0, crate::landing_hero::PREVIEW_FIELD) * u * v
 }
 
@@ -2343,8 +2343,8 @@ pub fn hero_scrim_right_a(x: f32, y: f32, strength: f32) -> f32 {
 /// | # | rect | field it produces |
 /// |---|---|---|
 /// | 0 | `(0, TOP, W, KNEE−TOP)` | feather-in: 0 along the whole top edge, the full wedge along the bottom |
-/// | 1 | `(0, KNEE, W, SCR_H−KNEE)` | constant in y → a pure horizontal ramp to the frame's foot |
-/// | 2 | `(SCR_W−R_W, R_TOP, R_W, SCR_H−R_TOP)` | feathers in from the top AND the left, peaking bottom-right |
+/// | 1 | `(0, KNEE, W, scr_h()−KNEE)` | constant in y → a pure horizontal ramp to the frame's foot |
+/// | 2 | `(scr_w()−R_W, R_TOP, R_W, scr_h()−R_TOP)` | feathers in from the top AND the left, peaking bottom-right |
 ///
 /// **Quad 0 and quad 1 abut exactly**, and must keep doing so: quad 0's bottom pair (`bl→br` =
 /// edge→none) is identical to quad 1's top pair (`tl→tr` = edge→none) at every x, and the two share
@@ -2362,33 +2362,33 @@ pub fn hero_scrim_right_a(x: f32, y: f32, strength: f32) -> f32 {
 /// which is the shape `grad4` can actually interpolate). It also gives the two closed forms the
 /// production caller they otherwise lacked. Both clamp `strength` themselves, so it is passed raw.
 pub fn hero_scrim_quads(strength: f32, right: bool) -> ([(Rect, [[f32; 4]; 4]); 3], usize) {
-    let (sw, sh) = (crate::consts::SCR_W, crate::consts::SCR_H);
-    // the wedge peaks at its left margin and is gone by `HERO_SCRIM_W`; the right one peaks in the
+    let (sw, sh) = (crate::consts::scr_w(), crate::consts::scr_h());
+    // the wedge peaks at its left margin and is gone by `hero_scrim_w()`; the right one peaks in the
     // bottom-right corner of the panel, which is the corner it is anchored to
-    let none = theme::scrim(hero_scrim_a(HERO_SCRIM_W, strength));
+    let none = theme::scrim(hero_scrim_a(hero_scrim_w(), strength));
     let edge = theme::scrim(hero_scrim_a(0.0, strength));
     let redge = theme::scrim(hero_scrim_right_a(sw, sh, strength));
     let mut q = [(Rect::new(0.0, 0.0, 0.0, 0.0), [none; 4]); 3];
     q[0] = (
         Rect::new(
             0.0,
-            HERO_SCRIM_TOP,
-            HERO_SCRIM_W,
-            HERO_SCRIM_KNEE - HERO_SCRIM_TOP,
+            hero_scrim_top(),
+            hero_scrim_w(),
+            hero_scrim_knee() - hero_scrim_top(),
         ),
         [none, none, none, edge],
     );
     q[1] = (
-        Rect::new(0.0, HERO_SCRIM_KNEE, HERO_SCRIM_W, sh - HERO_SCRIM_KNEE),
+        Rect::new(0.0, hero_scrim_knee(), hero_scrim_w(), sh - hero_scrim_knee()),
         [edge, none, none, edge],
     );
     if right {
         q[2] = (
             Rect::new(
                 sw - HERO_SCRIM_R_W,
-                HERO_SCRIM_R_TOP,
+                hero_scrim_r_top(),
                 HERO_SCRIM_R_W,
-                sh - HERO_SCRIM_R_TOP,
+                sh - hero_scrim_r_top(),
             ),
             [none, none, redge, none],
         );
@@ -3453,8 +3453,8 @@ impl PageGround {
 //
 // The `frame` is THE AREA THE WAIT IS ABOUT, and the read-out centres on it — pass the region whose
 // content is missing, not a region carved out to dodge other chrome. Home's catalog is the whole
-// screen (`Rect::FULL`); the person page's shelves are one band, so it passes the band; the player's
-// picture is the whole panel, so it passes `Rect::FULL` too. Carving the frame down to "avoid"
+// screen (`Rect::full()`); the person page's shelves are one band, so it passes the band; the player's
+// picture is the whole panel, so it passes `Rect::full()` too. Carving the frame down to "avoid"
 // nearby chrome pushes the read-out OFF the optical centre, which is exactly what the player's
 // deleted `OVERLAY_BOTTOM` did — it centred the block at y=370 on a 1080 panel. A `Failed`
 // read-out that FILLS THE PAGE — the sign-in failure, Home's, a Library section's — is the other
@@ -3652,7 +3652,7 @@ impl<'a> StatusOverlay<'a> {
     pub fn page(mut self, glyph: crate::icons::Icon) -> Self {
         if self.kind == StatusKind::Failed {
             self.page = true;
-            self.frame = Rect::FULL;
+            self.frame = Rect::full();
             self.glyph = Some(glyph);
         }
         self
@@ -3729,7 +3729,7 @@ impl<'a> StatusOverlay<'a> {
     /// wide, measured through the slot's own view, with `headroom` of the width to spare.
     #[cfg(any(test, feature = "test-support"))]
     pub fn failed_reason_truncates(reason: &core::ffi::CStr, measure: &dyn plx_machine::machine::Measure, headroom: f32) -> bool {
-        let o = StatusOverlay::new(Rect::FULL, c"", StatusKind::Failed);
+        let o = StatusOverlay::new(Rect::full(), c"", StatusKind::Failed);
         let width = Self::REASON_W * headroom;
         match Self::reason_segments(reason.to_str().unwrap_or("")) {
             Some(lines) => lines.iter().any(|l| o.reason_segment_view(l).with_measure(measure).truncates(width)),
@@ -3743,7 +3743,7 @@ impl<'a> StatusOverlay<'a> {
     /// **The ONE place a page-placed `Failed` read-out's glyph box is computed** — square,
     /// centred horizontally on `frame`, its bottom edge above [`Self::FULL_ANCHOR_TOP`] by a gap,
     /// with no `ceiling`: [`Self::GLYPH_SIZE`] and [`Self::GLYPH_GAP`] exactly (384 on the shared
-    /// 1920×1080 screen space `frame` is `Rect::FULL` for every page-placed read-out).
+    /// 1920×1080 screen space `frame` is `Rect::full()` for every page-placed read-out).
     ///
     /// With a `ceiling` (`glyph_ceiling`'s y), the size and the gap shrink TOGETHER by whatever
     /// factor makes the box's top edge land [`Self::GLYPH_CEILING_MARGIN`] below it, so the
@@ -5080,7 +5080,7 @@ pub fn draw_strip(
     let env = Env::inert();
     for lay in lays {
         let pill = strip_pill_rect(lay, top, h);
-        if !crate::on_axis(pill.x + p.dx(), pill.w, crate::consts::SCR_W, 0.0) {
+        if !crate::on_axis(pill.x + p.dx(), pill.w, crate::consts::scr_w(), 0.0) {
             continue;
         }
         // The idle ground is the pill's, laid down ONCE at the whole pill's focus coverage (it retires

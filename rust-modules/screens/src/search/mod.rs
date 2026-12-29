@@ -22,7 +22,7 @@ use plx_data::stores::{StoreCmd, StoreId};
 use plx_data::stores::search::SearchCmd;
 use plx_ui::cards::{CardEvent, PageEdge, SectionFrame, SectionSpec, Shelf, Stack, StackEvent, StackMemory, StackPage};
 use cards::RowCards;
-use plx_ui::consts::{SCR_H, SCR_W};
+use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::frame::Budget;
 use plx_machine::machine::{Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId,
     Handled, InputKind, InputOwner, InstanceId, Key, LogicalState, Machine, MachineId, TextEdit};
@@ -511,7 +511,7 @@ impl SearchScreen {
         let painter = f.painter.alpha(f.page_alpha * self.fade.alpha());
         // The lifted opener is painted after the strip, unlike the ordinary page flow.
         let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
-        let _clip = f.clip(painter, Rect::new(0.0, floor, SCR_W, SCR_H - floor));
+        let _clip = f.clip(painter, Rect::new(0.0, floor, scr_w(), scr_h() - floor));
         let cx = f.cx;
         let view = H::search(cx);
         let Some(src) = self.row_cards(view, row) else { return };
@@ -574,7 +574,7 @@ impl SearchScreen {
 
     /// Chip `n`'s rect on a row whose top is at `y`.
     fn chip_rect(&self, n: usize, y: f32) -> Rect {
-        self.chips.get(n).map_or(Rect::new(layout::FIELD.x, y, 0.0, layout::CHIP_H), |(rect, _)| Rect { y, ..*rect })
+        self.chips.get(n).map_or(Rect::new(layout::field().x, y, 0.0, layout::CHIP_H), |(rect, _)| Rect { y, ..*rect })
     }
 
     fn first_content(&self) -> Option<GroupId> {
@@ -654,7 +654,7 @@ fn group(id: GroupId, kind: GroupKind, len: usize, extent: Rect, elem: ElemKind,
 /// `render.rs` (the cards fade in with the results).
 fn new_stack(entry: EntryId) -> Stack<Sec> {
     let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
-    Stack::new(entry).hold_hint().reveal_on_move(true).clipped(Rect::new(0.0, floor, SCR_W, SCR_H - floor))
+    Stack::new(entry).hold_hint().reveal_on_move(true).clipped(Rect::new(0.0, floor, scr_w(), scr_h() - floor))
 }
 
 impl<H: SearchLike> StackPage<H> for SearchScreen {
@@ -726,7 +726,7 @@ impl<H: SearchLike> StackPage<H> for SearchScreen {
     fn focus_rect(&self, _cx: &Cx<'_, H>, k: Sec, section: Rect) -> Rect {
         match k {
             Sec::Recents => self.chip_rect(0, section.y),
-            _ => Rect::new(layout::FIELD.x, layout::FIELD.y + section.y, layout::FIELD.w, layout::FIELD.h),
+            _ => Rect::new(layout::field().x, layout::field().y + section.y, layout::field().w, layout::field().h),
         }
     }
     fn element_rect(&self, cx: &Cx<'_, H>, k: Sec, n: usize, section: Rect) -> Rect {

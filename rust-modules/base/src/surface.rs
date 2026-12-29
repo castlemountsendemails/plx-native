@@ -4,8 +4,9 @@
 //!
 //! The UI is authored at a fixed **1920x1080 logical** canvas: every theme token, every layout
 //! constant, every font size on the `theme::size` ladder is in those units, and the text/icon
-//! crispness contract (`gfx::snap`) assumes 1:1 texels. That canvas is not going to change, and
-//! it should not — see [`scale`] for why rendering at panel resolution is the wrong trade.
+//! crispness contract (`gfx::snap`) assumes 1:1 texels. On a television that canvas is fixed — see
+//! [`scale`] for why rendering at panel resolution is the wrong trade. On Android it takes the
+//! screen's shape ([`canvas_w`]): the same units, with more of them along one side.
 //!
 //! What can change is the **drawable**: the pixel buffer GL renders into. By default it is
 //! 1920x1080 on every set, because that is what `SDL_CreateWindow` asks for and webOS grants, on a
@@ -39,13 +40,28 @@ extern "C" {
     fn SDL_GL_GetDrawableSize(win: *mut c_void, w: *mut c_int, h: *mut c_int);
 }
 
-/// The logical canvas the whole UI is authored in — **THE definition**, re-exported by
-/// `ui::consts` and used under the name `SCR_W`/`SCR_H` by `gfx`, `text` and `app`. It used to be
-/// five independent literals that agreed only because they were all typed the same; a module whose
-/// whole premise is "do not assume the drawable equals the canvas" should not leave four other
-/// answers to what the canvas is. Not a guess about any device.
+/// The canvas the UI is authored on, and a television's fixed one. Layout reads the live size
+/// instead ([`canvas_w`], which `ui::consts` and `gfx` call `scr_w`).
 pub const LOGICAL_W: f32 = 1920.0;
 pub const LOGICAL_H: f32 = 1080.0;
+/// The tallest canvas any screen is given: `CanvasFit.java` keeps the shape between 16:10 and 24:10.
+pub const CANVAS_H_MAX: f32 = 1200.0;
+
+static CANVAS_W_BITS: AtomicU32 = AtomicU32::new(LOGICAL_W.to_bits());
+static CANVAS_H_BITS: AtomicU32 = AtomicU32::new(LOGICAL_H.to_bits());
+
+/// The width of the canvas the UI lays out in now: [`LOGICAL_W`] on a television, the screen's own
+/// shape on Android ([`recompute`]). It can change while running, so read it where it is used.
+#[inline]
+pub fn canvas_w() -> f32 {
+    f32::from_bits(CANVAS_W_BITS.load(Ordering::Relaxed))
+}
+
+/// [`canvas_w`]'s height.
+#[inline]
+pub fn canvas_h() -> f32 {
+    f32::from_bits(CANVAS_H_BITS.load(Ordering::Relaxed))
+}
 
 /// The real drawable, in pixels. Starts at the logical size so any reader before [`probe`] gets
 /// today's behaviour rather than a zero.
@@ -118,14 +134,22 @@ pub fn viewport() -> (i32, i32, i32, i32) {
     )
 }
 
-/// Derive [`scale`] and [`viewport`] from the drawable. Called by [`probe`], and by the tests.
+/// On Android the drawable IS the canvas: `CanvasFit.java` sizes the buffer to the screen's shape
+/// and the display hardware scales it to the panel. A television keeps the fixed canvas.
+const CANVAS_IS_DRAWABLE: bool = cfg!(target_os = "android");
+
+/// Derive the canvas, [`scale`] and [`viewport`] from the drawable.
 fn recompute() {
+    recompute_as(CANVAS_IS_DRAWABLE);
+}
+
+fn recompute_as(canvas_is_drawable: bool) {
     let (dw, dh) = drawable();
-    let s = (dw as f32 / LOGICAL_W).min(dh as f32 / LOGICAL_H);
-    let (w, h) = (
-        (LOGICAL_W * s).round() as i32,
-        (LOGICAL_H * s).round() as i32,
-    );
+    let (cw, ch) = if canvas_is_drawable { (dw as f32, dh as f32) } else { (LOGICAL_W, LOGICAL_H) };
+    let s = (dw as f32 / cw).min(dh as f32 / ch);
+    let (w, h) = ((cw * s).round() as i32, (ch * s).round() as i32);
+    CANVAS_W_BITS.store(cw.to_bits(), Ordering::Relaxed);
+    CANVAS_H_BITS.store(ch.to_bits(), Ordering::Relaxed);
     SCALE_BITS.store(s.to_bits(), Ordering::Relaxed);
     VW.store(w, Ordering::Relaxed);
     VH.store(h, Ordering::Relaxed);
@@ -341,7 +365,7 @@ fn pointer_map() -> (f32, i32, i32) {
     (scale(), vx, vy)
 }
 
-/// Physical window pixels -> the authored 1920x1080 canvas: the exact inverse of [`viewport`].
+/// Physical window pixels -> the canvas: the exact inverse of [`viewport`].
 ///
 /// SDL reports pointer positions in window pixels, and the UI compares them against layout
 /// constants in logical units. Those are the same numbers only while the scale is 1.0 — which it
@@ -370,6 +394,8 @@ pub fn to_physical(lx: f32, ly: f32) -> (f32, f32) {
 /// `SDL_GL_GetDrawableSize` is the authority — on a HiDPI-style surface it and `SDL_GetWindowSize`
 /// disagree, and it is the former that `glViewport` speaks. Both are logged because the pair is
 /// what tells you which situation you are in.
+///
+/// [`refresh`] is the same reading later on, where the size can change.
 pub fn probe(win: *mut c_void) {
     unsafe {
         let (mut ww, mut wh) = (0, 0);
@@ -423,11 +449,11 @@ pub fn probe(win: *mut c_void) {
         let p = panel.map_or("unknown".to_string(), |(w, h)| format!("{w}x{h}"));
         log(&format!(
             "surface: window={ww}x{wh} drawable={dw}x{dh} panel={p} logical={}x{} scale={:.3}",
-            LOGICAL_W as i32,
-            LOGICAL_H as i32,
+            canvas_w() as i32,
+            canvas_h() as i32,
             scale()
         ));
-        if (dw, dh) != (LOGICAL_W as i32, LOGICAL_H as i32) {
+        if (dw, dh) != (canvas_w() as i32, canvas_h() as i32) {
             // The plea for a bug report belongs to the TELEVISION alone: there, a drawable that is
             // not the canvas is either a webOS 1-3 owner's smaller Interface resolution (or the debug drawable trigger) or a firmware doing
             // something no set has been seen to do. On a desktop
@@ -449,6 +475,21 @@ pub fn probe(win: *mut c_void) {
             ));
         }
     }
+}
+
+/// Read the drawable again after a window size event; `true` when it changed.
+pub fn refresh(win: *mut c_void) -> bool {
+    let (mut w, mut h) = (0, 0);
+    // SAFETY: `win` is the app's live window and both out-pointers are valid.
+    unsafe { SDL_GL_GetDrawableSize(win, &mut w, &mut h) };
+    if w <= 0 || h <= 0 || (w, h) == drawable() {
+        return false;
+    }
+    DRAWABLE_W.store(w, Ordering::Relaxed);
+    DRAWABLE_H.store(h, Ordering::Relaxed);
+    recompute();
+    log(&format!("surface: now drawable={w}x{h} logical={}x{}", canvas_w() as i32, canvas_h() as i32));
+    true
 }
 
 #[cfg(test)]
@@ -519,6 +560,21 @@ mod tests {
             assert_eq!(scale(), 1.0);
             assert_eq!(viewport(), (0, 180, 1920, 1080));
         });
+    }
+
+    /// Android's buffer already has the screen's shape: the canvas takes it whole, with no bars and
+    /// touches passed straight through. A stick's 1920x1080 comes out as a television's.
+    #[test]
+    fn an_android_canvas_is_the_drawable() {
+        for (w, h) in [(1920, 1080), (2340, 1080), (1920, 1200)] {
+            with_drawable(w, h, || {
+                recompute_as(true);
+                assert_eq!((canvas_w(), canvas_h()), (w as f32, h as f32));
+                assert_eq!((scale(), viewport()), (1.0, (0, 0, w, h)));
+                assert_eq!(to_logical(w as f32, h as f32), (w as f32, h as f32));
+            });
+            assert_eq!((canvas_w(), canvas_h()), (LOGICAL_W, LOGICAL_H), "a television's canvas is fixed");
+        }
     }
 
     /// The two pointer transforms must compose to the identity, letterbox offset included —

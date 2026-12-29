@@ -622,7 +622,7 @@ fn menu_frame(
         p.rect(Rect::new(0.0, 0.0, 1920.0, 1080.0), 0.0, [0.2, 0.3, 0.4, 1.0], [0.2, 0.3, 0.4, 1.0], 0.0);
         {
             let _dim = layer(Z::DIM, false);
-            field.draw(p, crate::Rect::FULL, crate::underlay::Role::Dim { weight: crate::theme::underlay::TINT }, alpha);
+            field.draw(p, crate::Rect::full(), crate::underlay::Role::Dim { weight: crate::theme::underlay::TINT }, alpha);
             if lift {
                 p.rect(Rect::new(1180.0, 200.0, 80.0, 80.0), 8.0, [0.9; 4], [0.9; 4], 0.0);
             }
@@ -789,13 +789,13 @@ fn wash_frame_with(
 
 /// A hand-fed wash whose springs are still easing (`resting` false): the frames of an ease.
 fn plain_wash(step: f32) -> impl Fn(crate::Painter) {
-    move |p| p.ambient(Rect::FULL, 1.0, wash_at(step), false)
+    move |p| p.ambient(Rect::full(), 1.0, wash_at(step), false)
 }
 
 /// The same wash with every spring landed (`resting` true), as `AmbientWash::draw` declares it
 /// from the frame its ease finishes.
 fn resting_wash(step: f32) -> impl Fn(crate::Painter) {
-    move |p| p.ambient(Rect::FULL, 1.0, wash_at(step), true)
+    move |p| p.ambient(Rect::full(), 1.0, wash_at(step), true)
 }
 
 /// **A wash easing under the chrome re-sources nothing.** `AmbientWash` dissolves each corner
@@ -878,7 +878,7 @@ fn a_wash_at_rest_is_re_taken_while_something_else_still_moves() {
 fn a_wash_at_rest_under_a_page_dip_owes_nothing() {
     let _g = plx_base::testlock::serial();
     let sources = Rc::new(RefCell::new(Sources::default()));
-    let dip = |a: f32| move |p: crate::Painter| p.alpha(a).ambient(Rect::FULL, 1.0, wash_at(10.0), true);
+    let dip = |a: f32| move |p: crate::Painter| p.alpha(a).ambient(Rect::full(), 1.0, wash_at(10.0), true);
     let owed: Vec<bool> = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5].iter().map(|&a| wash_frame(&sources, dip(a), 300.0, true)).collect();
     assert_eq!(owed.iter().filter(|&&o| o).count(), 1, "one capture for the whole dip: {owed:?}");
 }
@@ -915,7 +915,7 @@ fn a_real_ease_re_takes_the_source_once_at_the_washes_own_rest() {
                 }
                 moving.borrow_mut().push(!w.at_rest());
                 drawn.borrow_mut().push(w.drawn_corners());
-                w.draw(p, Rect::FULL);
+                w.draw(p, Rect::full());
             },
             300.0,
             false,
@@ -1083,7 +1083,7 @@ fn an_art_ground_under_the_chrome_is_never_deferred() {
     let art = |step: f32| {
         move |p: crate::Painter| {
             p.ambient_art(
-                Rect::FULL,
+                Rect::full(),
                 wash_at(step),
                 tex,
                 Rect::new(0.0, 0.0, 1920.0, 800.0),

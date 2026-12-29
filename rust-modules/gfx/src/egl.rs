@@ -515,8 +515,8 @@ fn damage_init(dpy: *mut c_void, surface: *mut c_void, lib: &mut Option<Handle>)
         return;
     }
     let (fw, fh) = (
-        plx_base::surface::LOGICAL_W as c_int,
-        plx_base::surface::LOGICAL_H as c_int,
+        plx_base::surface::canvas_w() as c_int,
+        plx_base::surface::canvas_h() as c_int,
     );
     unsafe {
         DMG_QUERY = Some(std::mem::transmute(query));

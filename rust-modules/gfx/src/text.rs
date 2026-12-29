@@ -82,7 +82,7 @@ use std::os::raw::{c_char, c_int, c_uint, c_void};
 use std::ptr::{addr_of, addr_of_mut};
 use std::rc::Rc;
 
-use plx_base::surface::{LOGICAL_H as SCR_H, LOGICAL_W as SCR_W};
+use plx_base::surface::{canvas_h as scr_h, canvas_w as scr_w};
 use crate::overdraw::{gate, Class};
 
 /// Last resort only. Reaching this is a DEFECT, not a graceful degradation — see `font_at`.
@@ -1232,6 +1232,13 @@ unsafe fn render_runs(
     Some((out, w, h))
 }
 
+/// Send the text programs the canvas size again ([`crate::gfx::sync_canvas`]).
+pub(crate) unsafe fn send_screen() {
+    for prog in [TPROG, TPROGF, TPROGI] {
+        crate::gfx::send_screen(prog);
+    }
+}
+
 pub fn init_text() {
     FITTED_LINES.with(|cache| cache.borrow_mut().entries.clear());
     MEASURED_BOUNDS.with(|cache| cache.borrow_mut().entries.clear());
@@ -1286,19 +1293,19 @@ pub fn init_text() {
             TLI_B = glGetUniformLocation(TPROGI, c"u_mb".as_ptr());
             TLI_P = glGetUniformLocation(TPROGI, c"u_mp".as_ptr());
         }
-        // Constant uniforms, set once per program (per-program state): the fixed 1920x1080
-        // screen and sampler unit 0. draw_text/_fade no longer re-send them per string.
+        // Constant uniforms, set once per program (per-program state): the canvas size
+        // (resent by [`send_screen`] when it changes) and sampler unit 0. draw_text/_fade no longer re-send them per string.
         crate::gfx::use_prog(TPROG);
-        glUniform2f(TL_SCREEN, SCR_W, SCR_H);
+        glUniform2f(TL_SCREEN, scr_w(), scr_h());
         glUniform1i(TL_TEX, 0);
         if TPROGF != 0 {
             crate::gfx::use_prog(TPROGF);
-            glUniform2f(TLF_SCREEN, SCR_W, SCR_H);
+            glUniform2f(TLF_SCREEN, scr_w(), scr_h());
             glUniform1i(TLF_TEX, 0);
         }
         if TPROGI != 0 {
             crate::gfx::use_prog(TPROGI);
-            glUniform2f(TLI_SCREEN, SCR_W, SCR_H);
+            glUniform2f(TLI_SCREEN, scr_w(), scr_h());
             glUniform1i(TLI_TEX, 0);
         }
         if !font_at(28, 0).is_null() {

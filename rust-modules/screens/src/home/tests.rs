@@ -597,7 +597,7 @@ fn the_row_keeps_its_focused_label_block_above_the_overscan_bottom() {
         crate::registry::captions::TEST_UNDER_POSTERS.with(|cell| cell.set(None));
         let block = if lines == 0 { 0.0 } else { ui_cards::TileLabel::height(lines == 2) };
         let bottom = GRID_TOP_Y + CARD_DY + CARD_H + block;
-        assert!(bottom <= SCR_H - MARGIN_Y,
+        assert!(bottom <= scr_h() - MARGIN_Y,
             "title {title}, {details:?}: the row ends its {lines}-line block at {bottom}");
     }
 }
@@ -1414,7 +1414,7 @@ fn a_failed_home_over_an_offered_server_asks_the_shared_question() {
     let mut groups = Vec::new();
     Focusable::<TestHost>::groups(&s, &context, &mut groups);
     assert_eq!(groups.iter().map(|g| g.id).collect::<Vec<_>>(), [PLAINTEXT_GROUP], "the question traps focus");
-    let from = Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None };
+    let from = Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None };
     assert_eq!(Focusable::<TestHost>::seat(&s, PLAINTEXT_GROUP, from, &context).elem, PLAINTEXT_CANCEL_ELEM,
         "seated on Not now");
 
@@ -1956,7 +1956,7 @@ fn the_focus_groups_and_the_first_focus_keep_their_ids_and_order() {
         Some(SHELF_GROUP)
     );
     let from = Placed { rect: Rect::new(0.0, 0.0, 10.0, 10.0), rest_rect: Rect::new(0.0, 0.0, 10.0, 10.0),
-        clip: Rect::FULL, index: Some(0) };
+        clip: Rect::full(), index: Some(0) };
     assert_eq!(
         Focusable::<TestHost>::seat(&s, SHELF_GROUP, from, &cx(snapshot.view(), None)).elem,
         first
@@ -2263,12 +2263,12 @@ fn a_held_right_over_a_sliding_window_never_moves_the_row_under_the_focus() {
             let col = s.focused_col(Some(key)).expect("the focused card is in its row");
             assert_eq!(s.item_at(view, col).unwrap().rk, walked.to_string(), "{at}: focus is on the card the keys walked to");
             let focused = drawn_rect(&s, view, Some(key), col);
-            assert!(focused.x + focused.w > 0.0 && focused.x < SCR_W + PITCH,
+            assert!(focused.x + focused.w > 0.0 && focused.x < scr_w() + PITCH,
                 "{at}: the focused card and its caption left the screen: x {}", focused.x);
             let mut now = HashMap::new();
             for i in 0..s.elems().len() {
                 let rect = drawn_rect(&s, view, Some(key), i);
-                if rect.x + rect.w <= 0.0 || rect.x >= SCR_W { continue; }
+                if rect.x + rect.w <= 0.0 || rect.x >= scr_w() { continue; }
                 let item = s.item_at(view, i).unwrap();
                 if let Some((x, art)) = shown.get(&item.rk) {
                     assert!((rect.x - x).abs() < PITCH / 2.0,

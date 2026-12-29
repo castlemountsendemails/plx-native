@@ -331,7 +331,7 @@ impl LibraryMenu {
         let width = self.form.table.menu_panel_width_from(measure, pill);
         Rect::new(
             // The shared rule: the panel's near edge is the opener's outer edge (NV1).
-            plx_ui::popover::hang_x(pill, width, plx_ui::consts::SAFE),
+            plx_ui::popover::hang_x(pill, width, plx_ui::consts::safe()),
             (y + h + 16.0).clamp(96.0, 984.0 - height),
             width,
             height,

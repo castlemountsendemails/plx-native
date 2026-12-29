@@ -43,7 +43,7 @@ use crate::registry::{
 };
 use plx_data::stores::{StoreCmd, StoreId, StoreWork};
 use plx_data::stores::browse::{BrowseCmd, LibraryWork, SectionAddress};
-use plx_ui::consts::{MARGIN_X, SCR_W, SCR_H, K_SCROLL};
+use plx_ui::consts::{MARGIN_X, scr_w, scr_h, K_SCROLL};
 use plx_ui::frame::Budget;
 use plx_machine::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind,
@@ -260,7 +260,7 @@ impl LibraryScreen {
             entry, instance, kind, wanted_kind: Some(kind), listed: Default::default(), keys: KeyRegistry::default(),
             pair: MasterDetail::new(
                 RailPart::new(entry, RAIL_GROUP), GridPart::new(entry, GRID_GROUP),
-                MasterDetailLayout { master: Rect::FULL, detail: Rect::FULL },
+                MasterDetailLayout { master: Rect::full(), detail: Rect::full() },
                 MasterDetailGroups { master: RAIL_GROUP, detail: GRID_GROUP },
                 MasterDetailPolicy::new(MasterSide::Right, Follow::Live), Regions,
             ),
@@ -430,7 +430,7 @@ impl LibraryScreen {
             if self.pair.groups_config() != groups {
                 self.pair = MasterDetail::new(
                     RailPart::new(self.entry, groups.master), GridPart::new(self.entry, groups.detail),
-                    MasterDetailLayout { master: Rect::FULL, detail: Rect::FULL }, groups,
+                    MasterDetailLayout { master: Rect::full(), detail: Rect::full() }, groups,
                     MasterDetailPolicy::new(MasterSide::Right, Follow::Live), Regions,
                 );
                 self.pair.detail.restore_keys(&self.keys);
@@ -1429,7 +1429,7 @@ impl LibraryScreen {
 }
 /// The panel the page's content is placed and hit-tested in: everything under the top bar.
 fn content_clip() -> Rect {
-    Rect::new(0.0, plx_ui::widgets::TOP_BAR_BOTTOM, SCR_W, SCR_H - plx_ui::widgets::TOP_BAR_BOTTOM)
+    Rect::new(0.0, plx_ui::widgets::TOP_BAR_BOTTOM, scr_w(), scr_h() - plx_ui::widgets::TOP_BAR_BOTTOM)
 }
 fn row_group(id: GroupId, len: usize, extent: Rect, elem: ElemKind) -> GroupSpec {
     GroupSpec { id, kind: GroupKind::Row { wrap: false }, seat: Seat::Remembered,

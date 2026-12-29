@@ -2,7 +2,7 @@ use super::super::{readout, LibraryScreen, Readout, LIBRARY_GROUP, RETRY, SORTFI
 use plx_data::stores::browse::{SecFetch, SecKind, SrcGroup, SourceState, SrcRow};
 use crate::registry::{LibraryLike, PageMemory};
 use plx_ui::fixture::FixtureMeasure;
-use plx_ui::consts::SCR_W;
+use plx_ui::consts::scr_w;
 use plx_machine::machine::{Canon, Cx, EntryId, FocusKey, FocusRead, Host, InputOwner, InstanceId, LogicalState, PressRead, ScreenId, Tick};
 use plx_ui::screen::{At, Focusable, GroupSpec, ScreenArg};
 
@@ -164,7 +164,7 @@ fn failed_status_occupies_content_and_keeps_only_navigation_and_retry() {
     assert_eq!([status.extent.x, status.extent.y, status.extent.w, status.extent.h],
         [retry.x, retry.y, retry.w, retry.h]);
     assert_eq!(frame.x, plx_ui::consts::MARGIN_X);
-    assert_eq!(frame.w, SCR_W - 2.0 * plx_ui::consts::MARGIN_X);
+    assert_eq!(frame.w, scr_w() - 2.0 * plx_ui::consts::MARGIN_X);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! Original fixed-pitch and reveal assertions, exercised against the production rail geometry.
 use super::layout::{rail_geom, rail_pitch, rail_scroll_target, RAIL_PITCH};
 use super::rail::on_last_column;
-use plx_ui::consts::SCR_H;
+use plx_ui::consts::scr_h;
 
     #[test]
     fn a_long_alphabet_scrolls_rather_than_squeezing_its_letters() {
@@ -21,7 +21,7 @@ use plx_ui::consts::SCR_H;
             "40 letters must not fit the band at {} px", rail_pitch(40)
         );
         assert!((win_long + max_long - 40.0 * rail_pitch(40)).abs() < 0.01);
-        assert!(y_long + win_long <= SCR_H - 54.0 - 10.0);
+        assert!(y_long + win_long <= scr_h() - 54.0 - 10.0);
     }
 
     #[test]

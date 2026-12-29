@@ -199,7 +199,7 @@ fn grid_paint_window_keeps_cards_above_the_centered_tab_track() {
 
     // The paint iterator conservatively retains overscan rows, but never the entire catalog.
     // Far outside that window, the same card must be excluded on either side of the screen.
-    for y in [-2.0 * SCR_H, 2.0 * SCR_H] {
+    for y in [-2.0 * scr_h(), 2.0 * scr_h()] {
         let scroll = layout.row_y(2, 0.0) - y;
         page.pair.detail.set_geometry(layout, scroll, layout, scroll);
         let window = page.pair.detail.window();
@@ -570,7 +570,7 @@ fn a_failed_source_ignores_a_clock_fact_about_another_server() {
 fn a_failed_library_section_and_a_failed_home_share_the_verdict_and_the_row() {
     use plx_ui::widgets::{StatusKind, StatusOverlay};
     let _guard = plx_base::testlock::serial();
-    let home = StatusOverlay::new(Rect::FULL, c"Can\u{2019}t reach your Plex server", StatusKind::Failed)
+    let home = StatusOverlay::new(Rect::full(), c"Can\u{2019}t reach your Plex server", StatusKind::Failed)
         .page(plx_ui::icons::Icon::ServerBadgeMinus)
         .action(c"Try again");
     for owner in ["", "friend"] {

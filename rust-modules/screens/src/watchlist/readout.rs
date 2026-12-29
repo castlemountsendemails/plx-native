@@ -55,7 +55,7 @@ impl Readout {
 /// The page-placed `Failed` read-out of [`Readout::Unreachable`]: the shared verdict at the 540
 /// anchor with its Try again action, built the way Home's and the Collection's are.
 pub fn unreachable_overlay<'a>() -> StatusOverlay<'a> {
-    StatusOverlay::new(Rect::FULL, plx_platform::i18n::msg::watchlist_empty_unreachable_c(), StatusKind::Failed)
+    StatusOverlay::new(Rect::full(), plx_platform::i18n::msg::watchlist_empty_unreachable_c(), StatusKind::Failed)
         .page(plx_ui::icons::Icon::ServerBadgeMinus)
         .action(plx_platform::i18n::msg::browse_action_retry_c())
 }

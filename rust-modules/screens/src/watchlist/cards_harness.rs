@@ -319,7 +319,7 @@ impl CardHarness for Harness {
         self.screen.scale_of(&self.cx(), &elem)
     }
     fn focus_scale(&self) -> f32 {
-        plx_ui::cards::GRID_STYLE.focus_scale
+        plx_ui::cards::grid_style().focus_scale
     }
     fn canon(&self) -> u64 {
         plx_machine::machine::LogicalState::hash(&self.screen)

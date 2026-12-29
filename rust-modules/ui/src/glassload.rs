@@ -90,7 +90,7 @@
 //! `--no-default-features` build `devtrig::read` is `None` at compile time, so nothing here can be
 //! reached at all.
 
-use crate::consts::{SCR_H, SCR_W};
+use crate::consts::{scr_h, scr_w};
 use crate::theme;
 use crate::{Painter, Rect};
 
@@ -219,8 +219,8 @@ pub fn parse(spec: &str) -> Option<Sweep> {
             kind,
             spread,
             n,
-            w: w.min(SCR_W),
-            h: h.min(SCR_H),
+            w: w.min(scr_w()),
+            h: h.min(scr_h()),
             cadence: cad.trim().parse().ok()?,
         });
     }
@@ -235,8 +235,8 @@ pub fn layout(step: Step) -> Vec<Rect> {
     if step.n == 0 || matches!(step.kind, Kind::Account) {
         return Vec::new();
     }
-    let w = step.w.min(SCR_W);
-    let h = step.h.min(SCR_H);
+    let w = step.w.min(scr_w());
+    let h = step.h.min(scr_h());
     if step.spread {
         // Evenly along the top-left → bottom-right diagonal, so two surfaces land in opposite
         // corners and the union of their blur regions is very nearly the whole canvas.
@@ -244,20 +244,20 @@ pub fn layout(step: Step) -> Vec<Rect> {
         return (0..step.n)
             .map(|i| {
                 let t = if step.n == 1 { 0.5 } else { i as f32 / last };
-                Rect::new((SCR_W - w) * t, (SCR_H - h) * t, w, h)
+                Rect::new((scr_w() - w) * t, (scr_h() - h) * t, w, h)
             })
             .collect();
     }
     let fit =
         |span: f32, size: f32| ((span + PANEL_GAP) / (size + PANEL_GAP)).floor().max(1.0) as u32;
-    let cols = fit(SCR_W, w).min(step.n);
-    let rows_fit = fit(SCR_H, h);
+    let cols = fit(scr_w(), w).min(step.n);
+    let rows_fit = fit(scr_h(), h);
     let rows = step.n.div_ceil(cols).min(rows_fit);
     let total = (cols * rows).min(step.n);
     let block_w = cols as f32 * w + (cols - 1) as f32 * PANEL_GAP;
     let block_h = rows as f32 * h + (rows - 1) as f32 * PANEL_GAP;
-    let x0 = ((SCR_W - block_w) * 0.5).max(0.0);
-    let y0 = ((SCR_H - block_h) * 0.5).max(0.0);
+    let x0 = ((scr_w() - block_w) * 0.5).max(0.0);
+    let y0 = ((scr_h() - block_h) * 0.5).max(0.0);
     (0..total)
         .map(|i| {
             let (c, r) = (i % cols, i / cols);
@@ -623,7 +623,7 @@ fn nav_capsule() -> Rect {
     let w = 1140.0;
     let h = crate::widgets::TAB_PILL_H + 2.0 * crate::widgets::TAB_TRACK_PAD;
     Rect::new(
-        (SCR_W - w) * 0.5,
+        (scr_w() - w) * 0.5,
         crate::widgets::TOP_BAR_Y - crate::widgets::TAB_TRACK_PAD,
         w,
         h,
@@ -655,8 +655,8 @@ impl Dial {
         let full = Rect::new(
             -NAV_BLEED,
             -NAV_BLEED,
-            SCR_W + 2.0 * NAV_BLEED,
-            SCR_H + 2.0 * NAV_BLEED,
+            scr_w() + 2.0 * NAV_BLEED,
+            scr_h() + 2.0 * NAV_BLEED,
         );
         let drew = p.backdrop_blur(
             full,
@@ -753,11 +753,11 @@ mod tests {
     #[test]
     fn a_panel_larger_than_the_screen_is_clamped_to_it() {
         let s = parse("1x4000x4000").expect("spec");
-        assert_eq!(s.steps[0].w, SCR_W);
-        assert_eq!(s.steps[0].h, SCR_H);
+        assert_eq!(s.steps[0].w, scr_w());
+        assert_eq!(s.steps[0].h, scr_h());
         let r = layout(s.steps[0]);
         assert_eq!(r.len(), 1);
-        assert_eq!((r[0].x, r[0].y, r[0].w, r[0].h), (0.0, 0.0, SCR_W, SCR_H));
+        assert_eq!((r[0].x, r[0].y, r[0].w, r[0].h), (0.0, 0.0, scr_w(), scr_h()));
     }
 
     #[test]
@@ -775,7 +775,7 @@ mod tests {
         assert!(four.iter().all(|r| r.x >= 0.0 && r.y >= 0.0));
         assert!(four
             .iter()
-            .all(|r| r.x + r.w <= SCR_W + 0.01 && r.y + r.h <= SCR_H + 0.01));
+            .all(|r| r.x + r.w <= scr_w() + 0.01 && r.y + r.h <= scr_h() + 0.01));
         // …and asking for more than fits reports the number DRAWN, never the number requested.
         let many = layout(Step {
             kind: Kind::Glass,
@@ -792,7 +792,7 @@ mod tests {
         );
         assert!(many
             .iter()
-            .all(|r| r.x + r.w <= SCR_W + 0.01 && r.y + r.h <= SCR_H + 0.01));
+            .all(|r| r.x + r.w <= scr_w() + 0.01 && r.y + r.h <= scr_h() + 0.01));
     }
 
     #[test]
@@ -849,12 +849,12 @@ mod tests {
         let r = layout(s.steps[0]);
         assert_eq!(r.len(), 2);
         assert_eq!((r[0].x, r[0].y), (0.0, 0.0));
-        assert_eq!((r[1].x, r[1].y), (SCR_W - 300.0, SCR_H - 300.0));
+        assert_eq!((r[1].x, r[1].y), (scr_w() - 300.0, scr_h() - 300.0));
         // …and the same spec without the `s` keeps them together in the middle.
         let t = parse("2x300x300@3").expect("spec");
         let a = layout(t.steps[0]);
         assert!(
-            a[0].x > 300.0 && a[1].x < SCR_W - 300.0,
+            a[0].x > 300.0 && a[1].x < scr_w() - 300.0,
             "adjacent, not cornered"
         );
     }
@@ -898,7 +898,7 @@ mod tests {
             crate::widgets::TAB_PILL_H + 2.0 * crate::widgets::TAB_TRACK_PAD
         );
         assert!(
-            c.x > 0.0 && c.x + c.w < SCR_W,
+            c.x > 0.0 && c.x + c.w < scr_w(),
             "the strip is inset from both edges"
         );
     }

@@ -138,8 +138,8 @@ pub fn canvas() -> Rect {
     Rect::new(
         0.0,
         0.0,
-        plx_base::surface::LOGICAL_W,
-        plx_base::surface::LOGICAL_H,
+        plx_base::surface::canvas_w(),
+        plx_base::surface::canvas_h(),
     )
 }
 fn union(a: Rect, b: Rect) -> Rect {

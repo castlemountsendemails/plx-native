@@ -707,7 +707,7 @@ class HeroGeometry(unittest.TestCase):
 
     def test_rust_expressions_are_evaluated_from_the_pinned_names(self):
         ev = tool._rust_expr
-        self.assertEqual(ev("0.80 * crate::consts::SCR_W", {"SCR_W": 1920.0}), 1536.0)
+        self.assertEqual(ev("0.80 * crate::consts::scr_w()", {"SCR_W": 1920.0}), 1536.0)
         self.assertEqual(ev("HERO_TEXT_BOTTOM + theme::space::MD", {"HERO_TEXT_BOTTOM": 692.0, "MD": 24.0}), 716.0)
         self.assertEqual(ev("0.15 * crate::consts::SCR_H", {"SCR_H": 1080.0}), 162.0)
         with self.assertRaises(AssertionError):

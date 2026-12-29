@@ -9,7 +9,7 @@
 //! the SHOW, and a show container carries no `Chapter[]`.
 #![allow(dead_code)]
 use plx_data::metadata;
-use plx_ui::consts::{MARGIN_X, SCR_W};
+use plx_ui::consts::{MARGIN_X, scr_w};
 use plx_ui::frame::Budget;
 use plx_ui::geom::IndexElem;
 use plx_machine::machine::{Cx, EntryId, FocusKey, GroupId, Host};
@@ -25,7 +25,7 @@ use std::os::raw::c_int;
 const CH_W: f32 = 288.0;
 const CH_H: f32 = 162.0; // 16:9 still
 const CH_GAP: f32 = 24.0;
-const CH_TOP: f32 = 684.0; // thumbnail top — name/time fit above the tabs (SCR_H-128)
+const CH_TOP: f32 = 684.0; // thumbnail top — name/time fit above the tabs (scr_h()-128)
 const CH_RAD: f32 = 10.0;
 /// Focus rim on the selected chapter. The card family's resting sheen ([`theme::CARD_SHEEN`] .22 /
 /// 1px) washes out over the hardware video plane the same way an unkeyed control's edge did — pure
@@ -134,7 +134,7 @@ impl ChaptersState {
         let dimc = theme::TEXT_SECONDARY;
         for (i, ch) in chs.iter().enumerate() {
             let x = MARGIN_X + i as f32 * (CH_W + CH_GAP);
-            if !plx_ui::on_axis(x - scroll, CH_W, SCR_W, 0.0) {
+            if !plx_ui::on_axis(x - scroll, CH_W, scr_w(), 0.0) {
                 continue; // culled off-screen (the shared cull primitive)
             }
             let focused = i as c_int == sel;
@@ -222,7 +222,7 @@ fn card_rect(i: usize, scroll: f32) -> Rect {
 /// The strip's own clip — every card's stop is bounded to it, matching the cull test
 /// [`ChaptersState::draw`] runs per card (`plx_ui::on_axis`).
 fn strip_extent() -> Rect {
-    Rect::new(0.0, CH_TOP, SCR_W, CH_H)
+    Rect::new(0.0, CH_TOP, scr_w(), CH_H)
 }
 
 fn step_index<K: IndexElem>(entry: EntryId, k: FocusKey<K>, dir: Dir, n: usize) -> Step<K> {

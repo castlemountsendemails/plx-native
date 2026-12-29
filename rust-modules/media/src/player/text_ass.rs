@@ -565,14 +565,15 @@ fn number(x: f64) -> String {
 }
 
 /// The synthesized header of a text-origin script for the viewer's picks (plan §2.2): PlayRes
-/// 1920x1080, `WrapStyle 1`, one style per numpad alignment, ending after the `[Events]` format
+/// the canvas's size, `WrapStyle 1`, one style per numpad alignment, ending after the `[Events]` format
 /// line so events can be appended.
 pub fn header(style: &TextStyle) -> String {
     let scale = style.scale();
     let fs = number(text_style::font_size(scale));
     let margin = text_style::side_margin(scale);
-    let mut h = String::from(
-        "[Script Info]\nScriptType: v4.00+\nPlayResX: 1920\nPlayResY: 1080\nWrapStyle: 1\n\
+    let (w, height) = (text_style::scr_w(), text_style::scr_h());
+    let mut h = format!(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {height}\nWrapStyle: 1\n\
          ScaledBorderAndShadow: yes\nYCbCr Matrix: None\n\n[V4+ Styles]\n\
          Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, \
          BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, \

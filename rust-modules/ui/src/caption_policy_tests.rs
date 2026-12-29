@@ -94,7 +94,7 @@ fn the_band_opens_only_the_focused_row_by_its_height() {
     for (band, open) in [(80.0, 40.0), (112.0, 72.0), (0.0, 0.0)] {
         assert_eq!(card_row::under_band_for(band, 0.0), LABEL_BAND_COLLAPSED);
         assert_eq!(card_row::under_band_for(band, 1.0) - LABEL_BAND_COLLAPSED, open);
-        let g = poster_grid::Geom::DEFAULT;
+        let g = poster_grid::Geom::six_across();
         let focused = [GridBand { row: 1, expansion: 1.0 }];
         let r0 = poster_grid::cell_in_for(band, &g, 0, 400.0, 0.0, &focused);
         let r2 = poster_grid::cell_in_for(band, &g, 12, 400.0, 0.0, &focused);
@@ -106,7 +106,7 @@ fn the_band_opens_only_the_focused_row_by_its_height() {
 
 #[test]
 fn the_legacy_band_is_the_unchanged_geometry() {
-    let g = poster_grid::Geom::DEFAULT;
+    let g = poster_grid::Geom::six_across();
     let focused = [GridBand { row: 1, expansion: 0.6 }];
     for index in [0, 6, 12, 40] {
         assert_eq!(
@@ -140,7 +140,7 @@ fn the_rules_room_is_the_gap_the_shared_pitch_keeps_under_a_card() {
     }
     assert_eq!(ROW_PITCH - above_the_next, card_row::room_for(card_row::LEGACY_BAND_H, 1.0, 0.0), "a focused shelf's pitch is the rule's room at the legacy band");
     assert_eq!(card_row::room_for(card_row::LEGACY_BAND_H, 0.0, 0.0), LABEL_BAND_COLLAPSED + UNDER_LABEL_AIR, "a collapsed band keeps the air");
-    let grid = poster_grid::Geom::DEFAULT;
+    let grid = poster_grid::Geom::six_across();
     assert_eq!(grid.pitch() - grid.h, LABEL_BAND_COLLAPSED + UNDER_LABEL_AIR, "a grid row keeps the same air under its band");
 }
 

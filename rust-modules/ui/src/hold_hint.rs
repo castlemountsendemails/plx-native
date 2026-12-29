@@ -710,8 +710,8 @@ impl Layout {
     /// The capsule's rect, `lift` px below its resting place.
     fn rect(&self, lift: f32) -> Rect {
         Rect::new(
-            (crate::consts::SCR_W - self.width) * 0.5,
-            crate::consts::SCR_H - BOTTOM - HEIGHT + lift,
+            (crate::consts::scr_w() - self.width) * 0.5,
+            crate::consts::scr_h() - BOTTOM - HEIGHT + lift,
             self.width,
             HEIGHT,
         )
@@ -1416,9 +1416,9 @@ mod tests {
         let _g = plx_base::testlock::serial();
         let lay = Layout::resolve(&FixtureMeasure, "Hold \u{fffc} for options");
         let r = lay.rect(0.0);
-        assert_eq!(r.y + r.h, crate::consts::SCR_H - BOTTOM);
+        assert_eq!(r.y + r.h, crate::consts::scr_h() - BOTTOM);
         assert_eq!(r.h, HEIGHT);
-        assert!(((r.x + r.w * 0.5) - crate::consts::SCR_W * 0.5).abs() < 1e-3, "centred");
+        assert!(((r.x + r.w * 0.5) - crate::consts::scr_w() * 0.5).abs() < 1e-3, "centred");
         assert_eq!(lay.pre.to_str().unwrap(), "Hold", "catalog spaces trimmed: the design's gap is the space");
         assert_eq!(lay.post.to_str().unwrap(), "for options");
         let sum = 2.0 * PAD_X + lay.pre_w + lay.cap_w + 2.0 * RUN_GAP
@@ -1479,7 +1479,7 @@ mod tests {
         let band = {
             let h = crate::widgets::TAB_PILL_H + 2.0 * crate::widgets::TAB_TRACK_PAD;
             let y = crate::widgets::TOP_BAR_Y - crate::widgets::TAB_TRACK_PAD;
-            plx_gfx::gfx::blur_region(0.0, y, crate::consts::SCR_W, h)
+            plx_gfx::gfx::blur_region(0.0, y, crate::consts::scr_w(), h)
         };
         let mut widest = 0.0f32;
         for language in plx_platform::i18n::SHIPPED {
@@ -1570,8 +1570,8 @@ mod tests {
             if lay.pre.is_empty() && lay.post.is_empty() {
                 bad.push(format!("{tag}: the sentence has no words around the cap: {message:?}"));
             }
-            if lay.width > crate::consts::SAFE.w {
-                bad.push(format!("{tag}: {:.0}px wider than the {:.0}px safe frame", lay.width, crate::consts::SAFE.w));
+            if lay.width > crate::consts::safe().w {
+                bad.push(format!("{tag}: {:.0}px wider than the {:.0}px safe frame", lay.width, crate::consts::safe().w));
             }
             assert!(HoldHint::width(&ShippedMeasure) == lay.width, "{tag}: width() and the draw share one layout");
         }

@@ -207,8 +207,8 @@ mod tests {
     #[test]
     fn a_foreign_entry_cannot_capture_the_active_owners_hit_or_suppress_a_miss() {
         let mut m = HitMap::new();
-        let own = stop(1, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::FULL);
-        let mut covered = stop(2, own.rect, Rect::FULL);
+        let own = stop(1, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::full());
+        let mut covered = stop(2, own.rect, Rect::full());
         covered.key.entry = EntryId(2);
         m.fill(vec![own, covered]);
         m.swap();
@@ -257,7 +257,7 @@ mod tests {
     #[test]
     fn a_stop_with_no_visible_area_is_not_a_target() {
         let mut m = HitMap::new();
-        m.fill(vec![stop(1, Rect::new(400.0, 400.0, 0.0, 0.0), Rect::FULL)]);
+        m.fill(vec![stop(1, Rect::new(400.0, 400.0, 0.0, 0.0), Rect::full())]);
         m.swap();
         assert_eq!(
             m.top_at(400.0, 400.0).map(|s| s.key.elem),
@@ -292,9 +292,9 @@ mod tests {
     #[test]
     fn a_click_on_an_idle_frame_resolves_against_the_last_presented_map() {
         let mut m = HitMap::new();
-        m.fill(vec![stop(1, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::FULL)]);
+        m.fill(vec![stop(1, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::full())]);
         m.swap(); // presented
-        m.fill(vec![stop(2, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::FULL)]); // drawn, not presented
+        m.fill(vec![stop(2, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::full())]); // drawn, not presented
         assert_eq!(m.top_at(50.0, 50.0).map(|s| s.key.elem), Some(1));
         m.swap();
         assert_eq!(m.top_at(50.0, 50.0).map(|s| s.key.elem), Some(2));
@@ -310,7 +310,7 @@ mod tests {
         let rest = Rect::new(100.0, 100.0, 100.0, 100.0);
         let p = Painter::root().scaled(1.2);
         let (popped, _, _) = p.to_screen(rest);
-        let mut s = stop(1, popped, Rect::FULL);
+        let mut s = stop(1, popped, Rect::full());
         s.rest_rect = rest;
         m.fill(vec![s]);
         m.swap();
@@ -326,8 +326,8 @@ mod tests {
     fn the_later_stop_is_on_top() {
         let mut m = HitMap::new();
         m.fill(vec![
-            stop(1, Rect::new(0.0, 0.0, 300.0, 300.0), Rect::FULL),
-            stop(2, Rect::new(100.0, 100.0, 100.0, 100.0), Rect::FULL),
+            stop(1, Rect::new(0.0, 0.0, 300.0, 300.0), Rect::full()),
+            stop(2, Rect::new(100.0, 100.0, 100.0, 100.0), Rect::full()),
         ]);
         m.swap();
         assert_eq!(m.top_at(150.0, 150.0).map(|s| s.key.elem), Some(2));
@@ -338,7 +338,7 @@ mod tests {
     #[test]
     fn hover_is_suppressed_after_a_dpad_press_until_the_pointer_travels() {
         let mut m = HitMap::new();
-        m.fill(vec![stop(1, Rect::new(0.0, 0.0, 1000.0, 1000.0), Rect::FULL)]);
+        m.fill(vec![stop(1, Rect::new(0.0, 0.0, 1000.0, 1000.0), Rect::full())]);
         m.swap();
         m.resolve(Some(EntryId(1)), PointerKind::Move, 500.0, 500.0, None);
         m.note_dpad();
@@ -353,9 +353,9 @@ mod tests {
     #[test]
     fn the_stops_hover_and_activate_policies_are_honoured() {
         let mut m = HitMap::new();
-        let mut a = stop(1, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::FULL);
+        let mut a = stop(1, Rect::new(0.0, 0.0, 100.0, 100.0), Rect::full());
         a.hover = Hover::OnlyIfFocused;
-        let mut b = stop(2, Rect::new(200.0, 0.0, 100.0, 100.0), Rect::FULL);
+        let mut b = stop(2, Rect::new(200.0, 0.0, 100.0, 100.0), Rect::full());
         b.hover = Hover::Ignore;
         b.activate = Activate::Direct;
         m.fill(vec![a, b]);

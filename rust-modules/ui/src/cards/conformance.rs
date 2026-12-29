@@ -537,7 +537,7 @@ pub fn shifted_under_a_focus_change(mount: Mount) -> Outcome {
             }
             h.tick(SETTLE);
             let on = h.place(target, At::Drawn).map(|p| p.rect);
-            if !on.is_some_and(|r| r.cx() > 0.0 && r.cx() < crate::consts::SCR_W && r.cy() > 0.0 && r.cy() < crate::consts::SCR_H) {
+            if !on.is_some_and(|r| r.cx() > 0.0 && r.cx() < crate::consts::scr_w() && r.cy() > 0.0 && r.cy() < crate::consts::scr_h()) {
                 bad.push(format!("{why}: the focused card ended at {}", on.map_or("nowhere".into(), show)));
             }
         }

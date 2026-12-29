@@ -106,7 +106,7 @@ pub use crate::card_row::{
 };
 pub use crate::poster_grid::{
     growth_before as grid_growth_before, growth_before_for as grid_growth_before_for, rest_scroll as grid_rest_scroll, settled as grid_settled, GridBand, COLS as GRID_COLS, MAX_GRID_BANDS,
-    STYLE as GRID_STYLE,
+    style as grid_style,
 };
 pub use grid::{DrawRole, Grid, GridSpec, ScrollMode};
 pub use sample_row::SampleRow;
@@ -133,7 +133,7 @@ pub const HOLD_SLACK: usize = 2;
 /// The most rows of one shelf column that are on screen at once, partly or whole: the whole rows
 /// that fit the panel at the fixed pitch (the focused row's under-label band only adds to it) and
 /// the two the edges cut. Geometry, not a list bound: it sizes the rule below.
-pub const ROWS_IN_VIEW_MAX: usize = (crate::consts::SCR_H / ROW_PITCH_FIXED) as usize + 2;
+pub const ROWS_IN_VIEW_MAX: usize = (plx_base::surface::CANVAS_H_MAX / ROW_PITCH_FIXED) as usize + 2;
 
 // The rule a band relies on: the rows in view plus the margin and slack each side fit in the rows
 // a store keeps ([`plx_base::hold::HOLD_ROWS`]). Past it the store keeps LESS than the band asks

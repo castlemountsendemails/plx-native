@@ -108,7 +108,7 @@ use plx_ui::screen::{
     Seat, Step, Stop,
 };
 use plx_ui::widgets::{self, Art, Button, CtlPop, Spinner, StatusKind, StatusOverlay};
-use plx_ui::{consts::SCR_H, consts::SCR_W, theme, Env, Painter, Rect, View};
+use plx_ui::{consts::scr_h, consts::scr_w, theme, Env, Painter, Rect, View};
 
 use super::registry::{word, AppFx, AppLike, AppMsg, AuthLike};
 
@@ -226,7 +226,7 @@ fn readout_overlay(reason: &std::ffi::CStr, back: bool) -> StatusOverlay<'_> {
     // A profile switch failing is `IncidentKind::ProfileSwitch` by construction — this screen
     // never draws the read-out for any other cause — so the glyph is the fixed one that kind maps
     // to rather than a re-derivation through an `IncidentContext` this screen doesn't hold.
-    let o = StatusOverlay::new(Rect::FULL, plx_platform::i18n::msg::settings_profiles_failed_c(), StatusKind::Failed)
+    let o = StatusOverlay::new(Rect::full(), plx_platform::i18n::msg::settings_profiles_failed_c(), StatusKind::Failed)
         .page(plx_ui::icons::Icon::PeopleBadgeAlert)
         .reason(reason);
     if back {
@@ -318,7 +318,7 @@ fn row_geom(n: usize) -> (f32, f32) {
     let sty = AvatarRow::STYLE;
     let slot = sty.w + sty.gap;
     let total = (n as f32 * slot - sty.gap).max(0.0);
-    (((SCR_W as f32 - total) * 0.5).max(sty.margin_x), slot)
+    (((scr_w() as f32 - total) * 0.5).max(sty.margin_x), slot)
 }
 
 /// The centred "Sign out" pill under the roster — shared by `draw` and the footer's `Focusable`
@@ -329,7 +329,7 @@ fn row_geom(n: usize) -> (f32, f32) {
 fn footer_rect(measure: &dyn Measure) -> Rect {
     let tw = measure.width(plx_platform::i18n::msg::settings_account_sign_out_c(), theme::size::BODY, true);
     let w = tw + 76.0;
-    Rect::new((SCR_W as f32 - w) * 0.5, FOOTER_Y, w, FOOTER_H)
+    Rect::new((scr_w() as f32 - w) * 0.5, FOOTER_Y, w, FOOTER_H)
 }
 
 /// The PIN pad's one centred unit — title, dot row and keypad share ONE vertical placement, so a
@@ -352,7 +352,7 @@ fn footer_rect(measure: &dyn Measure) -> Rect {
 fn pad_geom(measure: &dyn Measure) -> (f32, f32, f32) {
     let title_h = measure.line_h(theme::size::TITLE);
     let unit_h = title_h + PAD_TITLE_GRID + PAD_GRID_H;
-    let unit_top = (SCR_H as f32 - unit_h) * 0.5;
+    let unit_top = (scr_h() as f32 - unit_h) * 0.5;
     let grid_y = unit_top + title_h + PAD_TITLE_GRID;
     // the dot row centred in the air between the title's own bottom and the keypad's top
     let dots_y = (unit_top + title_h + grid_y) * 0.5 - PAD_DOT * 0.5;
@@ -362,7 +362,7 @@ fn pad_geom(measure: &dyn Measure) -> (f32, f32, f32) {
 /// Keypad cell geometry — shared by `draw` and every `Focusable` query on the pad group.
 fn pad_key_rect(measure: &dyn Measure, r: usize, c: usize) -> Rect {
     let (_, _, grid_y) = pad_geom(measure);
-    let gx = SCR_W as f32 * 0.5 - PAD_GRID_W * 0.5;
+    let gx = scr_w() as f32 * 0.5 - PAD_GRID_W * 0.5;
     Rect::new(
         gx + c as f32 * (PAD_KEY + PAD_KGAP),
         grid_y + r as f32 * (PAD_KEY + PAD_KGAP),
@@ -374,7 +374,7 @@ fn pad_key_rect(measure: &dyn Measure, r: usize, c: usize) -> Rect {
 fn pad_extent(measure: &dyn Measure) -> Rect {
     let (_, _, grid_y) = pad_geom(measure);
     Rect::new(
-        SCR_W as f32 * 0.5 - PAD_GRID_W * 0.5,
+        scr_w() as f32 * 0.5 - PAD_GRID_W * 0.5,
         grid_y,
         PAD_GRID_W,
         PAD_GRID_H,
@@ -460,7 +460,7 @@ fn pad_place(measure: &dyn Measure, key: u32) -> Option<Placed> {
     Some(Placed {
         rect,
         rest_rect: rect,
-        clip: Rect::FULL,
+        clip: Rect::full(),
         index: Some((r * PAD_COLS + c) as u32),
     })
 }
@@ -768,7 +768,7 @@ impl ProfilesScreen {
     /// The avatar row as the frame's `Focusable` view — the tile formula `draw` places by
     /// (`AvatarRow::focusable`; the first REAL `Card` group on an owned screen).
     fn shelf(&self, n: usize) -> geom::Shelf<'_> {
-        let extent = Rect::new(0.0, ROW_Y, SCR_W as f32, AvatarRow::STYLE.h);
+        let extent = Rect::new(0.0, ROW_Y, scr_w() as f32, AvatarRow::STYLE.h);
         self.row.focusable(n, ROW_Y, ROSTER_GROUP, self.entry, extent)
     }
 
@@ -1232,7 +1232,7 @@ impl ProfilesScreen {
         if let Ok(t) = CString::new(plx_platform::i18n::msg::settings_profiles_pin(&name)) {
             p.text(
                 t.as_ptr(),
-                SCR_W as f32 * 0.5,
+                scr_w() as f32 * 0.5,
                 title_y,
                 theme::size::TITLE,
                 theme::TEXT_PRIMARY,
@@ -1244,7 +1244,7 @@ impl ProfilesScreen {
         // (all-filled) dots DANGER red, then the entry restarts on the same pad.
         if self.pad.submitting {
             plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-pin");
-            Spinner::new(SCR_W as f32 * 0.5, dots_y + PAD_DOT * 0.5, 22.0)
+            Spinner::new(scr_w() as f32 * 0.5, dots_y + PAD_DOT * 0.5, 22.0)
                 .phase(self.spin_ms as u32)
                 .tint(theme::TEXT_PRIMARY)
                 .draw(&Env::inert(), p);
@@ -1252,7 +1252,7 @@ impl ProfilesScreen {
             let flash = pin_flash(self.pad.error_s);
             let dgap = 34.0f32;
             let dw = PIN_LEN as f32 * PAD_DOT + (PIN_LEN as f32 - 1.0) * dgap;
-            let mut dx = SCR_W as f32 * 0.5 - dw * 0.5;
+            let mut dx = scr_w() as f32 * 0.5 - dw * 0.5;
             for i in 0..PIN_LEN {
                 let filled = i < self.pad.entry.len();
                 let col = match flash {
@@ -1316,7 +1316,7 @@ impl ProfilesScreen {
                         },
                         rect,
                         rest_rect: rect,
-                        clip: Rect::FULL,
+                        clip: Rect::full(),
                         hover: Hover::Focus,
                         // Bare, like every read-out action in the family: fires on the key-down
                         // edge with no hold and no press dip (`login.rs`'s bare control is the
@@ -1368,7 +1368,7 @@ impl<H: AppLike> Focusable<H> for ProfilesView<'_> {
                 reachable: AxisMask::BOTH,
                 // nothing else is focusable while the read-out is up
                 edge: [EdgeRule::Stop; 4],
-                extent: extent.unwrap_or(Rect::FULL),
+                extent: extent.unwrap_or(Rect::full()),
                 len: readout_elems(self.back_resumes).len(),
                 elem: ElemKind::Control,
             });
@@ -1435,7 +1435,7 @@ impl<H: AppLike> Focusable<H> for ProfilesView<'_> {
             return Some(Placed {
                 rect: r,
                 rest_rect: r,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some(slot as u32),
             });
         }
@@ -1444,7 +1444,7 @@ impl<H: AppLike> Focusable<H> for ProfilesView<'_> {
             return Some(Placed {
                 rect: r,
                 rest_rect: r,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some(0),
             });
         }
@@ -1701,7 +1701,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
         if let Some(t) = (!readout).then(|| CString::new(plx_platform::i18n::msg::settings_profiles_title()).ok()).flatten() {
             p.text(
                 t.as_ptr(),
-                SCR_W as f32 * 0.5,
+                scr_w() as f32 * 0.5,
                 168.0,
                 theme::size::HERO,
                 theme::TEXT_PRIMARY,
@@ -1718,7 +1718,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
         let roster_focus = (!footer_focused)
             .then(|| cur.filter(|&e| (e as usize) < n).map(|e| e as usize))
             .flatten();
-        let extent = Rect::new(0.0, ROW_Y, SCR_W as f32, AvatarRow::STYLE.h);
+        let extent = Rect::new(0.0, ROW_Y, scr_w() as f32, AvatarRow::STYLE.h);
 
         let mut focused_i = None;
         for (i, u) in users.iter().enumerate() {
@@ -1788,7 +1788,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                     },
                     rect,
                     rest_rect: rect,
-                    clip: Rect::FULL,
+                    clip: Rect::full(),
                     hover: Hover::Focus,
                     activate: Activate::Press,
                 },
@@ -1825,7 +1825,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                 // roster not here yet (persisted seed empty, refresh in flight) — a spinner, not a
                 // blank page. It always ends: a failed refresh is the read-out above.
                 plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-roster");
-                Spinner::new(SCR_W as f32 * 0.5, ROW_Y + AvatarRow::STYLE.h * 0.5, 26.0)
+                Spinner::new(scr_w() as f32 * 0.5, ROW_Y + AvatarRow::STYLE.h * 0.5, 26.0)
                     .phase(self.spin_ms as u32)
                     .tint(theme::TEXT_PRIMARY)
                     .draw(&Env::inert(), p);
@@ -1838,7 +1838,7 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
                 let ey = plx_gfx::text::text_vcenter_y(theme::size::BODY, 0, ERROR_Y);
                 p.text(
                     e.as_ptr(),
-                    SCR_W as f32 * 0.5,
+                    scr_w() as f32 * 0.5,
                     ey,
                     theme::size::BODY,
                     theme::TEXT_SECONDARY,
@@ -1850,14 +1850,14 @@ impl<H: AuthLike> Screen<H> for ProfilesScreen {
 
         if self.phase == Phase::Switching {
             p.rect(
-                Rect::FULL,
+                Rect::full(),
                 0.0,
                 theme::scrim_black(0.88),
                 theme::scrim_black(0.88),
                 0.0,
             );
             plx_ui::placeholder::note(p, plx_ui::placeholder::Reason::PageSpinner, "profiles-switching");
-            Spinner::new(SCR_W as f32 * 0.5, 500.0, 26.0)
+            Spinner::new(scr_w() as f32 * 0.5, 500.0, 26.0)
                 .phase(self.spin_ms as u32)
                 .tint(theme::TEXT_PRIMARY)
                 .draw(&Env::inert(), p);

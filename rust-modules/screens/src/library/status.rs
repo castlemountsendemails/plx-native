@@ -145,8 +145,8 @@ impl LibraryScreen {
     pub(super) fn status_frame(&self) -> Rect {
         // The readout occupies the fixed content region, inside the overscan frame.
         const STATUS_TOP: f32 = 232.0;
-        Rect::new(MARGIN_X, STATUS_TOP, SCR_W - 2.0 * MARGIN_X,
-            SCR_H - STATUS_TOP - plx_ui::consts::MARGIN_Y)
+        Rect::new(MARGIN_X, STATUS_TOP, scr_w() - 2.0 * MARGIN_X,
+            scr_h() - STATUS_TOP - plx_ui::consts::MARGIN_Y)
     }
 }
 

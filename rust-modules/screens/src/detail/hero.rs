@@ -51,11 +51,11 @@ pub const ELEM_WATCHLIST: u32 = 6;
 /// group.
 pub const HERO_GROUP: GroupId = GroupId(0);
 
-// The row's shared geometry (PW, CGAP, CD, FACTS_R, the pill-width formula, the row accumulation,
+// The row's shared geometry (PW, CGAP, CD, facts_r(), the pill-width formula, the row accumulation,
 // the disc-unfurl budget and the meta line) lives in `appkit::hero_layout`, so the catalog page lays
 // out with the same numbers.
 pub use plx_appkit::hero_layout::{HeroWidths, CD};
-use plx_appkit::hero_layout::{FACTS_R, PW};
+use plx_appkit::hero_layout::{facts_r, PW};
 #[cfg(test)]
 use plx_appkit::hero_layout::CGAP;
 const PEOPLE_MAX_LINES: usize = 2;
@@ -399,7 +399,7 @@ pub fn hero_btn_rect_at(set: HeroSet, i: usize, y: f32, cw: HeroWidths) -> Rect 
 /// unfurl `e` (0..1) and each verb's measured width.
 ///
 /// The widest verb must fit wholly before the People column as a single extra, and the last
-/// control of the trial layout must still sit at or before [`FACTS_R`] — otherwise every disc
+/// control of the trial layout must still sit at or before [`facts_r()`] — otherwise every disc
 /// remains a circle. Three discs can unfurl at once (Restart + Trailer + Watch), so a pair-wide
 /// budget is not enough: two extras that each fit can still push Watch across the People column.
 pub fn disc_caps(
@@ -475,7 +475,7 @@ pub fn has_people(d: &Detail) -> bool {
 
 pub fn draw_people(p: Painter, d: &Detail, button_y: f32, measure: &dyn Measure) {
     use plx_ui::detail_layout::PEOPLE_W;
-    let x = plx_ui::consts::SCR_W - plx_ui::consts::MARGIN_X - PEOPLE_W;
+    let x = plx_ui::consts::scr_w() - plx_ui::consts::MARGIN_X - PEOPLE_W;
     let mut bottom = button_y + CD;
     if !d.cast.is_empty() {
         let names: Vec<&str> = d
@@ -742,12 +742,12 @@ pub fn draw_facts(p: Painter, d: &Detail, y: f32, measure: &dyn plx_machine::mac
     };
     let fit = facts_fit(
         !credit.is_empty(),
-        FACTS_R - plx_ui::consts::MARGIN_X,
+        facts_r() - plx_ui::consts::MARGIN_X,
         width,
     );
     let elided;
     let date = if fit.elide {
-        let budget = (FACTS_R - plx_ui::consts::MARGIN_X - play_mode_w(d, true, measure)).max(0.0);
+        let budget = (facts_r() - plx_ui::consts::MARGIN_X - play_mode_w(d, true, measure)).max(0.0);
         elided = plx_gfx::text::elide_by(&date, budget, false, |t| {
             measure.width_str(t, theme::size::CAPTION, false)
         });
@@ -1516,7 +1516,7 @@ mod tests {
                                             disc,
                                         },
                                     );
-                                    assert!(last.x + last.w <= FACTS_R + 0.01);
+                                    assert!(last.x + last.w <= facts_r() + 0.01);
                                     opened |= disc.iter().any(|width| *width > CD);
                                 }
                             }
@@ -1551,7 +1551,7 @@ mod tests {
             },
         );
         assert!(
-            last.x + last.w <= FACTS_R + 0.01,
+            last.x + last.w <= facts_r() + 0.01,
             "the 5-control row collapses rather than crossing People"
         );
 
@@ -1640,7 +1640,7 @@ mod tests {
                 disc: [CD; 3],
             },
         );
-        assert!(last.x + last.w < FACTS_R);
+        assert!(last.x + last.w < facts_r());
     }
 
     #[test]

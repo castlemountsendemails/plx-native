@@ -232,7 +232,7 @@ impl TimingCapsule {
         self.offset_ms >= self.hi
     }
 
-    /// Paint the capsule, its bottom edge fixed at `bottom_y` (`player_hud::CAPSULE_BOTTOM_Y`) —
+    /// Paint the capsule, its bottom edge fixed at `bottom_y` (`player_hud::capsule_bottom_y()`) —
     /// never the live caption's own baseline, which would make the capsule jump as a cue's line
     /// count changes. `appear` is the container's own appear fraction (`DrawFrame::page_alpha`),
     /// the same value every other player panel fades on.
@@ -243,7 +243,7 @@ impl TimingCapsule {
         // the container's appear fraction fades the capsule in and out, as every player panel does
         let p = Painter::root().alpha(appear);
         let w = CHEVRON_SZ * 2.0 + CAPSULE_GAP * 2.0 + CAPSULE_TEXT_W + CAPSULE_PAD_X * 2.0;
-        let cx = plx_ui::consts::SCR_W * 0.5 + self.shake.pos;
+        let cx = plx_ui::consts::scr_w() * 0.5 + self.shake.pos;
         let r = Rect::new(cx - w * 0.5, bottom_y - CAPSULE_H, w, CAPSULE_H);
         p.rect(r, CAPSULE_H * 0.5, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
         let left_ink = if self.at_lo() { theme::INK_DISABLED } else { theme::TEXT_PRIMARY };

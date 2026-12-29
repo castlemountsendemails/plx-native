@@ -12,7 +12,7 @@ use std::os::raw::{c_int, c_uint};
 pub const CARD_W: f32 = 250.0;
 pub const CARD_H: f32 = 375.0;
 pub const GAP: f32 = 30.0;
-/// **The safe area's LEFT/RIGHT keep-out — 5% of [`SCR_W`], and the reason it is 96 rather than 90.**
+/// **The safe area's LEFT/RIGHT keep-out — 5% of [`scr_w()`], and the reason it is 96 rather than 90.**
 ///
 /// A television overscans: the panel shows less than the frame it is handed, by a margin the set
 /// decides and the app cannot query. LG's App Self Checklist item #2 asks that *"buttons, texts and
@@ -30,7 +30,7 @@ pub const GAP: f32 = 30.0;
 /// — it grades the composed rects, not this literal, so a future audit is free to move this
 /// number again without rewriting the test.
 pub const MARGIN_X: f32 = 96.0;
-/// **The safe area's TOP/BOTTOM keep-out — 5% of [`SCR_H`].** [`MARGIN_X`]'s missing twin: until
+/// **The safe area's TOP/BOTTOM keep-out — 5% of [`scr_h()`].** [`MARGIN_X`]'s missing twin: until
 /// 2026-08-23 the vertical bound was simply unstated, so nothing in the tree bounded it and nothing
 /// could check it. It bit in four places — the shared top bar sat at y=44, the detail page's pinned
 /// compact title at 40 (its tallest logo reaching 22), and the Home/Library/Person scroll reveals
@@ -82,7 +82,7 @@ pub const CONTENT_Y: f32 = 200.0;
 /// to cover the worst case, a large poster's `CARD_SHADOW_BLUR + CARD_SHADOW_DY` (44+18=62) plus a
 /// 1px AA margin, rounded up.
 pub const GLOW_PAD: f32 = 64.0;
-pub use plx_base::surface::{LOGICAL_H as SCR_H, LOGICAL_W as SCR_W};
+pub use plx_base::surface::{canvas_h as scr_h, canvas_w as scr_w};
 
 /// **The safe area itself** — the box every piece of REQUIRED content has to fit inside, as one
 /// value so no caller re-derives it from the two margins and gets a sign wrong.
@@ -91,25 +91,25 @@ pub use plx_base::surface::{LOGICAL_H as SCR_H, LOGICAL_W as SCR_W};
 /// clip: a full-bleed hero backdrop, a shelf peeking off the bottom edge, a scrim, the page ground —
 /// all of those are *supposed* to reach the panel edge, and clipping them would be the bug. What
 /// must be inside is what the viewer has to read or press: text, controls, marks, logos.
-pub const SAFE: crate::Rect = crate::Rect::new(
+pub fn safe() -> crate::Rect { crate::Rect::new(
     MARGIN_X,
     MARGIN_Y,
-    SCR_W - 2.0 * MARGIN_X,
-    SCR_H - 2.0 * MARGIN_Y,
-);
+    scr_w() - 2.0 * MARGIN_X,
+    scr_h() - 2.0 * MARGIN_Y,
+) }
 
-/// Is `r` wholly inside [`SAFE`]? The one test the audit's table asks, per rect.
+/// Is `r` wholly inside [`safe`]? The one test the audit's table asks, per rect.
 ///
 /// A hair of tolerance (`EPS`) because several of the rects handed here are the result of an f32
-/// derivation that lands on the boundary exactly — `SCR_W - MARGIN_X - w` then `+ w` is not bit-for-
-/// bit `SCR_W - MARGIN_X` — and a control flush against the frame is compliant, not a violation.
+/// derivation that lands on the boundary exactly — `scr_w() - MARGIN_X - w` then `+ w` is not bit-for-
+/// bit `scr_w() - MARGIN_X` — and a control flush against the frame is compliant, not a violation.
 #[inline]
 pub fn inside_safe(r: crate::Rect) -> bool {
     const EPS: f32 = 0.01;
-    r.x >= SAFE.x - EPS
-        && r.y >= SAFE.y - EPS
-        && r.x + r.w <= SAFE.x + SAFE.w + EPS
-        && r.y + r.h <= SAFE.y + SAFE.h + EPS
+    r.x >= safe().x - EPS
+        && r.y >= safe().y - EPS
+        && r.x + r.w <= safe().x + safe().w + EPS
+        && r.y + r.h <= safe().y + safe().h + EPS
 }
 
 // Home's shelf top, whatever the Under posters band: leaves the hub title (row_y − TITLE_DY, lifted up to
@@ -497,22 +497,22 @@ mod tests {
     /// mistake a single `MARGIN` would bake in.
     #[test]
     fn the_safe_area_is_five_percent_of_each_axis() {
-        assert_eq!(MARGIN_X, SCR_W * 0.05);
-        assert_eq!(MARGIN_Y, SCR_H * 0.05);
+        assert_eq!(MARGIN_X, scr_w() * 0.05);
+        assert_eq!(MARGIN_Y, scr_h() * 0.05);
         assert_eq!(
-            (SAFE.x, SAFE.y, SAFE.w, SAFE.h),
+            (safe().x, safe().y, safe().w, safe().h),
             (96.0, 54.0, 1728.0, 972.0)
         );
-        assert!(inside_safe(SAFE), "the frame contains itself");
+        assert!(inside_safe(safe()), "the frame contains itself");
         assert!(
-            !inside_safe(Rect::new(SAFE.x - 1.0, SAFE.y, 10.0, 10.0)),
+            !inside_safe(Rect::new(safe().x - 1.0, safe().y, 10.0, 10.0)),
             "one px left of it does not"
         );
         assert!(
-            !inside_safe(Rect::new(SAFE.x, SAFE.y - 1.0, 10.0, 10.0)),
+            !inside_safe(Rect::new(safe().x, safe().y - 1.0, 10.0, 10.0)),
             "nor one px above"
         );
-        assert!(!inside_safe(Rect::FULL), "nor the whole panel");
+        assert!(!inside_safe(Rect::full()), "nor the whole panel");
     }
 
     /// The Library pager's key set, which used to be spelled twice in `app.rs` in two shapes.

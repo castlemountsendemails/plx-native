@@ -83,7 +83,7 @@
 //! column. Exceptional overflow scrolls on UP/DOWN while the selected answer retains focus.
 //! The paragraph is never shortened to make translated actions fit.
 
-use crate::consts::SAFE;
+use crate::consts::safe;
 use crate::icons::{self, Icon};
 use plx_machine::machine::Measure;
 use crate::text_view::TextView;
@@ -258,7 +258,7 @@ impl RouteGround {
         if ground_reads_host(p.opacity(), plx_gfx::gfx::snapshot_captured_this_frame()) {
             self.latch_host();
         }
-        self.field.draw(p, Rect::FULL, Role::Ground, 1.0);
+        self.field.draw(p, Rect::full(), Role::Ground, 1.0);
     }
 
     /// Draw the pre-Home atmosphere captured at construction. Ordinary Settings samples its
@@ -282,11 +282,11 @@ impl RouteGround {
     /// artwork-less first-run screen instead of inventing another flat background locally.
     pub fn draw_default(&mut self, p: Painter) {
         self.latch_default();
-        self.field.draw(p, Rect::FULL, Role::Ground, 1.0);
+        self.field.draw(p, Rect::full(), Role::Ground, 1.0);
     }
 
     /// **The ground's own colour at one screen point.** Every `draw_*` above paints the field over
-    /// [`Rect::FULL`], so that is the rect the sample is taken against.
+    /// [`Rect::full()`], so that is the rect the sample is taken against.
     ///
     /// It exists for an EDGE FADE. A route that scissor-clips a scrolling strip cuts it at a hard
     /// line; laying this colour over the cut at a falling alpha dissolves it instead. The constant
@@ -435,13 +435,13 @@ impl RoutePush {
     pub fn parent(&self, p: Painter) -> Painter {
         let t = self.amount();
         p.alpha(1.0 - t)
-            .translate(-PARENT_TRAVEL * Rect::FULL.w * t, 0.0)
+            .translate(-PARENT_TRAVEL * Rect::full().w * t, 0.0)
     }
 
     pub fn child(&self, p: Painter) -> Painter {
         let t = self.amount();
         p.alpha(t)
-            .translate(CHILD_LEAD * Rect::FULL.w * (1.0 - t), 0.0)
+            .translate(CHILD_LEAD * Rect::full().w * (1.0 - t), 0.0)
     }
 }
 
@@ -784,11 +784,11 @@ impl RouteLayout {
     /// to every route — so a retune of the copy column slides the content column and resizes it,
     /// and changes nothing else.
     pub fn screen_with_copy_w(copy_w: f32) -> Self {
-        let top = SAFE.y + TOP_INSET;
-        let bottom = SAFE.y + SAFE.h;
-        let narrative = Rect::new(SAFE.x, top, copy_w, bottom - top);
+        let top = safe().y + TOP_INSET;
+        let bottom = safe().y + safe().h;
+        let narrative = Rect::new(safe().x, top, copy_w, bottom - top);
         let content_x = narrative.x + narrative.w + COLUMN_GAP;
-        let content = Rect::new(content_x, top, SAFE.x + SAFE.w - content_x, bottom - top);
+        let content = Rect::new(content_x, top, safe().x + safe().w - content_x, bottom - top);
         let action = Rect::new(narrative.x, bottom - ACTION_H, narrative.w, ACTION_H);
         Self {
             narrative,
@@ -810,7 +810,7 @@ impl RouteLayout {
             .split(|c: char| c.is_whitespace() && c != '\u{a0}')
             .map(|word| measure.width_str(word, theme::size::HERO, true))
             .fold(0.0f32, f32::max);
-        let max_copy_w = (SAFE.w - COLUMN_GAP - min_content_w).max(0.0);
+        let max_copy_w = (safe().w - COLUMN_GAP - min_content_w).max(0.0);
         // Keep a short feature name on one line when possible, including expansion markers.
         // Longer multiword titles use the bounded column and the shared title's wrapping policy.
         let title_width = measure.width_str(title, theme::size::HERO, true);
@@ -825,7 +825,7 @@ impl RouteLayout {
         min_content_w: f32,
         fits: impl Fn(Self) -> bool,
     ) -> Self {
-        let max_copy_w = (SAFE.w - COLUMN_GAP - min_content_w).max(NARRATIVE_W);
+        let max_copy_w = (safe().w - COLUMN_GAP - min_content_w).max(NARRATIVE_W);
         let mut width = NARRATIVE_W.max(min_action_w).min(max_copy_w);
         loop {
             let mut layout = Self::screen_with_copy_w(width);
@@ -1072,7 +1072,7 @@ mod tests {
         assert_eq!(l.narrative.y, l.content.y);
         assert_eq!(l.narrative.y + l.narrative.h, l.content.y + l.content.h);
         assert_eq!(l.action.x, l.narrative.x);
-        assert_eq!(l.action.y + l.action.h, SAFE.y + SAFE.h);
+        assert_eq!(l.action.y + l.action.h, safe().y + safe().h);
     }
 
     #[test]
@@ -1221,7 +1221,7 @@ mod tests {
             l.sectioned_table().y + crate::table::FIRST_HEADER_CAP_OFFSET,
             l.narrative.y
         );
-        assert_eq!(l.action.y + l.action.h, SAFE.y + SAFE.h);
+        assert_eq!(l.action.y + l.action.h, safe().y + safe().h);
         // And a crumbed narrative still has room for a two-line title and copy above the band.
         assert!(l.narrative_top(true) + theme::size::HERO as f32 * 2.0 + theme::space::MD
             < l.action.y - theme::space::XL);
@@ -1652,12 +1652,12 @@ mod tests {
             .latch_from_corners([dark, red, dark, green], Grade::Dim);
 
         let bl = ground.sample(
-            crate::consts::SCR_W * 0.08,
-            crate::consts::SCR_H * 0.92,
+            crate::consts::scr_w() * 0.08,
+            crate::consts::scr_h() * 0.92,
         );
         let tr = ground.sample(
-            crate::consts::SCR_W * 0.92,
-            crate::consts::SCR_H * 0.08,
+            crate::consts::scr_w() * 0.92,
+            crate::consts::scr_h() * 0.08,
         );
         assert!(
             bl[1] - bl[0] > 0.2,

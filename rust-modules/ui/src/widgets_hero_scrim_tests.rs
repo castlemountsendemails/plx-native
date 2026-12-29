@@ -26,7 +26,7 @@ fn bilerp_a(q: (Rect, [[f32; 4]; 4]), x: f32, y: f32) -> f32 {
 }
 
 /// The wedge is a DARKENER that peaks in the corner the text is in: monotone non-increasing in
-/// x, at full [`theme::SCRIM_TEXT_A`] at the margin, and exactly 0 from [`HERO_SCRIM_W`] out —
+/// x, at full [`theme::SCRIM_TEXT_A`] at the margin, and exactly 0 from [`hero_scrim_w()`] out —
 /// a non-zero value there would draw a vertical line across the hero where the quads end. Also
 /// pins that every out-of-range input clamps rather than going negative or past 1: `x` and
 /// `strength` both come from live animation state, and a negative alpha here would BRIGHTEN
@@ -40,7 +40,7 @@ fn the_wedge_never_brightens_toward_the_text() {
         );
         let mut prev = f32::INFINITY;
         let mut x = 0.0f32;
-        while x <= crate::consts::SCR_W {
+        while x <= crate::consts::scr_w() {
             let a = hero_scrim_a(x, s);
             assert!(
                 a <= prev + 1e-6,
@@ -54,12 +54,12 @@ fn the_wedge_never_brightens_toward_the_text() {
             x += 8.0;
         }
         assert_eq!(
-            hero_scrim_a(HERO_SCRIM_W, s),
+            hero_scrim_a(hero_scrim_w(), s),
             0.0,
             "the wedge must reach exactly nothing at its end"
         );
         assert_eq!(
-            hero_scrim_a(crate::consts::SCR_W, s),
+            hero_scrim_a(crate::consts::scr_w(), s),
             0.0,
             "…and stay there"
         );
@@ -109,12 +109,12 @@ fn the_wedges_two_quads_abut_with_no_step() {
     );
     assert_eq!(
         r1.y + r1.h,
-        crate::consts::SCR_H,
+        crate::consts::scr_h(),
         "the wedge runs to the foot of the panel"
     );
     // …and the field is continuous ACROSS the seam, not merely the same colour at its ends:
     // sample both quads' own bilinear along it.
-    for x in [0.0f32, 300.0, 900.0, HERO_SCRIM_W] {
+    for x in [0.0f32, 300.0, 900.0, hero_scrim_w()] {
         let below = bilerp_a(q[1], x, r1.y);
         assert!(
             (bilerp_a(q[0], x, r0.y + r0.h) - below).abs() < 1e-6,
@@ -145,13 +145,13 @@ fn the_wedge_leaves_the_top_chrome_alone() {
         );
     }
     // The feather also has to start ABOVE the highest text anchor, which is what lets
-    // `hero_scrim_a` be a function of x alone (see `HERO_SCRIM_KNEE`) and is what makes the
+    // `hero_scrim_a` be a function of x alone (see `hero_scrim_knee()`) and is what makes the
     // legibility table below sound — every row it grades is at or below this line. A clearLogo
     // paints higher than any of them, but that is ART riding the feather, not a graded anchor.
     let highest = detail_title_cap_top().min(home_title_cap_top());
     assert!(
-        HERO_SCRIM_KNEE <= highest,
-        "the knee ({HERO_SCRIM_KNEE}) must be at or above the topmost hero line ({highest})"
+        hero_scrim_knee() <= highest,
+        "the knee ({}) must be at or above the topmost hero line ({highest})", hero_scrim_knee()
     );
 }
 
@@ -202,7 +202,7 @@ fn the_right_wedge_is_opt_in_and_starts_at_zero() {
         }
     }
     assert!(
-        r.x < HERO_SCRIM_W,
+        r.x < hero_scrim_w(),
         "the two wedges are meant to overlap — the facts line sits in the overlap"
     );
 }
@@ -217,7 +217,7 @@ fn the_right_wedge_is_opt_in_and_starts_at_zero() {
 #[test]
 fn the_wedge_leaves_with_the_hero() {
     assert_eq!(hero_scrim_a(0.0, 0.0), 0.0);
-    assert_eq!(hero_scrim_a(HERO_SCRIM_W, 0.0), 0.0);
+    assert_eq!(hero_scrim_a(hero_scrim_w(), 0.0), 0.0);
     assert_eq!(hero_scrim_right_a(1920.0, 1080.0, 0.0), 0.0);
 }
 
@@ -234,11 +234,11 @@ fn the_wedge_leaves_with_the_hero() {
 /// bottom-anchored stack for home — so a layout change updates this contract rather than
 /// silently invalidating it. The floors are the measured achieved ratios: the point is that
 /// this fires the day someone brightens `SCRIM_INK`, dims a text token, moves
-/// `HERO_TEXT_BOTTOM` or trims `HERO_SCRIM_W`, none of which is visible in a diff.
+/// `HERO_TEXT_BOTTOM` or trims `hero_scrim_w()`, none of which is visible in a diff.
 ///
 /// The two TITLE rows grade the TEXT fallback, at its cap top — a clearLogo occupies that band
 /// instead on most items and paints higher than the knee, which is art riding the feather rather
-/// than an anchor this closed form can speak for (see [`HERO_SCRIM_KNEE`]).
+/// than an anchor this closed form can speak for (see [`hero_scrim_knee()`]).
 ///
 /// The design floor is 3:1 over bright art. ONE row misses it and is listed anyway rather than
 /// hidden: detail's **facts line** is `TEXT_TERTIARY` (L=0.317), which needs α≈0.79 for 4.5:1 —
@@ -254,7 +254,7 @@ fn the_wedge_leaves_with_the_hero() {
 /// why that is the cheap half of the trade is on that const).
 #[test]
 fn the_hero_text_reads_over_bright_artwork() {
-    use crate::consts::{MARGIN_X, SCR_W};
+    use crate::consts::{MARGIN_X, scr_w};
     let hc = crate::detail_layout::hero_chain(
         // a two-line blurb — the shape `hero_chain`'s own doc is tuned on. Measuring is the one
         // thing the host cannot do, so the height is quoted, not computed.
@@ -264,7 +264,7 @@ fn the_hero_text_reads_over_bright_artwork() {
     let home_col_r = MARGIN_X + crate::landing_hero::COL_W; // 750 — the column's right end
     let det_col_r = MARGIN_X + crate::detail_layout::HERO_TEXT_W; // 990 — the synopsis' wrap edge,
                                                                // and since nit 2 the title band's column too: a very wide wordmark runs the same 990.
-    let people_r = SCR_W - MARGIN_X; // 1830 — the right-aligned people column's own edge
+    let people_r = scr_w() - MARGIN_X; // 1830 — the right-aligned people column's own edge
 
     // (label, x, y, ink, right wedge?, floor over BRIGHT art, floor over BLOWN WHITE)
     let rows: [(&str, f32, f32, [f32; 4], bool, f32, f32); 9] = [

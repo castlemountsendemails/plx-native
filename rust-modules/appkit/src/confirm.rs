@@ -126,7 +126,7 @@ impl Confirm {
         self.frames
             .get()
             .map(|(cancel, affirm)| if elem == self.spec.affirm { affirm } else { cancel })
-            .unwrap_or(Rect::FULL)
+            .unwrap_or(Rect::full())
     }
 
     /// `Focusable::groups`: while open the answers are the ONLY group; `true` means the host adds none.
@@ -170,7 +170,7 @@ impl Confirm {
         }
         Some(self.owns(key).then(|| {
             let rect = self.rect(key);
-            Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some((key == self.spec.affirm) as u32) }
+            Placed { rect, rest_rect: rect, clip: Rect::full(), index: Some((key == self.spec.affirm) as u32) }
         }))
     }
 
@@ -208,7 +208,7 @@ impl Confirm {
                         key: Self::key(entry, elem),
                         rect,
                         rest_rect: rect,
-                        clip: Rect::FULL,
+                        clip: Rect::full(),
                         hover: Hover::Focus,
                         activate: Activate::Press,
                     },

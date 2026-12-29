@@ -337,13 +337,13 @@ type EnhState = (
 fn table_natural(table: &TableView, measure: &dyn plx_machine::machine::Measure) -> Rect {
     let pw = table.menu_panel_width(measure);
     // the transport control row's own right edge — one number for the discs and both panels
-    let px = crate::player_hud::CTRL_RIGHT - pw;
-    // Bottom-anchored just above the control-button row (buttons top at SCR_H-288) with a clear gap.
+    let px = crate::player_hud::ctrl_right() - pw;
+    // Bottom-anchored just above the control-button row (buttons top at scr_h()-288) with a clear gap.
     // The panel grows UPWARD from this fixed bottom edge, and its height is capped so the top never
     // crosses `top_min` — so a long list (an item with many audio dubs) SCROLLS inside the panel
     // instead of the panel itself spilling down over the buttons. Switching Audio↔Subtitles keeps
     // the bottom edge steady.
-    let bottom = theme::layout::PLAYER_MENU_BOTTOM; // 764 — ~28px above the buttons
+    let bottom = theme::layout::player_menu_bottom(); // 764 — ~28px above the buttons
     // A note row wraps, so its line count depends on the width: it is resolved HERE, against the
     // same `measure` and `pw` the panel is sized with, so no caller (`update`, hit-testing,
     // `draw`) can read the count a rebuild left stale. Idempotent and a few short strings.
@@ -2605,16 +2605,16 @@ fn table_form(
 }
 
 /// The panel at its WIDEST ([`plx_ui::table::MENU_MAX_W`], the shared cap — either tab may hug
-/// up to it) and TALLEST, for the overscan audit ([`plx_ui::consts::SAFE`]) — the full
+/// up to it) and TALLEST, for the overscan audit ([`plx_ui::consts::safe()`]) — the full
 /// `top_min`→`bottom` span, since the measured height comes from a `TableView` no host test can
 /// measure.
 #[cfg(any(test, feature = "test-support"))]
 pub fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
-    let (bottom, top_min) = (theme::layout::PLAYER_MENU_BOTTOM, 60.0);
+    let (bottom, top_min) = (theme::layout::player_menu_bottom(), 60.0);
     let pw = plx_ui::table::MENU_MAX_W;
     out.push((
         "track menu panel (widest)",
-        Rect::new(crate::player_hud::CTRL_RIGHT - pw, top_min, pw, bottom - top_min),
+        Rect::new(crate::player_hud::ctrl_right() - pw, top_min, pw, bottom - top_min),
     ));
 }
 

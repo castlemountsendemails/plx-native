@@ -98,7 +98,7 @@ fn a_failed_status_verdict_is_never_the_danger_token() {
 fn a_full_frame_failed_readout_hangs_from_the_top_anchor() {
     let content = Rect::new(96.0, 232.0, 1728.0, 848.0);
     let mut rows = Vec::new();
-    for frame in [Rect::FULL, content] {
+    for frame in [Rect::full(), content] {
         for reason in [None, Some(c"Why")] {
             let mut full = StatusOverlay::new(frame, c"Couldn't sign in", StatusKind::Failed).action(c"Try again");
             if let Some(r) = reason {
@@ -111,7 +111,7 @@ fn a_full_frame_failed_readout_hangs_from_the_top_anchor() {
             let row = full.action_frame_measured(&StatusMetrics).unwrap();
             let drop = if reason.is_some() { full.row_drop() } else { 0.0 };
             assert_eq!(row.y, copy_bottom + theme::space::LG + drop, "the row stacks under the copy");
-            assert_eq!(row.cx(), Rect::FULL.cx(), "centred on the panel, not the frame");
+            assert_eq!(row.cx(), Rect::full().cx(), "centred on the panel, not the frame");
             rows.push((reason.is_some(), row.y));
         }
     }
@@ -124,23 +124,23 @@ fn a_full_frame_failed_readout_hangs_from_the_top_anchor() {
     assert_eq!(b.cap.y, bounded.cy() - 26.0);
     // `.page()`'s glyph only ever activates for `StatusKind::Failed`, so `Working`/`Empty` here
     // measure identically for any `Icon` argument.
-    let w = StatusOverlay::new(Rect::FULL, c"Loading", StatusKind::Working)
+    let w = StatusOverlay::new(Rect::full(), c"Loading", StatusKind::Working)
         .page(crate::icons::Icon::ClockBadgeAlert).bands_measured(&StatusMetrics);
-    assert_eq!(w.cap.y, Rect::FULL.cy() + theme::space::XS);
+    assert_eq!(w.cap.y, Rect::full().cy() + theme::space::XS);
     let e = StatusOverlay::new(bounded, c"Nothing", StatusKind::Empty).page(crate::icons::Icon::ClockBadgeAlert);
     assert_eq!((e.page, e.frame.y), (false, bounded.y), "an Empty answer keeps its frame");
 }
 
 /// The 112px glyph a page-placed `Failed` read-out draws above its verdict (spec "1A") sits
 /// exactly [`StatusOverlay::GLYPH_GAP`] above [`StatusOverlay::FULL_ANCHOR_TOP`], centred on the
-/// PANEL (`Rect::FULL`), never the caller's frame — same rule as the verdict/row centring above.
+/// PANEL (`Rect::full()`), never the caller's frame — same rule as the verdict/row centring above.
 /// On the shared 1920×1080 screen space that is `x=1920/2-56=904, y=540-44-112=384, w=h=112`.
 /// A non-`Failed` kind, and a `Failed` one that never called `.page()`, draw no glyph at all.
 #[test]
 fn the_page_glyph_hangs_above_the_anchor_and_only_a_page_placed_failure_draws_one() {
     let want = Rect::new(904.0, 384.0, 112.0, 112.0);
     let content = Rect::new(96.0, 232.0, 1728.0, 848.0);
-    for frame in [Rect::FULL, content] {
+    for frame in [Rect::full(), content] {
         let o = StatusOverlay::new(frame, c"Couldn't sign in", StatusKind::Failed)
             .page(crate::icons::Icon::ClockBadgeAlert);
         assert_eq!(
@@ -153,7 +153,7 @@ fn the_page_glyph_hangs_above_the_anchor_and_only_a_page_placed_failure_draws_on
     let bounded = StatusOverlay::new(content, c"Failed", StatusKind::Failed);
     assert!(bounded.glyph_frame().is_none(), "only .page() places a glyph");
     // Working/Empty read-outs never draw a glyph even when page-placed.
-    let working = StatusOverlay::new(Rect::FULL, c"Loading", StatusKind::Working)
+    let working = StatusOverlay::new(Rect::full(), c"Loading", StatusKind::Working)
         .page(crate::icons::Icon::ClockBadgeAlert);
     assert!(working.glyph_frame().is_none(), "Working carries no glyph");
 }
@@ -172,7 +172,7 @@ fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
     let natural_top = StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE;
 
     // A ceiling far above the natural glyph box has no effect at all.
-    let far = StatusOverlay::new(Rect::FULL, c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(natural_top - 66.0);
+    let far = StatusOverlay::new(Rect::full(), c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(natural_top - 66.0);
     let rect = far.glyph_frame().expect("a distant ceiling must not omit the glyph");
     assert_eq!((rect.y, rect.h), (natural_top, StatusOverlay::GLYPH_SIZE), "no shrink when there is room");
 
@@ -180,7 +180,7 @@ fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
     // reached back when the anchor was 372) shrinks the box just enough to clear it, keeping the
     // gap/size proportion and never moving the verdict.
     let ceiling = natural_top + 38.0;
-    let tight = StatusOverlay::new(Rect::FULL, c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(ceiling);
+    let tight = StatusOverlay::new(Rect::full(), c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(ceiling);
     let rect = tight.glyph_frame().expect("this ceiling leaves enough room for a shrunk glyph");
     assert!(rect.h < StatusOverlay::GLYPH_SIZE, "a tight ceiling must actually shrink the box");
     assert!(rect.h >= StatusOverlay::GLYPH_MIN_SIZE, "must not shrink below the omit floor and still draw");
@@ -205,7 +205,7 @@ fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
 
     // A ceiling tight enough that the scaled size would fall below `GLYPH_MIN_SIZE` omits the
     // glyph entirely rather than draw a blurry thumbnail.
-    let tiny = StatusOverlay::new(Rect::FULL, c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(natural_top + 94.0);
+    let tiny = StatusOverlay::new(Rect::full(), c"Failed", StatusKind::Failed).page(icon).glyph_ceiling(natural_top + 94.0);
     assert!(tiny.glyph_frame().is_none(), "a ceiling this tight must omit the glyph rather than shrink it further");
 }
 
@@ -223,7 +223,7 @@ fn the_librarys_real_ceiling_shrinks_the_glyph_to_a_size_that_rasterizes_1to1() 
     let icon = crate::icons::Icon::ServerBadgeMinus;
     let natural_top = StatusOverlay::FULL_ANCHOR_TOP - StatusOverlay::GLYPH_GAP - StatusOverlay::GLYPH_SIZE;
     let ceiling = natural_top + 38.0;
-    let overlay = StatusOverlay::new(Rect::FULL, c"Can\u{2019}t reach your Plex server", StatusKind::Failed)
+    let overlay = StatusOverlay::new(Rect::full(), c"Can\u{2019}t reach your Plex server", StatusKind::Failed)
         .page(icon).glyph_ceiling(ceiling);
     let rect = overlay.glyph_frame().expect("this ceiling leaves room for a shrunk glyph");
     let size = rect.w;
@@ -306,7 +306,7 @@ fn measured_status_without_action_does_not_consult_metrics() {
         fn cap_h(&self, _: i32) -> f32 { panic!("no action") }
         fn line_h(&self, _: i32) -> f32 { panic!("no action") }
     }
-    assert!(StatusOverlay::new(Rect::FULL, c"Empty", StatusKind::Empty)
+    assert!(StatusOverlay::new(Rect::full(), c"Empty", StatusKind::Empty)
         .action_frame_measured(&Unused).is_none());
 }
 
@@ -429,12 +429,12 @@ fn a_forced_break_reason_is_split_into_at_most_two_lines() {
 /// `Working` one, are untouched.
 #[test]
 fn a_failed_reason_drops_the_row_by_one_fixed_amount() {
-    let failed = || StatusOverlay::new(Rect::FULL, c"x", StatusKind::Failed).action(c"Retry");
+    let failed = || StatusOverlay::new(Rect::full(), c"x", StatusKind::Failed).action(c"Retry");
     for reason in [c"one line", c"Signed in as a.\nThis Plex account has no server yet."] {
         assert_eq!(failed().reason(reason).row_drop(), REASON_ROW_DROP);
     }
     assert_eq!(failed().row_drop(), 0.0, "no reason, no drop");
-    let working = StatusOverlay::new(Rect::FULL, c"x", StatusKind::Working).reason(c"why").action(c"Retry");
+    let working = StatusOverlay::new(Rect::full(), c"x", StatusKind::Working).reason(c"why").action(c"Retry");
     assert_eq!(working.row_drop(), 0.0, "only a Failed read-out's slotted reason moves the row");
 }
 

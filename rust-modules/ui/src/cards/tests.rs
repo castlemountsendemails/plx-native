@@ -15,13 +15,13 @@ use plx_machine::machine::{
 use plx_machine::present::Present;
 
 const ENTRY: EntryId = EntryId(9);
-const SHELF_AT: SectionFrame = SectionFrame::new(300.0, Rect::FULL);
-const GRID: GridSpec = GridSpec::new(520.0, 96.0);
+fn shelf_at() -> SectionFrame { SectionFrame::new(300.0, Rect::full()) }
+fn grid_spec() -> GridSpec { GridSpec::new(520.0, 96.0) }
 const MS: u32 = 16;
 /// Four narrow columns from x = 160 in a document the owner scrolls: nothing about it is the
 /// Collection page's grid.
-const EXT_STYLE: RowStyle = RowStyle { w: 200.0, h: 300.0, gap: 36.0, ..poster_grid::STYLE };
-const EXT: GridSpec = GridSpec::new(520.0, 96.0).columns(4, EXT_STYLE, 160.0).external();
+const EXT_STYLE: RowStyle = RowStyle { w: 200.0, h: 300.0, gap: 36.0, ..RowStyle::HOME };
+fn ext_spec() -> GridSpec { GridSpec::new(520.0, 96.0).columns(4, EXT_STYLE, 160.0).external() }
 
 type Cx9<'a> = Cx<'a, FixtureHost>;
 
@@ -159,19 +159,19 @@ impl Section for Shelf {
         Shelf::on(self, ev, cx, src, fx)
     }
     fn place(&self, cx: &Cx9<'_>, src: &Cards, e: u32, how: At) -> Option<Placed> {
-        Shelf::place(self, cx, src, &e, SHELF_AT, how)
+        Shelf::place(self, cx, src, &e, shelf_at(), how)
     }
     fn scale_of(&self, cx: &Cx9<'_>, src: &Cards, e: u32) -> Option<f32> {
         Shelf::scale_of(self, cx, src, &e)
     }
     fn stops(&self, f: &mut DrawFrame<'_, '_, FixtureHost>, src: &Cards) {
-        Shelf::record_stops(self, f, f.painter, src, SHELF_AT)
+        Shelf::record_stops(self, f, f.painter, src, shelf_at())
     }
     fn draw(&self, f: &mut DrawFrame<'_, '_, FixtureHost>, p: Painter, src: &Cards) {
-        Shelf::draw(self, f, p, src, SHELF_AT)
+        Shelf::draw(self, f, p, src, shelf_at())
     }
     fn redraw(&self, f: &mut DrawFrame<'_, '_, FixtureHost>, src: &Cards, focus: Option<FocusKey<u32>>) {
-        Shelf::redraw_focused(self, f, f.painter, src, SHELF_AT, focus)
+        Shelf::redraw_focused(self, f, f.painter, src, shelf_at(), focus)
     }
     fn neighbour(&self, src: &Cards, key: FocusKey<u32>, dir: Dir) -> Step<u32> {
         Shelf::neighbour(self, src, key, dir)
@@ -198,7 +198,7 @@ impl Section for Shelf {
 
 impl Section for Grid {
     fn new() -> Self {
-        Grid::new(ENTRY, GRID)
+        Grid::new(ENTRY, grid_spec())
     }
     fn on(&mut self, ev: &ScreenEvent<FixtureHost>, cx: &Cx9<'_>, src: &Cards, fx: &mut Effects<'_, FixtureHost>)
         -> Option<CardEvent<u32>> {
@@ -223,7 +223,7 @@ impl Section for Grid {
         Grid::neighbour(self, src, key, dir)
     }
     fn focus_scale() -> f32 {
-        poster_grid::STYLE.focus_scale
+        poster_grid::style().focus_scale
     }
     fn columns() -> Option<usize> {
         Some(poster_grid::COLS)
@@ -242,7 +242,7 @@ impl Section for Grid {
     }
 }
 
-/// A [`Grid`] in [`ScrollMode::External`] with [`EXT`]'s geometry, plus the owner's half of the
+/// A [`Grid`] in [`ScrollMode::External`] with [`ext_spec`]'s geometry, plus the owner's half of the
 /// contract: it hands the grid its page before each event and, after a tick, applies the landing
 /// shift and then takes the scroll the grid wants.
 struct ExtGrid {
@@ -252,7 +252,7 @@ struct ExtGrid {
 
 impl Section for ExtGrid {
     fn new() -> Self {
-        Self { grid: Grid::new(ENTRY, EXT), page: 0.0 }
+        Self { grid: Grid::new(ENTRY, ext_spec()), page: 0.0 }
     }
     fn on(&mut self, ev: &ScreenEvent<FixtureHost>, cx: &Cx9<'_>, src: &Cards, fx: &mut Effects<'_, FixtureHost>)
         -> Option<CardEvent<u32>> {
@@ -289,7 +289,7 @@ impl Section for ExtGrid {
         EXT_STYLE.focus_scale
     }
     fn columns() -> Option<usize> {
-        Some(EXT.cols)
+        Some(ext_spec().cols)
     }
     fn scroll(&self) -> f32 {
         self.page
@@ -645,7 +645,7 @@ fn a_slide_under_a_moving_focus_keeps_the_row_in_place(move_first: bool) {
     assert!(moved.abs() < pitch / 2.0, "a card that stayed in the window jumped {moved} px in the landing tick");
     assert!((x(&r, focused) - x(&r, stayed) - 3.0 * pitch).abs() < 0.5, "the focused card is three cards on from it");
     // riding the trailing edge as any step of the walk does, the scroll one key behind it
-    assert!(x(&r, focused) > crate::consts::SCR_W / 2.0 && x(&r, focused) < crate::consts::SCR_W + pitch,
+    assert!(x(&r, focused) > crate::consts::scr_w() / 2.0 && x(&r, focused) < crate::consts::scr_w() + pitch,
         "and still at the trailing edge: {}", x(&r, focused));
     assert_eq!(lifted(&r), 2, "the card focus left lets go while the new one grows");
     assert!(Section::scale_of(&r.sect, &r.cx(), &r.src, 100 + 21).unwrap() > 1.01, "the let-go followed its card");
@@ -714,7 +714,7 @@ fn a_shift_under_a_focus_change_keeps_the_view_in_place<S: Section>(n: usize, in
             }
             r.run(240);
             let on = r.sect.place(&r.cx(), &r.src, target, At::Drawn).unwrap().rect;
-            assert!(on.cx() > 0.0 && on.cx() < crate::consts::SCR_W && on.cy() > 0.0 && on.cy() < crate::consts::SCR_H,
+            assert!(on.cx() > 0.0 && on.cx() < crate::consts::scr_w() && on.cy() > 0.0 && on.cy() < crate::consts::scr_h(),
                 "{why}: the focused card ended off screen at {on:?}");
             assert_eq!(lifted(&r), 1, "{why}: one card is lifted once everything settles");
         }
@@ -748,7 +748,7 @@ fn external_grid_keeps_its_view_when_cards_arrive_under_any_focus_change() {
 /// The farthest a `n`-card HOME shelf can scroll.
 fn home_max_scroll(n: usize) -> f32 {
     let sty = &RowStyle::HOME;
-    (n as f32 * (sty.w + sty.gap) - sty.gap - (crate::consts::SCR_W - 2.0 * sty.margin_x)).max(0.0)
+    (n as f32 * (sty.w + sty.gap) - sty.gap - (crate::consts::scr_w() - 2.0 * sty.margin_x)).max(0.0)
 }
 
 /// Move `elem` to index `to` of the source (a landing that reorders).
@@ -1019,7 +1019,7 @@ fn the_lifted_card_is_left_out_of_the_page_pass_and_drawn_by_the_lift() {
 fn a_grid_scrolls_home_when_unfocused_only_if_its_spec_says_so() {
     for (home, hold) in [(true, false), (false, true)] {
         let mut r = settled::<Grid>(60);
-        r.sect = Grid::new(ENTRY, GridSpec { home_when_unfocused: home, ..GRID });
+        r.sect = Grid::new(ENTRY, GridSpec { home_when_unfocused: home, ..grid_spec() });
         r.land_focus(130, By::Restore);
         r.run(300);
         let at = r.sect.scroll();
@@ -1361,7 +1361,7 @@ fn pending_cells(r: &Rig<Shelf>) -> usize {
     let (_, frame) = crate::placeholder::capture_declared(|| {
         let f = DrawFrame::new(&cx, Painter::root());
         let p = f.painter;
-        r.sect.paint(&f, p, &r.src, SHELF_AT);
+        r.sect.paint(&f, p, &r.src, shelf_at());
     });
     let real = r.src.drawn.borrow().len();
     (frame.of(crate::placeholder::Reason::CardSkeleton) as usize).saturating_sub(real)
@@ -1370,7 +1370,7 @@ fn pending_cells(r: &Rig<Shelf>) -> usize {
 /// Most placeholders a row can paint past one edge: a screenful of cells, and one for the cell
 /// that straddles the screen's far side.
 fn pending_bound() -> usize {
-    (crate::consts::SCR_W / (RowStyle::HOME.w + RowStyle::HOME.gap)).ceil() as usize + 1
+    (crate::consts::scr_w() / (RowStyle::HOME.w + RowStyle::HOME.gap)).ceil() as usize + 1
 }
 
 #[test]
@@ -1521,7 +1521,7 @@ fn tick_grid_alone(r: &mut Rig<ExtGrid>) {
     r.sect.grid.on(&ScreenEvent::Tick(Tick { ms: r.ms, dt_us: 16_667 }), &cx, &r.src, &mut fx);
 }
 
-/// `GridSpec::new` is the six columns of `poster_grid::STYLE` from `MARGIN_X`: Collection's call
+/// `GridSpec::new` is the six columns of `poster_grid::style()` from `MARGIN_X`: Collection's call
 /// site gets exactly the geometry the free functions describe.
 #[test]
 fn the_default_spec_is_the_collection_geometry() {
@@ -1531,7 +1531,7 @@ fn the_default_spec_is_the_collection_geometry() {
     let bands = poster_grid::settled(Some(0));
     for (i, e) in [(0usize, 100u32), (5, 105), (13, 113)] {
         let at = r.sect.place(&r.cx(), &r.src, &e, At::SpringTarget).unwrap().rest_rect;
-        let want = poster_grid::cell(i, 520.0, r.sect.scroll(), &bands).scaled(poster_grid::STYLE.focus_scale);
+        let want = poster_grid::cell(i, 520.0, r.sect.scroll(), &bands).scaled(poster_grid::style().focus_scale);
         assert_eq!(at, want, "card {i}");
     }
 }
@@ -1565,8 +1565,8 @@ fn a_grid_takes_its_columns_style_and_left_edge_from_its_spec() {
 /// and `set_page` is what moves the cells.
 #[test]
 fn an_external_grid_leaves_the_page_scroll_to_its_owner() {
-    assert_eq!(EXT.scroll, ScrollMode::External);
-    assert!(!EXT.home_when_unfocused, "an externally scrolled grid never homes on its own");
+    assert_eq!(ext_spec().scroll, ScrollMode::External);
+    assert!(!ext_spec().home_when_unfocused, "an externally scrolled grid never homes on its own");
     let mut r = Rig::<ExtGrid>::new(80);
     r.land_focus(100, By::Restore);
     tick_grid_alone(&mut r);
@@ -1578,7 +1578,7 @@ fn an_external_grid_leaves_the_page_scroll_to_its_owner() {
     assert_eq!(r.sect.grid.scroll(), 0.0, "the grid did not scroll itself");
     let want = r.sect.grid.reveal_target().expect("a focused row wants a scroll");
     assert!(want > 100.0, "row 15 of 4 columns is below the fold: {want}");
-    let g = poster_grid::Geom::of(EXT.cols, EXT.left, &EXT_STYLE);
+    let g = poster_grid::Geom::of(ext_spec().cols, ext_spec().left, &EXT_STYLE);
     assert_eq!(want, poster_grid::snap_row_in(&g, 0.0, 15, 80, 520.0, 96.0));
     let before = r.sect.grid.place(&r.cx(), &r.src, &160, At::SpringTarget).unwrap().rest_rect;
     r.sect.grid.set_page(520.0, want);
@@ -1599,12 +1599,12 @@ fn an_external_grid_reports_the_landing_shift() {
     r.land_focus(110, By::Restore);
     r.run(240);
     let before = r.sect.grid.place(&r.cx(), &r.src, &110, At::Drawn).unwrap().rect;
-    for k in 0..EXT.cols {
+    for k in 0..ext_spec().cols {
         r.src.elems.insert(0, 900 + k as u32);
     }
     tick_grid_alone(&mut r);
     let pitch = EXT_STYLE.h + crate::card_row::LABEL_BAND_COLLAPSED + crate::consts::UNDER_LABEL_AIR;
-    assert_eq!(r.sect.grid.landed(), Some(super::Landed { from: 10, to: 10 + EXT.cols }));
+    assert_eq!(r.sect.grid.landed(), Some(super::Landed { from: 10, to: 10 + ext_spec().cols }));
     assert!((r.sect.grid.landed_shift() - pitch).abs() < 0.01, "one row moved down: {}", r.sect.grid.landed_shift());
     assert_eq!(r.sect.grid.scroll(), r.sect.page, "the grid's scroll is the owner's, untouched");
     r.sect.grid.set_page(520.0, r.sect.page + r.sect.grid.landed_shift());
@@ -1623,11 +1623,11 @@ fn an_external_grid_reports_the_landing_shift_for_an_earlier_row() {
     r.land_focus(110, By::Restore);
     r.run(240);
     let before = r.sect.grid.place(&r.cx(), &r.src, &110, At::Drawn).unwrap().rect;
-    r.src.elems.drain(0..EXT.cols);
+    r.src.elems.drain(0..ext_spec().cols);
     r.sect.grid.settle_band(Some(1));
     tick_grid_alone(&mut r);
     let pitch = EXT_STYLE.h + crate::card_row::LABEL_BAND_COLLAPSED + crate::consts::UNDER_LABEL_AIR;
-    assert_eq!(r.sect.grid.landed(), Some(super::Landed { from: 10, to: 10 - EXT.cols }));
+    assert_eq!(r.sect.grid.landed(), Some(super::Landed { from: 10, to: 10 - ext_spec().cols }));
     assert!((r.sect.grid.landed_shift() + pitch).abs() < 0.01, "one row moved up: {}", r.sect.grid.landed_shift());
     r.sect.grid.set_page(520.0, r.sect.page + r.sect.grid.landed_shift());
     let now = r.sect.grid.place(&r.cx(), &r.src, &110, At::Drawn).unwrap().rect;
@@ -1642,8 +1642,8 @@ fn shelf_head_is_the_first_cards_unpopped_slot() {
     r.focus = None;
     r.run(300);
     let placed = r.place(100, At::SpringTarget).unwrap();
-    assert_eq!(r.sect.head(SHELF_AT), placed.rect);
-    assert_eq!(placed.rect.y, SHELF_AT.y);
+    assert_eq!(r.sect.head(shelf_at()), placed.rect);
+    assert_eq!(placed.rect.y, shelf_at().y);
 }
 
 /// A dormant shelf (its page still dissolving in) holds every card at rest, whatever focus does,
@@ -1948,7 +1948,7 @@ fn paint_draws_the_cards_and_registers_no_stops() {
     let f = DrawFrame::new(&cx, Painter::recording());
     r.src.drawn.borrow_mut().clear();
     let p = f.painter;
-    r.sect.paint(&f, p, &r.src, SHELF_AT);
+    r.sect.paint(&f, p, &r.src, shelf_at());
     assert!(!r.src.drawn.borrow().is_empty());
     assert!(f.stops().is_empty());
 }
@@ -1988,7 +1988,7 @@ fn settle_band_opens_settled_and_reset_bands_closes() {
     r.sect.grid.settle_band(Some(3));
     let open = |r: &Rig<ExtGrid>, row: usize| r.sect.grid.band_geometry().iter().find(|b| b.row == row).map(|b| b.expansion);
     assert_eq!(open(&r, 3), Some(1.0));
-    r.land_focus(100 + 4 * EXT.cols as u32, By::Dir);
+    r.land_focus(100 + 4 * ext_spec().cols as u32, By::Dir);
     r.run(1);
     let mid = open(&r, 4).unwrap();
     assert!(mid > 0.0 && mid < 1.0, "a deliberate move opens its band over frames: {mid}");
@@ -2039,11 +2039,11 @@ fn a_shelf_does_not_paint_an_unloaded_card() {
     let src = Holey(Cards::new(r.src.elems.clone(), false));
     let cx = r.cx();
     let mut f = DrawFrame::new(&cx, Painter::recording());
-    Shelf::draw(&r.sect, &mut f, Painter::recording(), &src, SHELF_AT);
+    Shelf::draw(&r.sect, &mut f, Painter::recording(), &src, shelf_at());
     let painted: Vec<u32> = src.0.drawn.borrow().iter().map(|&(e, _)| e).collect();
     assert!(painted.contains(&100) && !painted.contains(&101), "card 1 (focused, unloaded) is skipped: {painted:?}");
     let mut f = DrawFrame::new(&cx, Painter::root());
-    Shelf::record_stops(&r.sect, &mut f, Painter::root(), &src, SHELF_AT);
+    Shelf::record_stops(&r.sect, &mut f, Painter::root(), &src, shelf_at());
     assert!(f.stops().iter().any(|s| s.key.elem == 101), "…but its stop is registered");
 }
 
@@ -2084,8 +2084,8 @@ mod stack {
     const ASIDE_ELEM: u32 = 3;
     const HEAD_H: f32 = 400.0;
     const ROW_STYLE: &RowStyle = &card_row::RowStyle::HOME;
-    const COLS_SPEC: GridSpec = GridSpec::new(0.0, 96.0);
-    const RESTING_SPEC: GridSpec = GridSpec::resting(0.0);
+    fn cols_spec() -> GridSpec { GridSpec::new(0.0, 96.0) }
+    fn resting_spec() -> GridSpec { GridSpec::resting(0.0) }
 
     /// A page of a header, a shelf, a grid and a Retry-like overlay, over `Cards`.
     struct Page {
@@ -2124,7 +2124,7 @@ mod stack {
                 out.push(SectionSpec::new(Sec::Aside, Kind::Custom { height: 0.0, focusable: true }, GroupId(6)).ranked(1));
             }
             out.push(SectionSpec::new(Sec::Row, Kind::Shelf { style: ROW_STYLE, heading: 60.0 }, GroupId(3)).ranked(1));
-            out.push(SectionSpec::new(Sec::Items, Kind::Grid { spec: if self.rest { RESTING_SPEC } else { COLS_SPEC } }, GroupId(0)));
+            out.push(SectionSpec::new(Sec::Items, Kind::Grid { spec: if self.rest { resting_spec() } else { cols_spec() } }, GroupId(0)));
             if self.status {
                 out.push(SectionSpec::new(Sec::Status, Kind::Overlay { rect: Rect::new(96.0, 460.0, 400.0, 80.0), focusable: true }, GroupId(9)).ranked(2));
             }
@@ -2274,7 +2274,7 @@ mod stack {
         assert!(r.stack.scroll() < last_row as f32 * pitch, "the end holds the scroll below the unclamped rest: {}", r.stack.scroll());
         assert!(y > first + 0.5, "so the last row stands lower than the first row's line: {y}");
         assert!((r.stack.scroll() - r.stack.max_scroll(&r.page, &r.cx())).abs() < 0.5, "at the page's furthest scroll");
-        assert!(y + RowStyle::HOME.h <= crate::consts::SCR_H - crate::consts::MARGIN_Y + 0.5, "with its posters above the foot margin");
+        assert!(y + RowStyle::HOME.h <= crate::consts::scr_h() - crate::consts::MARGIN_Y + 0.5, "with its posters above the foot margin");
     }
 
     /// **The end is measured against the SETTLED caption band**, not the one still opening: the
@@ -2386,7 +2386,7 @@ mod stack {
             (Some(GroupId(7)), Some(GroupId(3)), Some(GroupId(0))), "a section keeps its id as others come and go");
         let view = r.stack.view(&r.page);
         let cx = r.cx();
-        let key = |g: u32| view.seat(GroupId(g), crate::screen::Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None }, &cx).elem;
+        let key = |g: u32| view.seat(GroupId(g), crate::screen::Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None }, &cx).elem;
         assert!((1000..1024).contains(&key(0)) && (100..106).contains(&key(3)), "a card of the section the id names");
         assert_eq!((key(7), key(9)), (HEAD_ELEM, STATUS_ELEM), "seat finds the section by its id");
         assert_eq!(view.group_of(&1000, &cx), Some(GroupId(0)));
@@ -2398,7 +2398,7 @@ mod stack {
     fn seating_into_an_unlisted_group_degrades_to_the_fallback() {
         let r = rig(6, 24);
         let view = r.stack.view(&r.page);
-        let from = crate::screen::Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None };
+        let from = crate::screen::Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None };
         assert_eq!(view.seat(GroupId(42), from, &r.cx()).elem, 1000, "the first of the fallback order");
         let mut empty = rig(0, 0);
         empty.page.pending = false;
@@ -2470,7 +2470,7 @@ mod stack {
         assert!(r.stack.scroll().abs() < 0.5, "an out-of-flow overlay held counts as unfocused: {}", r.stack.scroll());
     }
 
-    const SCR_H_F: f32 = crate::consts::SCR_H;
+    const SCR_H_F: f32 = plx_base::surface::LOGICAL_H;
 
     #[test]
     fn stops_are_the_rects_placement_answers_at_any_scroll() {
@@ -2569,7 +2569,7 @@ mod stack {
         fresh.go(139, By::Restore);
         fresh.run(1);
         assert_eq!(fresh.stack.memory(), m, "scroll and shelf viewport come back whole");
-        assert!(fresh.place(139).is_some_and(|p| p.rect.x >= 0.0 && p.rect.x < crate::consts::SCR_W));
+        assert!(fresh.place(139).is_some_and(|p| p.rect.x >= 0.0 && p.rect.x < crate::consts::scr_w()));
     }
 
     // ---- the extensions a page that owns its vertical model asks for ---------------------------
@@ -2585,7 +2585,7 @@ mod stack {
     const FIELD_H: f32 = 300.0;
     const ROW_H: f32 = 72.0;
     const SHELF_MARGIN: f32 = 600.0;
-    const FLOOR: Rect = Rect { x: 0.0, y: 90.0, w: crate::consts::SCR_W, h: SCR_H_F - 90.0 };
+    const FLOOR: Rect = Rect { x: 0.0, y: 90.0, w: plx_base::surface::LOGICAL_W, h: SCR_H_F - 90.0 };
 
     /// A field, a list of `rows` focusable rows (one section, one column group), a Clear button in
     /// a zero-height section after it, and a shelf: the shape of a page whose own list lives in a
@@ -2944,7 +2944,7 @@ mod stack {
             r.groups().into_iter().find(|g| g.id == GroupId(13)).unwrap().extent
         };
         let (wide, own) = (extent(false), extent(true));
-        assert_eq!((wide.x, wide.w), (own.x, crate::consts::SCR_W - 2.0 * own.x), "the default spans the page's width");
+        assert_eq!((wide.x, wide.w), (own.x, crate::consts::scr_w() - 2.0 * own.x), "the default spans the page's width");
         assert!(own.w < wide.w && (own.y, own.h) == (wide.y, wide.h), "the head tile alone: {own:?} vs {wide:?}");
     }
 
@@ -2956,7 +2956,7 @@ mod stack {
         }
         let plain = mrig(2, 4, |s| s);
         for elem in [FIELD_ELEM, LIST_BASE, CLEAR_ELEM, 100] {
-            assert_eq!(plain.place(elem).unwrap().clip, Rect::FULL, "elem {elem}");
+            assert_eq!(plain.place(elem).unwrap().clip, Rect::full(), "elem {elem}");
         }
     }
 }
@@ -2992,7 +2992,7 @@ fn a_source_can_answer_which_card_the_picture_shows_focused() {
     r.land_focus(103, By::Restore);
     r.run(60);
     let veiled = Veiled(Cards::new((0..8u32).map(|i| 100 + i).collect(), false));
-    let popped = r.sect.place(&r.cx(), &r.src, &103, SHELF_AT, At::Drawn).unwrap().rect;
+    let popped = r.sect.place(&r.cx(), &r.src, &103, shelf_at(), At::Drawn).unwrap().rect;
     assert!((popped.w - RowStyle::HOME.w * RowStyle::HOME.focus_scale).abs() < 0.5, "popped under the engine's focus");
     // The engine still holds the card, the picture does not: the shelf lets it go.
     let mut present = Present::new();
@@ -3003,7 +3003,7 @@ fn a_source_can_answer_which_card_the_picture_shows_focused() {
         let mut fx = Effects::new(&mut out, MachineId::Instance(InstanceId(9)), &mut present);
         r.sect.on(&ScreenEvent::Tick(cx.tick), &cx, &veiled, &mut fx);
     }
-    let seen = r.sect.place(&r.cx(), &veiled, &103, SHELF_AT, At::Drawn).unwrap().rect;
+    let seen = r.sect.place(&r.cx(), &veiled, &103, shelf_at(), At::Drawn).unwrap().rect;
     assert!((seen.w - RowStyle::HOME.w).abs() < 0.01, "so the card is drawn at rest: {}", seen.w);
 }
 
@@ -3018,10 +3018,10 @@ fn the_focused_card_paints_apart_from_the_rest() {
     let f = DrawFrame::new(&cx, Painter::recording());
     let p = f.painter;
     r.src.drawn.borrow_mut().clear();
-    r.sect.paint_resting(&f, p, &r.src, SHELF_AT);
+    r.sect.paint_resting(&f, p, &r.src, shelf_at());
     let rest: Vec<u32> = r.src.drawn.take().into_iter().map(|(e, _)| e).collect();
     assert!(!rest.is_empty() && !rest.contains(&101), "the others, not the focused card: {rest:?}");
-    r.sect.paint_focused(&f, p, &r.src, SHELF_AT);
+    r.sect.paint_focused(&f, p, &r.src, shelf_at());
     let last: Vec<u32> = r.src.drawn.take().into_iter().map(|(e, _)| e).collect();
     assert_eq!(last, vec![101], "the focused card alone");
 }
@@ -3220,7 +3220,7 @@ fn grid_pool_drops_a_let_go_pushed_beyond_the_search_window() {
 /// shrinking snapped it to rest in one frame (a Library grid's 3.8-5.4 px per edge). Returns the
 /// most cards letting go at once and how long a card walked past lets go, in frames.
 fn every_released_grid_card_runs_its_own_let_go(path: &[u32], period: u32) -> (usize, u32) {
-    let style = poster_grid::STYLE;
+    let style = poster_grid::style();
     let dt = 16_667.0 / 1_000_000.0;
     let mut r = settled::<Grid>(600);
     r.land_focus(path[0], By::Restore);
@@ -3268,7 +3268,7 @@ fn every_released_grid_card_runs_its_own_let_go(path: &[u32], period: u32) -> (u
                 jump <= epsilon,
                 "frame {frame}: card {} is drawn at {drawn}, {jump} from the spring it runs on ({}), past the land epsilon {epsilon}: \
                  a width step of {} px on a {} px card; the focus is on {focused}",
-                c.0, c.1.pos, jump * poster_grid::STYLE.w, poster_grid::STYLE.w,
+                c.0, c.1.pos, jump * poster_grid::style().w, poster_grid::style().w,
             );
         }
     }
@@ -3346,7 +3346,7 @@ fn grid_pool_follows_every_let_go_through_a_landing() {
 /// `from` must not be taken back by it. Both are checked against the free-running springs, in the frame
 /// drawn before the tick has seen the shift and the frame after, and through to rest.
 fn a_press_over_cards_that_shifted_lets_the_card_it_left_go(shift: impl FnOnce(&mut Vec<u32>), from: u32, to: u32) {
-    let style = poster_grid::STYLE;
+    let style = poster_grid::style();
     let dt = 16_667.0 / 1_000_000.0;
     let mut r = settled::<Grid>(600);
     r.land_focus(from, By::Restore);
@@ -3570,7 +3570,7 @@ fn landing_rig_at(elem: u32) -> Rig<Shelf> {
 }
 
 fn drawn_x(r: &Rig<Shelf>, e: u32) -> f32 {
-    r.sect.place(&r.cx(), &r.src, &e, SHELF_AT, At::Drawn).unwrap().rect.x
+    r.sect.place(&r.cx(), &r.src, &e, shelf_at(), At::Drawn).unwrap().rect.x
 }
 
 /// The ghosts of a landing, painted from a source holding `elems` (one per ghost, in the order
@@ -3580,7 +3580,7 @@ fn ghost_paint(r: &Rig<Shelf>, elems: &[u32]) -> Vec<(u32, Rect)> {
     let cx = r.cx();
     let f = DrawFrame::new(&cx, Painter::recording());
     let ghosts = Cards::new(elems.to_vec(), false);
-    r.sect.paint_ghosts(&f, f.painter, &ghosts, SHELF_AT);
+    r.sect.paint_ghosts(&f, f.painter, &ghosts, shelf_at());
     ghosts.drawn.take()
 }
 
@@ -3598,7 +3598,7 @@ fn pitch() -> f32 {
 #[test]
 fn a_removed_card_fades_out_as_a_ghost_of_the_previous_source() {
     let mut r = landing_rig();
-    let was = r.sect.place(&r.cx(), &r.src, &111, SHELF_AT, At::Drawn).unwrap().rect;
+    let was = r.sect.place(&r.cx(), &r.src, &111, shelf_at(), At::Drawn).unwrap().rect;
     r.src.elems.remove(11);
     r.run(1);
     let (ghosts, a0) = r.sect.ghost_probe();
@@ -3649,7 +3649,7 @@ fn an_inserted_card_fades_in() {
 #[test]
 fn survivors_slide_and_the_focused_tile_stays_put() {
     let mut r = landing_rig();
-    let focus_at = r.sect.place(&r.cx(), &r.src, &112, SHELF_AT, At::Drawn).unwrap().rect;
+    let focus_at = r.sect.place(&r.cx(), &r.src, &112, shelf_at(), At::Drawn).unwrap().rect;
     let left_was = drawn_x(&r, 110);
     let right_was = drawn_x(&r, 114);
     r.src.elems.remove(11);
@@ -3657,7 +3657,7 @@ fn survivors_slide_and_the_focused_tile_stays_put() {
     let full = RowStyle::HOME.focus_scale;
     let mut prev_off = f32::INFINITY;
     for frame in 0..90 {
-        let now = r.sect.place(&r.cx(), &r.src, &112, SHELF_AT, At::Drawn).unwrap().rect;
+        let now = r.sect.place(&r.cx(), &r.src, &112, shelf_at(), At::Drawn).unwrap().rect;
         assert!((now.x - focus_at.x).abs() < 0.5 && (now.w - focus_at.w).abs() < 0.01, "frame {frame}: the focused rect moved: {focus_at:?} -> {now:?}");
         assert_eq!(r.scale(112), Some(full), "frame {frame}: the pop dropped");
         assert!(lifted(&r) <= 1, "frame {frame}: more than one tile lifted");
@@ -3963,7 +3963,7 @@ fn centre(r: Rect) -> (f32, f32) {
 /// lifted scale to rest, and the grid is quiet once it is gone.
 #[test]
 fn a_grid_ghost_fades_in_its_cell_on_k_scale() {
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     let was = <Rig<Grid> as CardHarness>::place(&r, 108, At::Drawn).unwrap().rect;
     remove_focused_grid(&mut r, 8);
     r.run(1);
@@ -3974,7 +3974,7 @@ fn a_grid_ghost_fades_in_its_cell_on_k_scale() {
     assert_eq!(ghosts, vec![8], "the card's index in the previous source");
     assert!((a - critical(1.0, K_SCALE, 1)).abs() < 2e-3, "fades on K_SCALE: {a}");
     let lift = r.sect.ghost_scales()[0];
-    assert!(lift > 1.0 && lift <= poster_grid::STYLE.focus_scale + 1e-4, "a focused ghost eases from its lift: {lift}");
+    assert!(lift > 1.0 && lift <= poster_grid::style().focus_scale + 1e-4, "a focused ghost eases from its lift: {lift}");
     let cx = r.cx();
     let drawn = grid_ghost_paint(&r.sect, &cx, &[108]);
     let (_, rect) = *drawn.iter().find(|&&(e, _)| e == 108).expect("the ghost is painted from the card the owner kept");
@@ -4000,7 +4000,7 @@ fn a_grid_ghost_fades_in_its_cell_on_k_scale() {
 fn a_lifted_ghost_is_left_out_of_the_page_pass_and_drawn_by_the_lift() {
     use crate::containers::modal::set_veil;
     use crate::popover::{lift_owns, set_lift_owns};
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     set_veil(1.0);
     let was = <Rig<Grid> as CardHarness>::place(&r, 108, At::Drawn).unwrap().rect;
     r.src.elems.remove(10);
@@ -4058,7 +4058,7 @@ fn grid_paints(r: &Rig<Grid>) -> Vec<(u32, Rect, f32)> {
 /// `K_SCALE`, the two alphas complementary, and it is never painted anywhere in between.
 #[test]
 fn a_card_that_changes_row_crossfades_and_the_rest_slide_along_their_rows() {
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     let watch = [110u32, 111, 113, 117];
     let wrap = 112u32;
     let old: Vec<Rect> = watch.iter().map(|&e| settled_rect(&r, e)).collect();
@@ -4076,7 +4076,7 @@ fn a_card_that_changes_row_crossfades_and_the_rest_slide_along_their_rows() {
     r.run(600);
     let new: Vec<Rect> = watch.iter().map(|&e| settled_rect(&r, e)).collect();
     let wrap_new = settled_rect(&r, wrap);
-    assert!(wrap_old.y - wrap_new.y > 100.0 && wrap_new.x - wrap_old.x > poster_grid::STYLE.w,
+    assert!(wrap_old.y - wrap_new.y > 100.0 && wrap_new.x - wrap_old.x > poster_grid::style().w,
         "premise: 112 goes from the start of the next row to the end of this one: {wrap_old:?} -> {wrap_new:?}");
     for (f, rects) in series.iter().enumerate() {
         let want = critical(1.0, K_SCROLL, f as u32 + 1);
@@ -4113,7 +4113,7 @@ fn a_card_that_changes_row_crossfades_and_the_rest_slide_along_their_rows() {
 /// before `draw`).
 #[test]
 fn a_remove_paints_the_leaving_copy_under_the_sliding_cards_and_the_focus_on_top() {
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     remove_focused_grid(&mut r, 8);
     r.run(3);
     let order: Vec<u32> = grid_paints(&r).iter().map(|p| p.0).collect();
@@ -4130,7 +4130,7 @@ fn a_remove_paints_the_leaving_copy_under_the_sliding_cards_and_the_focus_on_top
 /// the others, its arriving copy the focused one, painted last, rising from rest.
 #[test]
 fn a_focused_card_that_changes_row_crossfades_on_top() {
-    let mut r = animated_grid(40, 111, GRID);
+    let mut r = animated_grid(40, 111, grid_spec());
     let from = settled_rect(&r, 112);
     let to = centre(<Rig<Grid> as CardHarness>::place(&r, 111, At::Drawn).unwrap().rect);
     remove_focused_grid(&mut r, 11);
@@ -4165,7 +4165,7 @@ fn a_focused_card_that_changes_row_crossfades_on_top() {
 #[test]
 fn a_landing_waits_for_the_menu_to_leave_then_moves_at_once_on_the_first_frame_after() {
     use crate::containers::modal::{set_veil, CLOSING_GONE};
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     let stood = settled_rect(&r, 109);
     set_veil(1.0);
     remove_focused_grid(&mut r, 8);
@@ -4197,7 +4197,7 @@ fn a_landing_waits_for_the_menu_to_leave_then_moves_at_once_on_the_first_frame_a
     assert!(s > 1.0, "and the takeover rises on it: {s}");
     set_veil(0.0);
     r.run(600);
-    assert!((r.scale(109).unwrap() - poster_grid::STYLE.focus_scale).abs() < 1e-4);
+    assert!((r.scale(109).unwrap() - poster_grid::style().focus_scale).abs() < 1e-4);
     assert!(!r.sect.landing_pending() && !r.run(1));
 }
 
@@ -4207,7 +4207,7 @@ fn a_landing_waits_for_the_menu_to_leave_then_moves_at_once_on_the_first_frame_a
 #[test]
 fn a_takeover_reconciled_a_frame_late_still_rises_from_rest_with_the_landing() {
     use crate::containers::modal::set_veil;
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     set_veil(1.0);
     r.src.elems.remove(8);
     r.run(1);
@@ -4222,7 +4222,7 @@ fn a_takeover_reconciled_a_frame_late_still_rises_from_rest_with_the_landing() {
     }
     set_veil(0.0);
     r.run(600);
-    assert!((r.scale(109).unwrap() - poster_grid::STYLE.focus_scale).abs() < 1e-4, "and it ends lifted");
+    assert!((r.scale(109).unwrap() - poster_grid::style().focus_scale).abs() < 1e-4, "and it ends lifted");
 }
 
 /// A landing no menu veiled starts at once: the frame it begins in draws the start state and the
@@ -4230,7 +4230,7 @@ fn a_takeover_reconciled_a_frame_late_still_rises_from_rest_with_the_landing() {
 #[test]
 fn a_landing_with_no_menu_starts_at_once() {
     crate::containers::modal::set_veil(0.0);
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     let n0 = r.src.elems.len();
     let before = r.sect.landing_probe(n0, 9);
     remove_focused_grid(&mut r, 8);
@@ -4247,12 +4247,12 @@ fn a_landing_with_no_menu_starts_at_once() {
 /// rect it is drawn at.
 #[test]
 fn focus_moves_to_the_next_card_and_it_slides_into_the_cell() {
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     let cell = <Rig<Grid> as CardHarness>::place(&r, 108, At::Drawn).unwrap().rect;
     let from = <Rig<Grid> as CardHarness>::place(&r, 109, At::Drawn).unwrap().rect;
     remove_focused_grid(&mut r, 8);
     assert_eq!(r.focus.map(|k| k.elem), Some(109));
-    let full = poster_grid::STYLE.focus_scale;
+    let full = poster_grid::style().focus_scale;
     for frame in 0..90 {
         r.run(1);
         let want = full - (full - 1.0) * critical(1.0, K_SCALE, frame + 1);
@@ -4279,7 +4279,7 @@ fn rect_close(a: Rect, b: Rect) -> bool {
 /// cap, only the screen.
 #[test]
 fn a_grid_snaps_what_is_off_screen_and_animates_what_is_not() {
-    let mut r = animated_grid(200, 108, GRID);
+    let mut r = animated_grid(200, 108, grid_spec());
     remove_focused_grid(&mut r, 8);
     r.run(1);
     let n = r.src.elems.len();
@@ -4302,7 +4302,7 @@ fn a_grid_snaps_what_is_off_screen_and_animates_what_is_not() {
 /// A card that arrives fades in and the cards after it slide; a grid that did not ask plays nothing.
 #[test]
 fn an_inserted_card_fades_in_on_the_grid_and_an_unanimated_grid_cuts() {
-    let mut r = animated_grid(40, 108, GRID);
+    let mut r = animated_grid(40, 108, grid_spec());
     r.src.elems.insert(10, 900);
     r.run(1);
     let n = r.src.elems.len();
@@ -4350,14 +4350,14 @@ where
 #[test]
 fn a_grid_ghost_stays_in_its_row_when_the_page_shifts() {
     crate::containers::transition::set_page_image_held(false);
-    let r = animated_grid(40, 112, GRID);
+    let r = animated_grid(40, 112, grid_spec());
     a_ghost_holds_its_screen_place_when_the_landing_shifts_the_page(r, |r| &r.sect);
 }
 #[test]
 fn an_external_grid_ghost_stays_in_its_row_when_the_page_shifts() {
     crate::containers::transition::set_page_image_held(false);
     let mut r = Rig::<ExtGrid>::new(40);
-    r.sect = ExtGrid { grid: Grid::new(ENTRY, EXT.animate_landings(true)), page: 0.0 };
+    r.sect = ExtGrid { grid: Grid::new(ENTRY, ext_spec().animate_landings(true)), page: 0.0 };
     r.run(2);
     r.land_focus(112, By::Restore);
     r.run(240);
@@ -4371,12 +4371,12 @@ fn mount_animated_shelf(n: usize) -> Box<dyn CardHarness> {
 }
 fn mount_animated_grid(n: usize) -> Box<dyn CardHarness> {
     let mut r = Rig::<Grid>::new(n);
-    r.sect = Grid::new(ENTRY, GRID.animate_landings(true));
+    r.sect = Grid::new(ENTRY, grid_spec().animate_landings(true));
     Box::new(r)
 }
 fn mount_animated_external_grid(n: usize) -> Box<dyn CardHarness> {
     let mut r = Rig::<ExtGrid>::new(n);
-    r.sect = ExtGrid { grid: Grid::new(ENTRY, EXT.animate_landings(true)), page: 0.0 };
+    r.sect = ExtGrid { grid: Grid::new(ENTRY, ext_spec().animate_landings(true)), page: 0.0 };
     Box::new(r)
 }
 
@@ -4622,10 +4622,10 @@ fn shelf_walk(policy: Option<crate::caption_policy::CaptionPolicy>, rise: impl F
         }
         a.run(1);
         b.run(1);
-        let (y_a, lift) = (SHELF_AT.y, b.sect.heading_lift());
+        let (y_a, lift) = (shelf_at().y, b.sect.heading_lift());
         let y_b = y_a + super::ROW_PITCH_FIXED + a.sect.under_band();
-        let at_a = SectionFrame { below_rise: rise(&b.sect), ..SectionFrame::new(y_a, Rect::FULL) };
-        let at_b = SectionFrame::new(y_b, Rect::FULL);
+        let at_a = SectionFrame { below_rise: rise(&b.sect), ..SectionFrame::new(y_a, Rect::full()) };
+        let at_b = SectionFrame::new(y_b, Rect::full());
         let heading = y_b - CARD_DY - TITLE_DY - lift;
         let (cx_a, cx_b) = (a.cx(), b.cx());
         let card = Shelf::place(&b.sect, &cx_b, &b.src, &200, at_b, At::Drawn).expect("B's first card").rect.y;
@@ -4681,7 +4681,7 @@ fn a_shelf_with_a_band_of_zero_draws_no_caption_line() {
         a.run(1);
         let cx = a.cx();
         let f = DrawFrame::new(&cx, Painter::root());
-        let lines = a.sect.caption_lines_probe(&f, &a.src, SHELF_AT);
+        let lines = a.sect.caption_lines_probe(&f, &a.src, shelf_at());
         assert!(lines.is_empty(), "frame {frame}: a band of 0 px drew {lines:?}");
     }
 }
@@ -4936,5 +4936,5 @@ fn the_rows_in_view_and_their_hold_reach_fit_the_rows_the_store_keeps() {
     assert!(ROWS_IN_VIEW_MAX + 2 * (HOLD_MARGIN + HOLD_SLACK) <= plx_base::hold::HOLD_ROWS);
     // and the premise of ROWS_IN_VIEW_MAX: the fixed pitch of a row, whole rows that fit, plus two cut
     let pitch = crate::card_row::ROW_PITCH_FIXED;
-    assert!(ROWS_IN_VIEW_MAX as f32 * pitch >= crate::consts::SCR_H + pitch, "{ROWS_IN_VIEW_MAX} rows of {pitch}px");
+    assert!(ROWS_IN_VIEW_MAX as f32 * pitch >= crate::consts::scr_h() + pitch, "{ROWS_IN_VIEW_MAX} rows of {pitch}px");
 }

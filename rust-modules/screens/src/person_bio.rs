@@ -9,8 +9,8 @@
 //! **It is the panel BEHIND the mark, not a replacement for it.** `person.rs`'s bio block dissolves
 //! its third line into a right-pinned `MORE` (`TextView::fade_last` + the pinned label), and that
 //! affordance is unchanged: `MORE` is still a mark rather than a control, still unfocusable, still
-//! drawn only when `bio.truncates(BIO_W)`. This panel is what OK on the header now opens, and it is
-//! gated on **exactly that same predicate** — `PersonScreen::bio_more` (the header's measured `bio.truncates(BIO_W)`). A panel that opened on a
+//! drawn only when `bio.truncates(bio_w())`. This panel is what OK on the header now opens, and it is
+//! gated on **exactly that same predicate** — `PersonScreen::bio_more` (the header's measured `bio.truncates(bio_w())`). A panel that opened on a
 //! two-line bio would show the reader the words they had just finished reading.
 //!
 //! ## Three things here are not obvious
@@ -42,7 +42,7 @@
 //! been the third. The discrete transitions ([`open`]/[`close`]/[`move_focus`]) still call
 //! `idle::invalidate` because a state change is not motion.
 use plx_data::person::Person;
-use plx_ui::consts::{SCR_H, SCR_W};
+use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::label::{Label, VAlign};
 use plx_ui::theme;
 use plx_ui::widgets;
@@ -354,8 +354,8 @@ pub fn paragraphs(bio: &str) -> Vec<&str> {
 /// The panel's rect, and the content box inside its padding.
 fn panel_rect() -> Rect {
     Rect::new(
-        (SCR_W - PANEL_W) * 0.5,
-        (SCR_H - PANEL_H) * 0.5,
+        (scr_w() - PANEL_W) * 0.5,
+        (scr_h() - PANEL_H) * 0.5,
         PANEL_W,
         PANEL_H,
     )

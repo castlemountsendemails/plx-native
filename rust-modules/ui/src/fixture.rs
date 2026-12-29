@@ -218,7 +218,7 @@ impl Focusable<FixtureHost> for FixtureRow {
             Some(Placed {
                 rect: r,
                 rest_rect: r,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some(*key),
             })
         } else {
@@ -719,7 +719,7 @@ impl Focusable<FixtureHost> for FixtureModal {
         (*key == 0).then_some(Placed {
             rect: Rect::new(600.0, 200.0, 720.0, 600.0),
             rest_rect: Rect::new(600.0, 200.0, 720.0, 600.0),
-            clip: Rect::FULL,
+            clip: Rect::full(),
             index: Some(0),
         })
     }
@@ -867,7 +867,7 @@ impl Screen<FixtureHost> for FixtureModal {
             },
             rect: r,
             rest_rect: r,
-            clip: Rect::FULL,
+            clip: Rect::full(),
             hover: Hover::Focus,
             activate: Activate::Press,
         });

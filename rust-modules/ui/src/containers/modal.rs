@@ -434,7 +434,7 @@ impl DimSink for GlDims {
     fn dim(&mut self, field: &crate::underlay::UnderlayField, alpha: f32) {
         field.draw(
             crate::Painter::root(),
-            crate::Rect::FULL,
+            crate::Rect::full(),
             crate::underlay::Role::Dim {
                 weight: crate::theme::underlay::TINT,
             },

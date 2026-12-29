@@ -1,5 +1,5 @@
 //! Main-thread checker read-out, drawn only by the frame thread, above every route.
-use super::{consts::SAFE, label::Label, theme, Painter, Rect};
+use super::{consts::safe, label::Label, theme, Painter, Rect};
 use std::{cell::Cell, ffi::CString};
 plx_base::tls! { static WAS_VISIBLE: Cell<bool> = const { Cell::new(false) }; }
 pub fn update(controlled: bool) {
@@ -22,7 +22,7 @@ fn draw_with(controlled: bool, paint: impl FnOnce(plx_base::task::runtime_check:
     if let Some(w) = plx_base::task::runtime_check::warning() { paint(w); }
 }
 fn paint(w: plx_base::task::runtime_check::Warning) {
-    let r = Rect::new(SAFE.x, SAFE.y + SAFE.h - 80.0, SAFE.w, 80.0);
+    let r = Rect::new(safe().x, safe().y + safe().h - 80.0, safe().w, 80.0);
     let p = Painter::root();
     p.rect(r, theme::space::SM, theme::RUNTIME_WARNING, theme::RUNTIME_WARNING, 0.0);
     if let Ok(text) = CString::new(plx_platform::i18n::msg::widgets_runtime_main_thread(w.kind, w.label, i64::try_from(w.ms).unwrap_or(i64::MAX))) {

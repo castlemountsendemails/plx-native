@@ -1638,8 +1638,8 @@ mod tests {
             // Rendering needs GL. Substitute only that resource: a presented stop for the
             // actual product's selected control. Pointer resolution itself is the real HitMap.
             if let Some(key)=d.focus() {
-                d.input.hit.fill(vec![plx_ui::screen::Stop { key, rect:plx_ui::Rect::FULL,
-                    rest_rect:plx_ui::Rect::FULL,clip:plx_ui::Rect::FULL,
+                d.input.hit.fill(vec![plx_ui::screen::Stop { key, rect:plx_ui::Rect::full(),
+                    rest_rect:plx_ui::Rect::full(),clip:plx_ui::Rect::full(),
                     hover:plx_ui::screen::Hover::Focus,activate:plx_ui::screen::Activate::Press }]);
                 d.input.hit.swap();
             }

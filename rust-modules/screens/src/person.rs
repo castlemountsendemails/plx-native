@@ -120,10 +120,10 @@ const LIFE_GAP: f32 = theme::space::MD;
 // `HL_PAD_Y` on every side, so the cap-to-prose gap this measures to has to carry both.
 const BIO_GAP: f32 = theme::space::MD + HL_PAD_Y;
 const SHELF_COUNT_GAP: f32 = theme::space::SM;
-const fn text_w_const(d: f32) -> f32 {
-    SCR_W - MARGIN_X - (MARGIN_X + d + BAND_GAP)
+fn text_w_at(d: f32) -> f32 {
+    scr_w() - MARGIN_X - (MARGIN_X + d + BAND_GAP)
 }
-const BIO_W: f32 = text_w_const(PORTRAIT_EXP);
+fn bio_w() -> f32 { text_w_at(PORTRAIT_EXP) }
 const BIO_LINES: usize = 3;
 const BIO_LEAD: f32 = 40.0;
 const HL_PAD_X: f32 = 26.0;
@@ -255,8 +255,8 @@ fn header_flow(
             BIO_LEAD * BIO_LINES as f32
         } else {
             let view = bio_view(bio, 1.0, measure);
-            f.bio_truncated = view.truncates(BIO_W);
-            view.measure_h(BIO_W)
+            f.bio_truncated = view.truncates(bio_w());
+            view.measure_h(bio_w())
         };
     }
     if has_entry {
@@ -294,7 +294,7 @@ fn bio_view<'a>(bio: &'a str, a: f32, measure: &'a dyn Measure) -> TextView<'a> 
 }
 
 fn text_w(d: f32) -> f32 {
-    SCR_W - MARGIN_X - col_x(d)
+    scr_w() - MARGIN_X - col_x(d)
 }
 
 fn col_x(d: f32) -> f32 {
@@ -752,7 +752,7 @@ impl Page {
         Rect::new(
             MARGIN_X,
             HEADER_TOP,
-            SCR_W - 2.0 * MARGIN_X,
+            scr_w() - 2.0 * MARGIN_X,
             self.header.exp_h.max(1.0),
         )
     }
@@ -921,11 +921,11 @@ impl Page {
         // measures for a plate: the lift block is skipped until the lift has a factor.
         if let Some(by) = flow.bio_y.filter(|_| !pending) {
             let bio = bio_view(&person.bio, 1.0, measure);
-            let bh = bio.measure_h(BIO_W);
+            let bh = bio.measure_h(bio_w());
             let draw_bio = |p: Painter| {
-                bio.draw(p, Rect::new(col_x_, by, BIO_W, 0.0));
+                bio.draw(p, Rect::new(col_x_, by, bio_w(), 0.0));
                 if truncated {
-                    bio.draw_more(p, col_x_, by, BIO_W, bh, marked);
+                    bio.draw_more(p, col_x_, by, bio_w(), bh, marked);
                 }
             };
             if self.bio_lift.factor() > 0.0 {
@@ -933,7 +933,7 @@ impl Page {
                 let plate = Rect::new(
                     col_x_ - HL_PAD_X,
                     by - HL_PAD_Y,
-                    BIO_W + 2.0 * HL_PAD_X,
+                    bio_w() + 2.0 * HL_PAD_X,
                     ink + 2.0 * HL_PAD_Y,
                 );
                 plx_ui::text_lift::draw_focused(
@@ -971,7 +971,7 @@ impl Page {
             let Some(y) = y else { continue };
             if pending {
                 let h = measure.cap_h(sz);
-                plx_ui::widgets::skeleton_bar(p, Rect::new(col_x_, y, BIO_W * w, h), phase);
+                plx_ui::widgets::skeleton_bar(p, Rect::new(col_x_, y, bio_w() * w, h), phase);
             } else {
                 let refs: Vec<&str> = parts.iter().map(String::as_str).collect();
                 let (cap_top, _) = plx_gfx::text::text_cap_band(sz, 0);
@@ -991,7 +991,7 @@ impl Page {
                 let h = measure.cap_h(theme::size::BODY);
                 for (i, w) in [1.0, 1.0, 0.58].into_iter().enumerate() {
                     let ly = by + i as f32 * BIO_LEAD;
-                    plx_ui::widgets::skeleton_bar(p, Rect::new(col_x_, ly, BIO_W * w, h), phase);
+                    plx_ui::widgets::skeleton_bar(p, Rect::new(col_x_, ly, bio_w() * w, h), phase);
                 }
             }
         }
@@ -1015,7 +1015,7 @@ impl Page {
         )
         .bold()
         .v(VAlign::CapTop)
-        .draw(p, Rect::new(MARGIN_X, hy, SCR_W, 0.0));
+        .draw(p, Rect::new(MARGIN_X, hy, scr_w(), 0.0));
         if !self.shelf_count_c[kind].as_bytes().is_empty() {
             let tw = measure.width(shelf_title()[kind], theme::size::HEADLINE, true);
             Label::new(
@@ -1041,7 +1041,7 @@ impl Page {
         if present(person).1 > 0 {
             return;
         }
-        let band = Rect::new(0.0, y, SCR_W, CARD_H);
+        let band = Rect::new(0.0, y, scr_w(), CARD_H);
         if !person.landed {
             let phase = plx_ui::widgets::skeleton_phase(self.spin_ms as u32);
             plx_ui::widgets::skeleton_bar(
@@ -1202,7 +1202,7 @@ impl<H: ContentLike + PersonLike> StackPage<H> for Page {
                 // the focused band is never culled, as the column's own cull has it
                 let top = r.y + HEADER_TOP;
                 let held = matches!(cur.and_then(|e| self.locate(person, e)), Some(Located::Header | Located::Entry));
-                if held || plx_ui::on_axis(top, self.header.exp_h, SCR_H, 0.0) {
+                if held || plx_ui::on_axis(top, self.header.exp_h, scr_h(), 0.0) {
                     self.draw_header(p.translate(0.0, top), person, cur, f.measure);
                 }
             }
@@ -1393,7 +1393,7 @@ impl<H: ContentLike + PersonLike> Screen<H> for PersonScreen {
         if self.page.person(f.cx).is_none() {
             return;
         }
-        self.page.amb.draw(p, Rect::FULL);
+        self.page.amb.draw(p, Rect::full());
         // Stops register in z order, section by section in document order: the header band, the
         // Filmography pill, then each shelf's tiles (a shelf wholly off the screen registers none).
         self.stack.view(&self.page).paint(f);
@@ -1973,7 +1973,7 @@ mod tests {
             let entry_y = flow.entry_y.expect("credits offer the entry");
             let biography_top = flow.bio_y.expect("biography or its placeholder is present");
             let biography_h = if pending { BIO_LEAD * BIO_LINES as f32 }
-                else { bio_view(bio, 1.0, &measure).measure_h(BIO_W) };
+                else { bio_view(bio, 1.0, &measure).measure_h(bio_w()) };
             assert!(col_x(flow.exp_d) >= MARGIN_X + flow.exp_d + BAND_GAP,
                 "the action must sit under the text, not the portrait");
             assert!((entry_y - biography_top - biography_h - ENTRY_GAP).abs() < 0.01);
@@ -2095,7 +2095,7 @@ mod tests {
     /// person-page stack profile (2026-09-19) caught `draw_header` asking `bio_is_truncated` —
     /// a fresh `TextView` wrap of the whole bio, `TTF_SizeUTF8` per word — on every frame. The
     /// mark, OK's gate and `bio_available` now all read `bio_more`, which is `header_flow`'s
-    /// `bio.truncates(BIO_W)` from the last remeasure, and it takes no measure capability at all.
+    /// `bio.truncates(bio_w())` from the last remeasure, and it takes no measure capability at all.
     #[test]
     fn the_more_gate_reads_the_header_measure_not_a_fresh_wrap() {
         let _serial = plx_base::testlock::serial();
@@ -2104,7 +2104,7 @@ mod tests {
         let long = "A biography far longer than the header's three lines can hold. ".repeat(40);
         for (bio, want) in [(long.as_str(), true), ("One short line.", false)] {
             let flow = header_flow(false, bio, false, false, false, &m);
-            assert_eq!(flow.bio_truncated, bio_view(bio, 1.0, &m).truncates(BIO_W));
+            assert_eq!(flow.bio_truncated, bio_view(bio, 1.0, &m).truncates(bio_w()));
             assert_eq!(flow.bio_truncated, want, "fixture sanity for {:.20}", bio);
             s.page.header = flow;
             s.page.header_dirty = false;
@@ -3144,10 +3144,10 @@ mod tests {
         let tile_top = placed.rest_rect.cy() - CARD_H / 2.0;
         let block_top = tile_top - SHELF_LABEL_H;
         let block_bottom = tile_top + CARD_H + ui_cards::under_band_for(plx_ui::caption_policy::band_h(&crate::registry::captions::policy()), 1.0);
-        assert!(block_bottom <= SCR_H, "the block's bottom edge is on screen: {block_bottom}");
+        assert!(block_bottom <= scr_h(), "the block's bottom edge is on screen: {block_bottom}");
         assert!(block_top >= HEADER_TOP - 0.5, "and its top keeps the page margin: {block_top}");
         // and no further: the last shelf rests exactly one page margin above the bottom edge
-        assert!((block_bottom - (SCR_H - MARGIN_Y)).abs() < 0.5, "{block_bottom}");
+        assert!((block_bottom - (scr_h() - MARGIN_Y)).abs() < 0.5, "{block_bottom}");
         store.run(PersonCmd::Close);
     }
 

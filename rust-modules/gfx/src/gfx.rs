@@ -6,7 +6,7 @@ use std::ffi::CStr;
 use std::os::raw::{c_char, c_int, c_uint, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use plx_base::surface::{LOGICAL_H as SCR_H, LOGICAL_W as SCR_W};
+use plx_base::surface::{canvas_h as scr_h, canvas_w as scr_w};
 use crate::overdraw::{
     card_split, gate, masked, masked_part, note_card_path, note_px, set_clip, CardPart, CardPath, Class,
 };
@@ -400,7 +400,7 @@ fn win_x(x: f32, vx: c_int, s: f32) -> c_int {
 /// canvas's rows count down; see [`win_x`] for the rounding.
 #[inline]
 fn win_y(y: f32, vy: c_int, s: f32) -> c_int {
-    vy + ((SCR_H - y) * s).round() as c_int
+    vy + ((scr_h() - y) * s).round() as c_int
 }
 
 pub fn clip_set(x: f32, y: f32, w: f32, h: f32) {
@@ -408,8 +408,8 @@ pub fn clip_set(x: f32, y: f32, w: f32, h: f32) {
     if backdrop::discovering() { return; }
     let x0 = x.max(0.0);
     let y_top = y.max(0.0);
-    let x1 = (x + w).min(SCR_W);
-    let y1 = (y + h).min(SCR_H);
+    let x1 = (x + w).min(scr_w());
+    let y1 = (y + h).min(scr_h());
     set_clip(Some([x0, y_top, x1.max(x0), y1.max(y_top)]));
     // Only the height is needed as an extent now — the x edges are rounded independently and
     // differenced, same as the y ones.
@@ -926,6 +926,60 @@ pub fn use_prog(p: c_uint) {
     }
 }
 
+/// The canvas size every linked program was last sent. Main-thread only.
+static mut SCREEN_SENT: (f32, f32) = (0.0, 0.0);
+
+/// Follow a canvas that changed size while running: resend each program's screen size and rebuild
+/// the blur chain at the new one. Call at the head of a drawn frame; on a fixed canvas it is one
+/// comparison. [`FrameCache`] and the underlay field check their own sizes when used.
+pub fn sync_canvas() {
+    let now = (scr_w(), scr_h());
+    // SAFETY: main render thread, current context.
+    unsafe {
+        if SCREEN_SENT == now {
+            return;
+        }
+        SCREEN_SENT = now;
+        let still = (*std::ptr::addr_of!(STILL_IMAGE)).as_ref().map_or(0, |p| p.0);
+        let focus = (*std::ptr::addr_of!(FOCUS_IMAGE)).as_ref().map_or(0, |p| p.0);
+        let wash = (*std::ptr::addr_of!(ART_WASH)).as_ref().map_or(0, |p| p.prog);
+        for prog in [
+            PROG, APROG, APROG_PLAIN, SPROG, FPROG, UPROG, PPROG, AS_PROG, IPROG, still, focus, wash, BPROG, GPROG,
+        ] {
+            send_screen(prog);
+        }
+        crate::text::send_screen();
+        if BPROG != 0 {
+            use_prog(BPROG);
+            glUniform4f(BL_RECT, 0.0, 0.0, scr_w(), scr_h());
+        }
+        use_prog(PROG);
+        if let Some(old) = (*std::ptr::addr_of_mut!(BLURST)).take() {
+            for fbo in [old.mid_fbo, old.a_fbo, old.b_fbo] {
+                glDeleteFramebuffers(1, &fbo);
+            }
+            for tex in [old.grab, old.mid, old.a, old.b] {
+                delete_tex(tex);
+            }
+            BLURST = blur_chain();
+            BLUR_OFF = (*std::ptr::addr_of!(BLURST)).is_none();
+        }
+        blur_invalidate();
+    }
+}
+
+/// Send `prog` the canvas size under whichever of the two names its vertex shader uses.
+pub(crate) unsafe fn send_screen(prog: c_uint) {
+    if prog == 0 {
+        return;
+    }
+    use_prog(prog);
+    for name in [c"u_screen", c"u_tscreen"] {
+        // A name the program lacks is location -1, which GL ignores.
+        glUniform2f(glGetUniformLocation(prog, name.as_ptr()), scr_w(), scr_h());
+    }
+}
+
 static QUAD: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
 
 /// Cells per side of the FIELD MESH — the grid the four-corner programs (`draw_ambient`,
@@ -1026,7 +1080,8 @@ pub fn init_gl() {
         LOC_PILL1 = glGetUniformLocation(PROG, c"u_pill1".as_ptr());
         LOC_PILL2 = glGetUniformLocation(PROG, c"u_pill2".as_ptr());
         LOC_GLOW = glGetUniformLocation(PROG, c"u_glow".as_ptr());
-        glUniform2f(LOC_SCREEN, SCR_W, SCR_H);
+        glUniform2f(LOC_SCREEN, scr_w(), scr_h());
+        SCREEN_SENT = (scr_w(), scr_h());
 
         let mut vbo: c_uint = 0;
         glGenBuffers(1, &mut vbo);
@@ -1073,7 +1128,7 @@ pub fn init_gl() {
             PL_BR = glGetUniformLocation(APROG_PLAIN, c"u_abr".as_ptr());
             PL_BL = glGetUniformLocation(APROG_PLAIN, c"u_abl".as_ptr());
             use_prog(APROG_PLAIN);
-            glUniform2f(glGetUniformLocation(APROG_PLAIN, c"u_screen".as_ptr()), SCR_W, SCR_H);
+            glUniform2f(glGetUniformLocation(APROG_PLAIN, c"u_screen".as_ptr()), scr_w(), scr_h());
         }
 
         // Soft-shadow program (own program so the hot FS_SRC pays nothing; mirrors init_image).
@@ -1101,7 +1156,7 @@ pub fn init_gl() {
             FL_RECT = glGetUniformLocation(FPROG, c"u_rect".as_ptr());
             FL_COL = glGetUniformLocation(FPROG, c"u_col".as_ptr());
             use_prog(FPROG);
-            glUniform2f(glGetUniformLocation(FPROG, c"u_screen".as_ptr()), SCR_W, SCR_H);
+            glUniform2f(glGetUniformLocation(FPROG, c"u_screen".as_ptr()), scr_w(), scr_h());
         }
 
         // The underlay field. `vs_src.vert` because a field is drawn 1:1 over its rect, so the
@@ -1116,7 +1171,7 @@ pub fn init_gl() {
             UL_RECT = glGetUniformLocation(UPROG, c"u_rect".as_ptr());
             UL_TINT = glGetUniformLocation(UPROG, c"u_tint".as_ptr());
             use_prog(UPROG);
-            glUniform2f(glGetUniformLocation(UPROG, c"u_screen".as_ptr()), SCR_W, SCR_H);
+            glUniform2f(glGetUniformLocation(UPROG, c"u_screen".as_ptr()), scr_w(), scr_h());
             glUniform1i(glGetUniformLocation(UPROG, c"u_tex".as_ptr()), 0);
             UL_DITHER = dither_uniforms(UPROG);
         }
@@ -1135,7 +1190,7 @@ pub fn init_gl() {
             FP_SIZE = glGetUniformLocation(PPROG, c"u_size".as_ptr());
             FP_RADIUS = glGetUniformLocation(PPROG, c"u_radius".as_ptr());
             use_prog(PPROG);
-            glUniform2f(glGetUniformLocation(PPROG, c"u_screen".as_ptr()), SCR_W, SCR_H);
+            glUniform2f(glGetUniformLocation(PPROG, c"u_screen".as_ptr()), scr_w(), scr_h());
             glUniform1i(glGetUniformLocation(PPROG, c"u_tex".as_ptr()), 0);
             FP_DITHER = dither_uniforms(PPROG);
         }
@@ -1150,7 +1205,7 @@ pub fn init_gl() {
             AS_BAND = glGetUniformLocation(AS_PROG, c"u_band".as_ptr());
             AS_COL = glGetUniformLocation(AS_PROG, c"u_col".as_ptr());
             use_prog(AS_PROG);
-            glUniform2f(glGetUniformLocation(AS_PROG, c"u_screen".as_ptr()), SCR_W, SCR_H);
+            glUniform2f(glGetUniformLocation(AS_PROG, c"u_screen".as_ptr()), scr_w(), scr_h());
         }
 
         // Hoist the compile-time-constant uniforms: uniforms are per-program state, so each
@@ -1158,11 +1213,11 @@ pub fn init_gl() {
         // fixed 1920x1080 with no DPI scaling — that constancy is what makes this legal.)
         if APROG != 0 {
             use_prog(APROG);
-            glUniform2f(AL_SCREEN, SCR_W, SCR_H);
+            glUniform2f(AL_SCREEN, scr_w(), scr_h());
         }
         if SPROG != 0 {
             use_prog(SPROG);
-            glUniform2f(SL_SCREEN, SCR_W, SCR_H);
+            glUniform2f(SL_SCREEN, scr_w(), scr_h());
         }
         use_prog(PROG);
         // Texture unit 0 is the only unit this renderer ever samples from — set it once.
@@ -1977,7 +2032,7 @@ pub fn init_image() {
         // Set this program's constant uniforms once (per-program state): the fixed screen size
         // and sampler unit 0. draw_tex_impl no longer re-sends them per quad.
         use_prog(IPROG);
-        glUniform2f(IL_SCREEN, SCR_W, SCR_H);
+        glUniform2f(IL_SCREEN, scr_w(), scr_h());
         glUniform1i(IL_TEX, 0);
 
         STILL_IMAGE = link_optional_program(VS_STILL.as_ptr(), FS_STILL.as_ptr()).map(|program| {
@@ -1988,7 +2043,7 @@ pub fn init_image() {
                 shinv: loc(c"u_shinv"), shcol: loc(c"u_shcol"), focus: loc(c"u_focus"),
             };
             use_prog(program);
-            glUniform2f(loc(c"u_tscreen"), SCR_W, SCR_H);
+            glUniform2f(loc(c"u_tscreen"), scr_w(), scr_h());
             glUniform1i(loc(c"u_tex"), 0);
             (program, uniforms, loc(c"u_still_band"), loc(c"u_still_col"))
         });
@@ -2004,7 +2059,7 @@ pub fn init_image() {
                 shinv: loc(c"u_shinv"), shcol: loc(c"u_shcol"), focus: loc(c"u_focus"),
             };
             use_prog(program);
-            glUniform2f(loc(c"u_tscreen"), SCR_W, SCR_H);
+            glUniform2f(loc(c"u_tscreen"), scr_w(), scr_h());
             glUniform1i(loc(c"u_tex"), 0);
             (program, uniforms)
         });
@@ -2016,7 +2071,7 @@ pub fn init_image() {
             let loc = |name: &CStr| glGetUniformLocation(prog, name.as_ptr());
             // Binds `prog`, which the two constant uniforms below are then written to.
             let dither = dither_uniforms(prog);
-            glUniform2f(loc(c"u_screen"), SCR_W, SCR_H);
+            glUniform2f(loc(c"u_screen"), scr_w(), scr_h());
             glUniform1i(loc(c"u_tex"), 0);
             ArtWashProgram {
                 prog,
@@ -2346,8 +2401,8 @@ pub fn warm_tex(tex: c_uint) {
             tex,
             0.0,
             0.0,
-            SCR_W,
-            SCR_H,
+            scr_w(),
+            scr_h(),
             UV_FULL,
             0.0,
             WHITE.as_ptr(),
@@ -2984,8 +3039,8 @@ impl FrameCache {
         let was = set_page_frozen(false);
         let tint = tokens::with_a(CAP_TINT, alpha);
         draw_tex_core(
-            Class::Image, self.prev, 0.0, 0.0, SCR_W, SCR_H, frame_cache_uv(), 0.0, tint.as_ptr(), 0.0,
-            NO_RIM.as_ptr(), SCR_W * 0.5, SCR_H * 0.5, 0.0, NO_RIM.as_ptr(), 0.0, 0.0, None,
+            Class::Image, self.prev, 0.0, 0.0, scr_w(), scr_h(), frame_cache_uv(), 0.0, tint.as_ptr(), 0.0,
+            NO_RIM.as_ptr(), scr_w() * 0.5, scr_h() * 0.5, 0.0, NO_RIM.as_ptr(), 0.0, 0.0, None,
         );
         set_page_frozen(was);
         true
@@ -3155,15 +3210,15 @@ impl FrameCache {
             self.tex,
             0.0,
             0.0,
-            SCR_W,
-            SCR_H,
+            scr_w(),
+            scr_h(),
             uv,
             0.0,
             tint.as_ptr(),
             0.0,
             NO_RIM.as_ptr(),
-            SCR_W * 0.5,
-            SCR_H * 0.5,
+            scr_w() * 0.5,
+            scr_h() * 0.5,
             0.0,
             NO_RIM.as_ptr(),
             0.0,
@@ -3257,7 +3312,7 @@ fn note_card(x: f32, y: f32, w: f32, h: f32, pad: f32, dy: f32) {
     let (sides, top, bottom) = (pad - dy, pad - 2.0 * dy, pad);
     // the inflated (shadow) quad crossing a screen edge ⇒ some shadow fragments are drawn off-screen
     // (viewport-clipped, but still rasterized). Counts partial+full; fully-off-screen ⇒ a cull miss.
-    if x - sides < 0.0 || y - top < 0.0 || x + w + sides > SCR_W || y + h + bottom > SCR_H {
+    if x - sides < 0.0 || y - top < 0.0 || x + w + sides > scr_w() || y + h + bottom > scr_h() {
         if !blur_source_pass() {
             CARD_OFF.fetch_add(1, Ordering::Relaxed);
         }
@@ -3531,7 +3586,7 @@ const fn blur_direct_passes() -> usize {
 /// **Every pass, including the taps — that is the part worth reading twice.** It is tempting to
 /// argue that only the reductions flip, because they go through `draw_tex_core` in AUTHORED
 /// coordinates while the taps "just blit a unit quad". They do not: `BPROG` is linked against
-/// `VS_IMG` (see [`blur_lazy_init`]) with `u_trect = (0, 0, SCR_W, SCR_H)` and a POSITIVE
+/// `VS_IMG` (see [`blur_lazy_init`]) with `u_trect = (0, 0, scr_w(), scr_h())` and a POSITIVE
 /// `u_uvrect.w`, which is geometrically the same authored full-screen quad the reductions draw, and
 /// `vs_img.vert` ends in `gl_Position.y = -ndc.y` unconditionally. The taps carry the flip too.
 ///
@@ -4162,8 +4217,8 @@ pub fn blur_region_for(rises: bool, x: f32, y: f32, w: f32, h: f32) -> [f32; 4] 
     let m = if rises { BLUR_MARGIN } else { BLUR_REACH };
     let x0 = (x - m).max(0.0);
     let y0 = (y - m).max(0.0);
-    let x1 = (x + w + m).min(SCR_W);
-    let y1 = (y + h + m).min(SCR_H);
+    let x1 = (x + w + m).min(scr_w());
+    let y1 = (y + h + m).min(scr_h());
     [x0, y0, (x1 - x0).max(1.0), (y1 - y0).max(1.0)]
 }
 
@@ -4222,8 +4277,8 @@ fn blur_region_covers(reg: [f32; 4], x: f32, y: f32, w: f32, h: f32) -> bool {
     let need = [
         (x - BLUR_REACH).max(0.0),
         (y - BLUR_REACH).max(0.0),
-        (x + w + BLUR_REACH).min(SCR_W),
-        (y + h + BLUR_REACH).min(SCR_H),
+        (x + w + BLUR_REACH).min(scr_w()),
+        (y + h + BLUR_REACH).min(scr_h()),
     ];
     reg[0] <= need[0] + 0.5
         && reg[1] <= need[1] + 0.5
@@ -4258,8 +4313,8 @@ fn blur_region_px_align(
 ) -> (c_int, c_int, c_int, c_int) {
     let mask = !(align - 1);
     let slack = align - 1;
-    let sx = gw as f32 / SCR_W;
-    let sy = gh as f32 / SCR_H;
+    let sx = gw as f32 / scr_w();
+    let sy = gh as f32 / scr_h();
     // **The surface's own aligned extent bounds the ORIGIN as well as the size**, and that is the
     // half this used to miss. The size clamp read `.clamp(align, (gw - x0).max(align))`, whose
     // `.max` was there to keep the bounds ordered — but when `gw - x0 < align` it raises the upper
@@ -4365,9 +4420,9 @@ fn blur_lazy_init() -> bool {
         // Per-program constant uniforms, set once (uniforms are per-program state): this program
         // only ever draws one full-target quad, so its rect and UV window never change either.
         use_prog(BPROG);
-        glUniform2f(BL_SCREEN, SCR_W, SCR_H);
+        glUniform2f(BL_SCREEN, scr_w(), scr_h());
         glUniform1i(BL_TEX, 0);
-        glUniform4f(BL_RECT, 0.0, 0.0, SCR_W, SCR_H);
+        glUniform4f(BL_RECT, 0.0, 0.0, scr_w(), scr_h());
         glUniform4f(BL_UVRECT, 0.0, 0.0, 1.0, 1.0);
 
         GPROG = match link_program(VS_IMG_DITHERED.as_ptr(), FS_GLASS.as_ptr()) {
@@ -4416,7 +4471,7 @@ fn blur_lazy_init() -> bool {
             .map(|name| glGetUniformLocation(GPROG, name.as_ptr()));
         GL_WASH_W = glGetUniformLocation(GPROG, c"u_wash_w".as_ptr());
         use_prog(GPROG);
-        glUniform2f(GL_SCREEN, SCR_W, SCR_H);
+        glUniform2f(GL_SCREEN, scr_w(), scr_h());
         glUniform1i(GL_TEX, 0);
         // The composite-time dim's field, on unit 3 (0 is the snapshot, 1 the sharp grab, 2 the
         // dither tile). Bound per draw, and only by a draw that owes a field dim.
@@ -4432,46 +4487,12 @@ fn blur_lazy_init() -> bool {
         glUniform4fv(GL_EDGE, 1, edge.as_ptr());
         glUniform3f(GL_LIGHT, light[0], light[1], light[2]);
         // `GL_UVPX` is NOT set here. It was, back when the grab was always the whole screen and one
-        // authored pixel was therefore always `1/SCR_W` of the texture — but the snapshot is a
+        // authored pixel was therefore always `1/scr_w()` of the texture — but the snapshot is a
         // REGION now and that ratio moves with it, so it belongs to the draw. `draw_blur_backdrop`
         // says what goes wrong if it is left behind.
         use_prog(PROG);
 
-        let (gx, gy, gw, gh) = plx_base::surface::viewport();
-        let ((mw, mh), (sw, sh)) = blur_dims(gw, gh);
-        let build = || -> Option<BlurChain> {
-            let grab = cap_tex(gw, gh);
-            let (mid, mid_fbo) = fbo_target(mw, mh, "blur")?;
-            let (a, a_fbo) = fbo_target(sw, sh, "blur")?;
-            let (b, b_fbo) = fbo_target(sw, sh, "blur")?;
-            // Both paths end with the up pass back to half res, so the finished snapshot always
-            // lands in `mid` — each still PUBLISHES where it left it, see [`blur_publish`].
-            Some(BlurChain {
-                grab,
-                gw,
-                gh,
-                gx,
-                gy,
-                mid,
-                mid_fbo,
-                mw,
-                mh,
-                a,
-                a_fbo,
-                b,
-                b_fbo,
-                sw,
-                sh,
-                out: mid,
-                bottom_up: blur_is_bottom_up(),
-                // No live snapshot yet; `BLUR_VALID` is what gates reading these, and the first
-                // `blur_snapshot` sets both to a real region before anything samples them.
-                reg: [0.0, 0.0, SCR_W, SCR_H],
-                rw: gw,
-                rh: gh,
-            })
-        };
-        match build() {
+        match blur_chain() {
             Some(c) => {
                 BLURST = Some(c);
                 true
@@ -4482,6 +4503,42 @@ fn blur_lazy_init() -> bool {
             }
         }
     }
+}
+
+/// The blur's textures and framebuffers, sized for the current viewport.
+fn blur_chain() -> Option<BlurChain> {
+    let (gx, gy, gw, gh) = plx_base::surface::viewport();
+    let ((mw, mh), (sw, sh)) = blur_dims(gw, gh);
+    let grab = cap_tex(gw, gh);
+    let (mid, mid_fbo) = fbo_target(mw, mh, "blur")?;
+    let (a, a_fbo) = fbo_target(sw, sh, "blur")?;
+    let (b, b_fbo) = fbo_target(sw, sh, "blur")?;
+    // Both paths end with the up pass back to half res, so the finished snapshot always
+    // lands in `mid` — each still PUBLISHES where it left it, see [`blur_publish`].
+    Some(BlurChain {
+        grab,
+        gw,
+        gh,
+        gx,
+        gy,
+        mid,
+        mid_fbo,
+        mw,
+        mh,
+        a,
+        a_fbo,
+        b,
+        b_fbo,
+        sw,
+        sh,
+        out: mid,
+        bottom_up: blur_is_bottom_up(),
+        // No live snapshot yet; `BLUR_VALID` is what gates reading these, and the first
+        // `blur_snapshot` sets both to a real region before anything samples them.
+        reg: [0.0, 0.0, scr_w(), scr_h()],
+        rw: gw,
+        rh: gh,
+    })
 }
 
 /// **What a finished snapshot IS, published by whichever path produced it.**
@@ -4516,8 +4573,8 @@ fn blur_publish(
         let Some(c) = (*std::ptr::addr_of_mut!(BLURST)).as_mut() else {
             return;
         };
-        let sx = c.gw as f32 / SCR_W;
-        let sy = c.gh as f32 / SCR_H;
+        let sx = c.gw as f32 / scr_w();
+        let sy = c.gh as f32 / scr_h();
         let live = [
             rx as f32 / sx,
             ry as f32 / sy,
@@ -4680,8 +4737,8 @@ fn blur_snapshot_with_taps(reg: [f32; 4], taps: &[f32]) {
                     src,
                     0.0,
                     0.0,
-                    SCR_W,
-                    SCR_H,
+                    scr_w(),
+                    scr_h(),
                     [0.0, 0.0, uv.0, uv.1],
                     0.0,
                     BLUR_PASS_TINT.as_ptr(),
@@ -5208,7 +5265,7 @@ pub fn sample_control_ground(r: [f32; 4], may_read: bool) -> Option<[f32; 3]> {
         }
         let have = (*std::ptr::addr_of!(CONTROL_GROUND_RGB)).is_some();
         let (gx, gy, gw, gh) = plx_base::surface::viewport();
-        let (sx, sy) = (gw as f32 / SCR_W, gh as f32 / SCR_H);
+        let (sx, sy) = (gw as f32 / scr_w(), gh as f32 / scr_h());
         let cy = gy + gh - 1 - ((r[1] + r[3] * 0.5) * sy) as c_int;
         let origins: [(c_int, c_int); CONTROL_GROUND_TAPS] = std::array::from_fn(|i| {
             let f = (i as f32 + 0.5) / CONTROL_GROUND_TAPS as f32;
@@ -5583,14 +5640,14 @@ pub fn blur_snapshot_direct(reg: [f32; 4], draw_scene: &mut dyn FnMut()) -> bool
             glClearColor(cr, cg, cb, 1.0);
             glClear(GL_COLOR_BUFFER_BIT);
             // The same triple the viewport just took, so `Painter::clip` lands on the same pixels.
-            CLIP_TARGET = Some((vx, vy, c.gw as f32 / SCR_W / step as f32, tw, th));
+            CLIP_TARGET = Some((vx, vy, c.gw as f32 / scr_w() / step as f32, tw, th));
             // Authored-space bounds for the draw-call cull. `reg` is already what the region was
             // aligned to, so this and the scissor describe the same rectangle.
             CULL_RECT = Some([
-                rx as f32 * SCR_W / c.gw as f32,
-                ry as f32 * SCR_H / c.gh as f32,
-                rw as f32 * SCR_W / c.gw as f32,
-                rh as f32 * SCR_H / c.gh as f32,
+                rx as f32 * scr_w() / c.gw as f32,
+                ry as f32 * scr_h() / c.gh as f32,
+                rw as f32 * scr_w() / c.gw as f32,
+                rh as f32 * scr_h() / c.gh as f32,
             ]);
             // The scene expects the ordinary blend state initialized at boot. Primitives that
             // specialize RGB blending restore it before returning, so enabling is sufficient.
@@ -5715,12 +5772,12 @@ impl GlassFace {
 /// in a window of `span` of its texture. Both composite-time terms that live on the page (the dim's
 /// field, the wash's delta) are specified over the screen and read at the sampled snapshot uv.
 fn snapshot_to_screen(reg: [f32; 4], span: [f32; 2], bottom_up: bool) -> [f32; 4] {
-    let su = reg[2] / (span[0] * SCR_W);
-    let ou = reg[0] / SCR_W;
+    let su = reg[2] / (span[0] * scr_w());
+    let ou = reg[0] / scr_w();
     let (sv, ov) = if bottom_up {
-        (-reg[3] / (span[1] * SCR_H), (reg[1] + reg[3]) / SCR_H)
+        (-reg[3] / (span[1] * scr_h()), (reg[1] + reg[3]) / scr_h())
     } else {
-        (reg[3] / (span[1] * SCR_H), reg[1] / SCR_H)
+        (reg[3] / (span[1] * scr_h()), reg[1] / scr_h())
     };
     [su, sv, ou, ov]
 }
@@ -5871,7 +5928,7 @@ pub fn draw_blur_backdrop(
                 let [su, sv, ou, ov] = snapshot_to_screen(c.reg, span, c.bottom_up);
                 let [rx, ry, rw, rh] = d.rect;
                 // Snapshot UV -> screen UV (0..1 over the canvas) -> the wash's own frame.
-                let (kx, ky) = (SCR_W / rw.max(1.0), SCR_H / rh.max(1.0));
+                let (kx, ky) = (scr_w() / rw.max(1.0), scr_h() / rh.max(1.0));
                 glUniform1f(GL_WASH_ON, 1.0);
                 glUniform4f(GL_WASH_UV, su * kx, sv * ky, ou * kx - rx / rw.max(1.0), ov * ky - ry / rh.max(1.0));
                 for (loc, k) in (*std::ptr::addr_of!(GL_WASH_K)).iter().zip(d.corners) {
@@ -5892,7 +5949,7 @@ pub fn draw_blur_backdrop(
         glBindTexture(GL_TEXTURE_2D, c.out);
         // **Per DRAW, not per init.** This is the UV travelled by one authored screen pixel, and it
         // is what turns the lens's displacement (in px) into a texture offset. It was a boot-time
-        // constant of `1/SCR_W` while the grab was always the whole screen; against a region it is
+        // constant of `1/scr_w()` while the grab was always the whole screen; against a region it is
         // `span / region size`, which for a 770px-wide region is 2.5x larger. Left at the old value
         // the 38px lens would have silently become a ~15px one — the rim would still refract, just
         // less, with nothing anywhere to say so.
@@ -5926,9 +5983,9 @@ pub fn draw_blur_backdrop(
             // this feature's cost went. Measured whole-frame on the T820 with `plxnative-hwcnt`:
             // the region copy put GPU_ACTIVE up 5.1%, the band 2.7%.
             let m = rim.params().1.ceil() + 2.0;
-            let sc = c.gw as f32 / SCR_W;
+            let sc = c.gw as f32 / scr_w();
             let (sx0, sy0) = ((x - m).max(0.0), (y - m).max(0.0));
-            let (sx1, sy1) = ((x + w + m).min(SCR_W), (y + h + m).min(SCR_H));
+            let (sx1, sy1) = ((x + w + m).min(scr_w()), (y + h + m).min(scr_h()));
             // Integer pixels FIRST, then the authored rect derived from them. The other order
             // rounds twice — the copy lands on one rect and the UV describes another, and the rim
             // shows the page shifted by a fraction of a pixel that grows with the drawable scale.
@@ -5982,7 +6039,7 @@ pub fn draw_blur_backdrop(
         // to a line on one axis.
         //
         // **BOTH axes, and it was one for a while.** The cross was offset by `vec2(d, d)` from the
-        // U step alone, but an authored pixel is `1/SCR_W` of the texture across and `1/SCR_H` of it
+        // U step alone, but an authored pixel is `1/scr_w()` of the texture across and `1/scr_h()` of it
         // down — so the four extra taps landed the full radius sideways and 56% of it vertically,
         // and the "softer material" was squashed. `GL_UVPX` two lines up already computes the pair;
         // this is the same expression, rectified. The shader reads the ON/OFF state off `.x` now,
@@ -6109,14 +6166,14 @@ pub fn draw_glass_frozen(
         glUniform1f(GL_DIM_SHARP, if sharp != 0 { 1.0 } else { 0.0 });
         glUniform1f(GL_DITHER_AMT, dither_for_field(w, h));
         glBindTexture(GL_TEXTURE_2D, ground);
-        glUniform2f(GL_UVPX, 1.0 / SCR_W, 1.0 / SCR_H);
+        glUniform2f(GL_UVPX, 1.0 / scr_w(), 1.0 / scr_h());
         let sharpw = if sharp != 0 { rim.sharp() } else { 0.0 };
         // The snapshot is the whole drawable, bottom-up: its window is the screen rect over the
         // screen, with the row order flipped (`frame_cache_uv`).
-        let full = [0.0, 0.0, SCR_W, SCR_H];
+        let full = [0.0, 0.0, scr_w(), scr_h()];
         let suv = blur_uv_rect(x, y, w, h, full, [1.0, 1.0], true);
         glUniform4f(GL_SHARP_RECT, suv[0], suv[1], suv[2], suv[3]);
-        glUniform2f(GL_SHARP_PX, 1.0 / SCR_W, -1.0 / SCR_H);
+        glUniform2f(GL_SHARP_PX, 1.0 / scr_w(), -1.0 / scr_h());
         glUniform1f(GL_SHARPW, sharpw);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, if sharp != 0 { sharp } else { ground });
@@ -6134,7 +6191,7 @@ pub fn draw_glass_frozen(
         glUniform4fv(GL_RIMCOL_G, 1, face.rim.as_ptr());
         glUniform4fv(GL_RIMLIT_G, 1, face.rim_lit.as_ptr());
         glUniform1f(GL_RIMW_G, face.rim_w);
-        glUniform4f(GL_UVRECT, x / SCR_W, y / SCR_H, w / SCR_W, h / SCR_H);
+        glUniform4f(GL_UVRECT, x / scr_w(), y / scr_h(), w / scr_w(), h / scr_h());
         glUniform1f(GL_RADIUS, radius);
         glUniform2f(GL_CH, w * 0.5, h * 0.5);
         glUniform4f(GL_RECT, x, y, w, h);
@@ -6336,12 +6393,12 @@ pub fn cap_cycle(want_960: bool, buf: &mut Vec<u8>) -> Option<(c_int, c_int, boo
         glViewport(0, 0, CAP_MID_W, CAP_MID_H);
         glClear(GL_COLOR_BUFFER_BIT);
         // full-authored-screen rect: IPROG maps (0,0,1920,1080) to the whole viewport
-        draw_tex(c.grab, 0.0, 0.0, SCR_W, SCR_H, 0.0, CAP_TINT.as_ptr());
+        draw_tex(c.grab, 0.0, 0.0, scr_w(), scr_h(), 0.0, CAP_TINT.as_ptr());
         if !want_960 {
             glBindFramebuffer(GL_FRAMEBUFFER, c.out_fbo);
             glViewport(0, 0, CAP_OUT_W, CAP_OUT_H);
             glClear(GL_COLOR_BUFFER_BIT);
-            draw_tex(c.mid, 0.0, 0.0, SCR_W, SCR_H, 0.0, CAP_TINT.as_ptr());
+            draw_tex(c.mid, 0.0, 0.0, scr_w(), scr_h(), 0.0, CAP_TINT.as_ptr());
         }
         let ch = &mut st.chains[w];
         ch.pending = true;
@@ -6450,6 +6507,16 @@ fn field_passes(gw: c_int) -> Option<u32> {
     q.is_power_of_two().then(|| q.trailing_zeros())
 }
 
+/// The size of each reduction level for a `gw`x`gh` viewport, or `None` when there is no chain.
+///
+/// A canvas of another shape (a phone's or tablet's) takes the television's levels: its first pass
+/// shrinks by up to 2.5x instead of exactly 2x, and every later one is exact.
+fn field_levels(gw: c_int, gh: c_int, on_tv_canvas: bool) -> Option<Vec<(c_int, c_int)>> {
+    let (gw, gh) = if on_tv_canvas { (gw, gh) } else { (1920, 1080) };
+    let passes = field_passes(gw)?;
+    Some((1..=passes).map(|i| ((gw >> i).max(1), (gh >> i).max(1))).collect())
+}
+
 fn field_lazy_init() -> bool {
     unsafe {
         let view = plx_base::surface::viewport();
@@ -6460,15 +6527,21 @@ fn field_lazy_init() -> bool {
             // The drawable moved under a built chain. Rebuilding one is a resize path this app has
             // never needed (the television's viewport is fixed for the life of the process), so say
             // so once and decline rather than sample a stale geometry.
-            log("field: viewport changed under the underlay chain — underlay field off");
-            FIELD_OFF = true;
-            return false;
+            for &(tex, fbo, _, _) in &c.levels {
+                glDeleteFramebuffers(1, &fbo);
+                delete_tex(tex);
+            }
+            delete_tex(c.grab);
+            FIELDST = None;
+            // A field still queued on the old chain is lost with it.
+            FIELD_RUNS = FIELD_RUNS.wrapping_add(1);
         }
         if FIELD_OFF {
             return false;
         }
         let (_, _, gw, gh) = view;
-        let Some(n) = field_passes(gw) else {
+        let on_tv_canvas = (scr_w(), scr_h()) == (plx_base::surface::LOGICAL_W, plx_base::surface::LOGICAL_H);
+        let Some(sizes) = field_levels(gw, gh, on_tv_canvas) else {
             log(&format!(
                 "field: drawable {gw}x{gh} is not a power-of-two multiple of {FIELD_W} wide — underlay field off"
             ));
@@ -6476,11 +6549,8 @@ fn field_lazy_init() -> bool {
             return false;
         };
         let grab = cap_tex(gw, gh);
-        let mut levels = Vec::with_capacity(n as usize);
-        let (mut w, mut h) = (gw, gh);
-        for _ in 0..n {
-            w = (w / 2).max(1);
-            h = (h / 2).max(1);
+        let mut levels = Vec::with_capacity(sizes.len());
+        for (w, h) in sizes {
             let Some((t, f)) = fbo_target(w, h, "field") else {
                 FIELD_OFF = true;
                 return false;
@@ -6649,8 +6719,8 @@ pub fn field_kick(src: Option<c_uint>) -> Option<FieldTicket> {
                 prev,
                 0.0,
                 0.0,
-                SCR_W,
-                SCR_H,
+                scr_w(),
+                scr_h(),
                 [0.0, 0.0, 1.0, 1.0],
                 0.0,
                 CAP_TINT.as_ptr(),
@@ -6923,6 +6993,12 @@ mod tests {
         assert_eq!(field_passes(1440), None, "a 0.75x window cannot be halved onto 15 columns");
         assert_eq!(field_passes(14), None);
         assert_eq!(field_passes(15), Some(0));
+        let tv = field_levels(1920, 1080, true).unwrap();
+        assert_eq!((tv[0], tv.len(), tv[6]), ((960, 540), 7, (FIELD_W, FIELD_H)));
+        for (w, h) in [(2340, 1080), (1920, 1200)] {
+            assert_eq!(field_levels(w, h, false).as_ref(), Some(&tv), "{w}x{h} ends on the same grid");
+        }
+        assert_eq!(field_levels(1600, 900, true), None, "a smaller TV window still has no chain");
     }
 
     /// **A field read is due one drawn frame after its kick, and never from a reused chain.** The
@@ -8031,36 +8107,36 @@ mod tests {
     /// panel, which is the one failure that looks deliberate enough to survive a glance.
     #[test]
     fn b_blur_uv_rect_reads_the_panel_s_own_place_on_screen() {
-        const FULL: [f32; 4] = [0.0, 0.0, SCR_W, SCR_H];
+        let full_canvas: [f32; 4] = [0.0, 0.0, scr_w(), scr_h()];
         const ALL: [f32; 2] = [1.0, 1.0];
         // a panel occupying the whole screen must map to the whole snapshot, either way up — and
         // this is also the identity that says the region generalised the old expression rather than
         // replacing it: whole screen grabbed, whole texture used, same four numbers as before.
         assert_eq!(
-            blur_uv_rect(0.0, 0.0, SCR_W, SCR_H, FULL, ALL, true),
+            blur_uv_rect(0.0, 0.0, scr_w(), scr_h(), full_canvas, ALL, true),
             [0.0, 1.0, 1.0, -1.0]
         );
         assert_eq!(
-            blur_uv_rect(0.0, 0.0, SCR_W, SCR_H, FULL, ALL, false),
+            blur_uv_rect(0.0, 0.0, scr_w(), scr_h(), full_canvas, ALL, false),
             [0.0, 0.0, 1.0, 1.0]
         );
         let (x, y, w, h) = (640.0f32, 240.0f32, 480.0f32, 600.0f32);
         for bottom_up in [true, false] {
-            let uv = blur_uv_rect(x, y, w, h, FULL, ALL, bottom_up);
+            let uv = blur_uv_rect(x, y, w, h, full_canvas, ALL, bottom_up);
             let at = |a: f32, i: usize| uv[i] + a * uv[i + 2];
             // a_pos 0 is the panel's TOP-left in screen space, whichever way the snapshot is stored
             assert!(
-                (at(0.0, 0) - x / SCR_W).abs() < 1e-6,
+                (at(0.0, 0) - x / scr_w()).abs() < 1e-6,
                 "left edge (bottom_up={bottom_up})"
             );
             assert!(
-                (at(1.0, 0) - (x + w) / SCR_W).abs() < 1e-6,
+                (at(1.0, 0) - (x + w) / scr_w()).abs() < 1e-6,
                 "right edge (bottom_up={bottom_up})"
             );
             let (top, bot) = if bottom_up {
-                (1.0 - y / SCR_H, 1.0 - (y + h) / SCR_H)
+                (1.0 - y / scr_h(), 1.0 - (y + h) / scr_h())
             } else {
-                (y / SCR_H, (y + h) / SCR_H)
+                (y / scr_h(), (y + h) / scr_h())
             };
             assert!(
                 (at(0.0, 1) - top).abs() < 1e-6,
@@ -8094,11 +8170,11 @@ mod tests {
         assert!(reg[0] <= x - BLUR_REACH && reg[1] <= y - BLUR_REACH);
         assert!(reg[0] + reg[2] >= x + w + BLUR_REACH && reg[1] + reg[3] >= y + h + BLUR_REACH);
         // the region occupies this much of a full-size target (1920 -> 480 quarter-res, say)
-        let (rw, rh) = (reg[2] / SCR_W * 480.0, reg[3] / SCR_H * 270.0);
+        let (rw, rh) = (reg[2] / scr_w() * 480.0, reg[3] / scr_h() * 270.0);
         let span = [rw / 480.0, rh / 270.0];
         for bottom_up in [true, false] {
             let uv = blur_uv_rect(x, y, w, h, reg, span, bottom_up);
-            let full = blur_uv_rect(x, y, w, h, [0.0, 0.0, SCR_W, SCR_H], [1.0, 1.0], bottom_up);
+            let full = blur_uv_rect(x, y, w, h, [0.0, 0.0, scr_w(), scr_h()], [1.0, 1.0], bottom_up);
             // Both windows must cover the same FRACTION of a texel grid that has the same texel
             // SIZE — i.e. the region window is the full-screen one scaled by the region's own share
             // of the screen. Sizes first: a mismatch here is the panel showing a zoomed backdrop.
@@ -8112,7 +8188,7 @@ mod tests {
             );
             // ...then the origin, in TEXELS of the quarter-res target, against where the panel
             // actually is inside the region. This is the half that a forgotten region offset breaks.
-            let want_u = (x - reg[0]) / SCR_W * 480.0;
+            let want_u = (x - reg[0]) / scr_w() * 480.0;
             assert!(
                 (uv[0] * 480.0 - want_u).abs() < 1e-3,
                 "u origin (bottom_up={bottom_up})"
@@ -8249,9 +8325,9 @@ mod tests {
             for panel in [
                 (640.0f32, 240.0f32, 480.0f32, 600.0f32),
                 (0.0, 0.0, 1.0, 1.0),
-                (SCR_W - 2.0, SCR_H - 2.0, 2.0, 2.0),
-                (0.0, 0.0, SCR_W, SCR_H),
-                (SCR_W - 1.0, SCR_H - 1.0, 1.0, 1.0),
+                (scr_w() - 2.0, scr_h() - 2.0, 2.0, 2.0),
+                (0.0, 0.0, scr_w(), scr_h()),
+                (scr_w() - 1.0, scr_h() - 1.0, 1.0, 1.0),
             ] {
                 let reg = blur_region(panel.0, panel.1, panel.2, panel.3);
                 let (rx, ry, rw, rh) = blur_region_px(reg, gw, gh);
@@ -8290,10 +8366,10 @@ mod tests {
         for (gw, gh) in [(1366, 766), (1922, 1082), (1920, 1080), (6, 6)] {
             for align in [4, 2] {
                 for reg in [
-                    [SCR_W, SCR_H, 0.0, 0.0],             // degenerate, hard against the corner
-                    [SCR_W - 1.0, SCR_H - 1.0, 1.0, 1.0], // the last authored pixel
-                    [SCR_W - 3.0, SCR_H - 3.0, 8.0, 8.0], // straddling the edge
-                    [0.0, 0.0, SCR_W, SCR_H],             // the whole canvas
+                    [scr_w(), scr_h(), 0.0, 0.0],             // degenerate, hard against the corner
+                    [scr_w() - 1.0, scr_h() - 1.0, 1.0, 1.0], // the last authored pixel
+                    [scr_w() - 3.0, scr_h() - 3.0, 8.0, 8.0], // straddling the edge
+                    [0.0, 0.0, scr_w(), scr_h()],             // the whole canvas
                 ] {
                     let (rx, ry, rw, rh) = blur_region_px_align(reg, gw, gh, align);
                     let what =
@@ -8427,9 +8503,9 @@ mod tests {
         let uv = blur_uv_rect(
             0.0,
             0.0,
-            SCR_W,
-            SCR_H,
-            [0.0, 0.0, SCR_W, SCR_H],
+            scr_w(),
+            scr_h(),
+            [0.0, 0.0, scr_w(), scr_h()],
             [1.0, 1.0],
             blur_is_bottom_up(),
         );
@@ -8702,7 +8778,7 @@ mod shadow_band_tests {
 mod card_split_tests {
     use super::{
         bands_around, card_cut, card_interior, card_pixel_boxes, card_plan, card_whole_refused, clip_px,
-        image_card_geometry, snap_inner, CardBoxes, CardCut, CardPart, CardPath, Class, Piece, PxBox, SCR_H,
+        image_card_geometry, snap_inner, CardBoxes, CardCut, CardPart, CardPath, Class, Piece, PxBox, scr_h,
     };
 
     /// The viewport box `[x0, y0, x1, y1]` of a 1920x1080 canvas at `s` px per authored px whose
@@ -8792,7 +8868,7 @@ mod card_split_tests {
 
     /// The window pixel `(px, py)` (GL rows, bottom-up) as the authored point at its centre.
     fn centre_of(px: i32, py: i32, vx: i32, vy: i32, s: f32) -> [f32; 2] {
-        [(px as f32 + 0.5 - vx as f32) / s, SCR_H - (py as f32 + 0.5 - vy as f32) / s]
+        [(px as f32 + 0.5 - vx as f32) / s, scr_h() - (py as f32 + 0.5 - vy as f32) / s]
     }
 
     fn all_boxes(b: &CardBoxes) -> Vec<PxBox> {
@@ -8861,7 +8937,7 @@ mod card_split_tests {
                 assert_eq!(plain_exit(geo, p), 0, "{c:?}: edge fragment {p:?} would be drawn plain");
                 // the window pixel that point falls in (GL rows, bottom-up), and the box that draws it
                 let (ax, ay) = (centre[0] + p[0], centre[1] + p[1]);
-                let (px, py) = (vx + (ax * scale).floor() as i32, vy + ((SCR_H - ay) * scale).floor() as i32);
+                let (px, py) = (vx + (ax * scale).floor() as i32, vy + ((scr_h() - ay) * scale).floor() as i32);
                 assert!(!inside(&boxes.interior, px, py), "{c:?} at {at:?} scale {scale}: edge fragment {p:?} is in the interior box");
                 assert!(boxes.ring.iter().any(|b| inside(b, px, py)), "{c:?}: edge fragment {p:?} is in no ring band (quad {quad:?})");
                 checked += 1;
@@ -8884,8 +8960,8 @@ mod card_split_tests {
                 // The quad in window pixels, GL rows, with a margin.
                 let (x0, x1) = (vx + (quad[0] * scale).floor() as i32 - 6, vx + ((quad[0] + quad[2]) * scale).ceil() as i32 + 6);
                 let (y0, y1) = (
-                    vy + ((SCR_H - quad[1] - quad[3]) * scale).floor() as i32 - 6,
-                    vy + ((SCR_H - quad[1]) * scale).ceil() as i32 + 6,
+                    vy + ((scr_h() - quad[1] - quad[3]) * scale).floor() as i32 - 6,
+                    vy + ((scr_h() - quad[1]) * scale).ceil() as i32 + 6,
                 );
                 for y in y0..y1 {
                     for x in x0..x1 {
@@ -8910,8 +8986,8 @@ mod card_split_tests {
                 assert!((w - w.round()).abs() < 1e-2 && (h - h.round()).abs() < 1e-2, "{c:?}: hole {hole:?} is off the grid");
                 // The box's pixel edges, back in authored px, are the hole's.
                 let (tl, br) = (
-                    [(b[0] - vx) as f32 / scale, SCR_H - (b[3] - vy) as f32 / scale],
-                    [(b[2] - vx) as f32 / scale, SCR_H - (b[1] - vy) as f32 / scale],
+                    [(b[0] - vx) as f32 / scale, scr_h() - (b[3] - vy) as f32 / scale],
+                    [(b[2] - vx) as f32 / scale, scr_h() - (b[1] - vy) as f32 / scale],
                 );
                 for (got, want) in [(tl[0], hole[0]), (tl[1], hole[1]), (br[0], hole[2]), (br[1], hole[3])] {
                     assert!((got - want).abs() < 1e-3, "{c:?} at {at:?} scale {scale}: edge {got} vs {want}");
@@ -8926,8 +9002,8 @@ mod card_split_tests {
     fn the_callers_clip_cuts_the_boxes() {
         let (c, at, scale, _card, _quad, hole) = holes().into_iter().find(|h| h.2 == 1.0).unwrap();
         let boxes = all_boxes(&card_pixel_boxes(hole, view(0, 0, scale), scale));
-        let (x0, y0) = (hole[0] as i32 - 20, (SCR_H - hole[3]) as i32 - 20);
-        let (x1, y1) = (hole[2] as i32 + 20, (SCR_H - hole[1]) as i32 + 20);
+        let (x0, y0) = (hole[0] as i32 - 20, (scr_h() - hole[3]) as i32 - 20);
+        let (x1, y1) = (hole[2] as i32 + 20, (scr_h() - hole[1]) as i32 + 20);
         for live in [
             [x0, y0, x1, y1],
             [x0 + 30, y0 + 30, x1 - 30, y1 - 30],

@@ -8,7 +8,7 @@ use plx_ui::{Painter, Rect};
 use std::os::raw::c_int;
 use plx_data::stores::browse::SecKind;
 use super::recommended::shelf_label;
-use super::layout::{self, Layout, COLS, CONTENT_TOP, GRID_RIGHT,
+use super::layout::{self, Layout, COLS, CONTENT_TOP, grid_right,
     RAIL_TRACK_W};
 
 /// Title over the default year line: the shape the legacy grid caption had.
@@ -57,7 +57,7 @@ fn a_focused_grid_caption_stays_inside_the_rail_reserved_band() {
     let p = Painter::root();
     let card = |col: usize| {
         Rect::new(
-            MARGIN_X + col as f32 * (CARD_W + layout::GRID_GAP),
+            MARGIN_X + col as f32 * (CARD_W + layout::grid_gap()),
             CONTENT_TOP + Layout::new(false, 40).grid_top(),
             CARD_W,
             CARD_H,
@@ -67,9 +67,9 @@ fn a_focused_grid_caption_stays_inside_the_rail_reserved_band() {
     let style = Layout::new(false, 40).style();
     let (x, w) = ui_cards::label_band(p, card(COLS - 1), &style);
     assert!(
-        x + w <= GRID_RIGHT + 0.01,
-        "the last column's label reaches {} against the content edge {GRID_RIGHT}",
-        x + w,
+        x + w <= grid_right() + 0.01,
+        "the last column's label reaches {} against the content edge {}",
+        x + w, grid_right(),
     );
 
     let (x0, w0) = ui_cards::label_band(p, card(0), &style);
@@ -78,7 +78,7 @@ fn a_focused_grid_caption_stays_inside_the_rail_reserved_band() {
         x0, home_x0,
         "the right-edge rail reserve must not move the first-column label: {x0} vs {home_x0}",
     );
-    assert!(x0 >= 0.0 && x0 + w0 <= GRID_RIGHT + 0.01);
+    assert!(x0 >= 0.0 && x0 + w0 <= grid_right() + 0.01);
 }
 
 #[test]
@@ -93,7 +93,7 @@ fn episode_grid_art_and_focus_labels_use_the_landscape_card_contract() {
     let rect = Rect::new(layout.cell_x(layout.cols() - 1), layout.row_y(0, 0.0),
         layout.card_w(), layout.card_h());
     let (x, width) = ui_cards::label_band(Painter::root(), rect, &layout.style());
-    assert!(x + width <= GRID_RIGHT + 0.01, "episode focus label must keep the rail clear");
+    assert!(x + width <= grid_right() + 0.01, "episode focus label must keep the rail clear");
     let season = PmsMovie { kind: 2, ..item };
     assert!(matches!(super::parts::grid_art(&season), plx_ui::widgets::Art::Poster(Some(_))));
 }

@@ -52,7 +52,7 @@ fn a_tucked_page_draws_the_72px_top_fade_over_the_grid_and_a_resting_page_none()
     // the fade is abutting full-width strips (the eased ramp, `top_fade::fade_strips`)
     let is_fade = |p: &std::rc::Rc<plx_ui::frame::backdrop::Paint>| {
         let r = p.placed();
-        p.kind() == "rect" && r[0] == 0.0 && r[2] == super::SCR_W && r[3] == top_fade::FADE_STEP && r[1] < top_fade::FADE_H
+        p.kind() == "rect" && r[0] == 0.0 && r[2] == super::scr_w() && r[3] == top_fade::FADE_STEP && r[1] < top_fade::FADE_H
     };
 
     let at_rest = declared_by_a_draw(&fixture, &mut page);

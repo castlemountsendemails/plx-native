@@ -67,7 +67,7 @@
 //! material, under the frost. It still clears the
 //! design's `--glass-edge-clear` 68 on all four sides ([`EDGE_CLEAR`]) — a layout margin now.
 
-use plx_ui::consts::{SCR_H, SCR_W};
+use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::prose_scroll::{self, paging, ProseScroll};
 use plx_ui::text_view::TextView;
 use plx_ui::theme;
@@ -190,8 +190,8 @@ pub fn stack(b: Blocks) -> Stack {
 }
 
 /// The tallest the panel is allowed to be — the screen less the glass keep-out on both edges.
-pub const fn max_panel_h() -> f32 {
-    SCR_H - 2.0 * EDGE_CLEAR
+pub fn max_panel_h() -> f32 {
+    scr_h() - 2.0 * EDGE_CLEAR
 }
 
 /// How many lines of synopsis this item can be given before the panel would outgrow the screen.
@@ -234,8 +234,8 @@ pub fn syn_lines(b: Blocks) -> usize {
 pub fn panel_rect(content_h: f32) -> Rect {
     let h = content_h.min(max_panel_h());
     Rect::new(
-        (SCR_W - PANEL_W) * 0.5,
-        ((SCR_H - h) * 0.5).max(EDGE_CLEAR),
+        (scr_w() - PANEL_W) * 0.5,
+        ((scr_h() - h) * 0.5).max(EDGE_CLEAR),
         PANEL_W,
         h,
     )
@@ -867,11 +867,11 @@ mod tests {
         assert_eq!(tall.h, max_panel_h());
         assert!(tall.y >= EDGE_CLEAR - 0.001, "top edge clear: {}", tall.y);
         assert!(
-            tall.y + tall.h <= SCR_H - EDGE_CLEAR + 0.001,
+            tall.y + tall.h <= scr_h() - EDGE_CLEAR + 0.001,
             "bottom edge clear"
         );
         assert!(
-            tall.x >= EDGE_CLEAR && tall.x + tall.w <= SCR_W - EDGE_CLEAR,
+            tall.x >= EDGE_CLEAR && tall.x + tall.w <= scr_w() - EDGE_CLEAR,
             "side edge clear"
         );
     }

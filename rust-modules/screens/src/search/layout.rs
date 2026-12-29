@@ -1,20 +1,22 @@
 //! Search's document geometry. Both engine placement and rendering use these expressions.
 use plx_data::search::Kind;
 use plx_ui::cards::RowStyle;
-use plx_ui::consts::{CARD_H, CARD_W, MARGIN_X, SCR_H, SCR_W};
+use plx_ui::consts::{CARD_H, CARD_W, MARGIN_X, scr_h, scr_w};
 use plx_machine::machine::GroupId;
 use plx_ui::Rect;
 
 /// `pub`, alongside this module itself (`screens/search/mod.rs`'s `pub mod layout`)
 /// so `ui::consts`'s overscan-rects audit can reach it as `crate::search::layout::FIELD`
 /// — the deleted legacy Search renderer's own `FIELD`/`CONTENT_TOP` this replaces.
-pub const FIELD: Rect = Rect {
+pub fn field() -> Rect {
+    Rect {
     x: MARGIN_X,
     y: 138.0,
-    w: SCR_W - 2.0 * MARGIN_X,
+    w: scr_w() - 2.0 * MARGIN_X,
     h: 80.0,
-};
-/// See [`FIELD`]'s doc: also reachable as `crate::search::CONTENT_TOP`. Value pinned at
+}
+}
+/// See [`field`]'s doc: also reachable as `crate::search::CONTENT_TOP`. Value pinned at
 /// 300.0 — the overscan audit and the page's `Head` section height (`Stack` stacks the shelves
 /// below it) both depend on it.
 pub const CONTENT_TOP: f32 = 300.0;
@@ -75,11 +77,11 @@ pub(super) fn chips(terms: &[String], measure: &dyn plx_machine::machine::Measur
     let pill = |label: &str| plx_ui::widgets::Button::pill_w_measured(&cstr(label), CHIP_SIZE, true, false, measure);
     let clear = plx_platform::i18n::msg::browse_search_clear();
     let n = terms.len().max(1) as f32;
-    let budget = ((FIELD.w - pill(clear) - n * CHIP_GAP) / n - pill("")).max(0.0);
+    let budget = ((field().w - pill(clear) - n * CHIP_GAP) / n - pill("")).max(0.0);
     let labels = terms.iter()
         .map(|term| plx_machine::machine::elide_by(term, budget, false, |s| measure.width(&cstr(s), CHIP_SIZE, true)))
         .chain([clear.to_owned()]);
-    let mut x = FIELD.x;
+    let mut x = field().x;
     labels.map(|label| {
         let rect = Rect::new(x, 0.0, pill(&label), CHIP_H);
         x += rect.w + CHIP_GAP;
@@ -93,8 +95,8 @@ pub(super) fn hint_y(chips: bool) -> f32 {
 }
 
 pub(super) fn empty_band(editing: bool) -> Rect {
-    let bottom = if editing { SCR_H - KEYBOARD_H } else { SCR_H };
-    Rect::new(0.0, CONTENT_TOP, SCR_W, bottom - CONTENT_TOP)
+    let bottom = if editing { scr_h() - KEYBOARD_H } else { scr_h() };
+    Rect::new(0.0, CONTENT_TOP, scr_w(), bottom - CONTENT_TOP)
 }
 
 #[cfg(test)]
@@ -107,11 +109,11 @@ mod tests {
         let long = "a very long remembered search term that would never fit".to_owned();
         let row = chips(&[long.clone(), long.clone(), long.clone(), long], &measure);
         assert_eq!(row.len(), 5, "four terms and Clear");
-        assert_eq!(row[0].0.x, FIELD.x);
+        assert_eq!(row[0].0.x, field().x);
         for pair in row.windows(2) {
             assert!(pair[1].0.x > pair[0].0.x + pair[0].0.w, "left to right, apart");
         }
-        assert!(row[4].0.x + row[4].0.w <= FIELD.x + FIELD.w, "Clear ends inside the field's width");
+        assert!(row[4].0.x + row[4].0.w <= field().x + field().w, "Clear ends inside the field's width");
         assert!(row[0].1.ends_with('\u{2026}'), "a long term is elided: {}", row[0].1);
         let short = chips(&["up".to_owned()], &measure);
         assert_eq!(short[0].1, "up", "a short term is kept whole");
@@ -150,7 +152,7 @@ mod tests {
 
     #[test]
     fn the_first_shelfs_whole_row_clears_the_raised_keyboard() {
-        let floor = SCR_H - KEYBOARD_H;
+        let floor = scr_h() - KEYBOARD_H;
         for kind in ALL {
             let bottom = CONTENT_TOP + HEAD_TO_ROW + style(kind).h;
             assert!(bottom <= floor, "{kind:?}: the first row ends at {bottom}, under the keyboard at {floor}");
@@ -161,7 +163,7 @@ mod tests {
 
     #[test]
     fn the_content_line_clears_the_documents_head() {
-        let head_bottom = FIELD.y + FIELD.h;
+        let head_bottom = field().y + field().h;
         assert!(
             CONTENT_TOP > head_bottom,
             "content starts at {CONTENT_TOP} inside a head that ends at {head_bottom}"
@@ -170,7 +172,7 @@ mod tests {
 
     #[test]
     fn the_hint_under_the_chips_finishes_clear_of_the_raised_keyboard() {
-        let kbd_top = SCR_H - KEYBOARD_H;
+        let kbd_top = scr_h() - KEYBOARD_H;
         let bottom = hint_y(true) + HINT_SIZE as f32 * 1.35;
         let clearance = kbd_top - bottom;
         assert!(

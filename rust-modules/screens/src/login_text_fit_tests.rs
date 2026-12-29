@@ -89,7 +89,7 @@ fn every_sign_in_reason_fits_the_read_out_slot_in_every_language() {
 #[test]
 fn the_server_failure_reasons_fit_the_pickers_one_line_in_every_language() {
     use plx_machine::machine::Measure;
-    let column = plx_ui::consts::SAFE.w;
+    let column = plx_ui::consts::safe().w;
     let mut over = Vec::new();
     for language in plx_platform::i18n::SHIPPED {
         let _guard = language_on_this_thread_for_test(language);

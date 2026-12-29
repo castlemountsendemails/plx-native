@@ -199,7 +199,7 @@ fn foreign_table_replacement_during_grid_query_mounts_incoming_engine_focus_and_
         }
         assert_eq!(page.grid_position(engine.current(OWNER)), Some((9, 3)));
         let old_scroll = page.scroll.pos;
-        assert!(old_scroll > SCR_H);
+        assert!(old_scroll > scr_h());
         assert!((old_scroll - page.layout.row_reveal(9)).abs() < 0.01);
         assert_eq!(engine.read(OWNER).remembered(old_grid), Some(deep.elem));
         outgoing.deliver(

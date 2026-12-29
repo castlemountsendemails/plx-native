@@ -1296,7 +1296,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Focusable<H> for PlayerScree
             seat: Seat::First,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Screen; 4],
-            extent: player_hud::tab_hit_rect(0, has_ch, cx.measure).unwrap_or(Rect::FULL),
+            extent: player_hud::tab_hit_rect(0, has_ch, cx.measure).unwrap_or(Rect::full()),
             len: if has_ch { 2 } else { 1 },
             elem: plx_ui::screen::ElemKind::Control,
         });
@@ -1305,7 +1305,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Focusable<H> for PlayerScree
             plx_appkit::player_hud::Busy::Readout(plx_ui::widgets::StatusKind::Failed, _)
         ) {
             let frames = player_hud::FailureReadout::now(H::session(cx)).frames(cx.measure);
-            let extent = frames.iter().flatten().copied().reduce(|a, b| a.union(b)).unwrap_or(Rect::FULL);
+            let extent = frames.iter().flatten().copied().reduce(|a, b| a.union(b)).unwrap_or(Rect::full());
             out.push(GroupSpec {
                 id: GROUP_FAILURE,
                 kind: GroupKind::Row { wrap: false },
@@ -1348,7 +1348,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Focusable<H> for PlayerScree
         if self.repair_alert.visible() {
             if !matches!(*key, REPAIR_CANCEL | REPAIR_CONFIRM) { return None; }
             let rect = self.repair_rect(*key == REPAIR_CONFIRM, cx.measure);
-            return Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None });
+            return Some(Placed { rect, rest_rect: rect, clip: Rect::full(), index: None });
         }
         let rect = match *key {
             e if e == ELEM_SCRUB => player_hud::scrub_hit_rect(),
@@ -1365,7 +1365,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Focusable<H> for PlayerScree
             }
             _ => return None,
         };
-        Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: None })
+        Some(Placed { rect, rest_rect: rect, clip: Rect::full(), index: None })
     }
     fn reconcile(&self, want: FocusKey<u32>, _cx: &Cx<'_, H>) -> FocusKey<u32> {
         want
@@ -1438,7 +1438,7 @@ impl<H: PlayerLike + crate::registry::MetadataLike> Screen<H> for PlayerScreen {
         // bottom of the screen. `transport` is false while the Info card or Chapters strip owns
         // the middle, and the lift follows the panel rather than the transport there. The Timing
         // capsule is the exception: it HIDES the transport rather than sharing its read time, so
-        // captions stay at their normal `SUB_BASE_Y` even while it is up (`Self::subs_lift`).
+        // captions stay at their normal `sub_base_y()` even while it is up (`Self::subs_lift`).
         let subs_lift = self.subs_lift(ps, now);
         self.render.ass.draw(subs_lift);
         if let Some(message) = self.render.ass.error() {
@@ -1883,7 +1883,7 @@ mod step_ladder_tests {
         page.set_hud_policy(HudPolicy::Lifted);
         assert!(page.subs_lift(ps, 1_000) && page.hud_drawn(ps, 1_000), "a panel read over the page lifts");
         page.set_hud_policy(HudPolicy::Hidden);
-        assert!(!page.subs_lift(ps, 1_000), "captions must stay at SUB_BASE_Y under the capsule");
+        assert!(!page.subs_lift(ps, 1_000), "captions must stay at sub_base_y() under the capsule");
         assert!(!page.hud_drawn(ps, 1_000));
         let mut f = DrawFrame::new(&cx, plx_ui::Painter::root());
         page.record_stops(&mut f, page.hud_drawn(ps, 1_000));
@@ -2216,7 +2216,7 @@ mod step_ladder_tests {
             let seated = Focusable::<TestHost>::seat(
                 &page,
                 g.id,
-                Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None },
+                Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None },
                 &cx(),
             );
             assert_eq!(
@@ -3456,7 +3456,7 @@ mod repair_confirmation_tests {
         assert!(page.repair_alert.is_open());
         assert_eq!(page.repair_alert.choice(), plx_ui::decision_alert::Choice::Cancel);
         let cx = context(&ps, Some(REPAIR_CANCEL));
-        let from = Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None };
+        let from = Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None };
         assert_eq!(Focusable::<TestHost>::seat(&page, GROUP_REPAIR, from, &cx).elem, REPAIR_CANCEL);
         assert!(matches!(Focusable::<TestHost>::neighbour(&page, FocusKey { entry: EntryId(1), elem: REPAIR_CANCEL }, Dir::Right, &cx), Step::Move(FocusKey { elem: REPAIR_CONFIRM, .. })));
         let req = deliver(&mut page, &ps, Some(REPAIR_CONFIRM), ScreenEvent::PressCommit(PressId(1)));

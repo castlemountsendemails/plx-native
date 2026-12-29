@@ -617,7 +617,7 @@ impl Focusable<InnerHost> for ConsentView<'_> {
             return Some(Placed {
                 rect: r,
                 rest_rect: r,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some(i as u32),
             });
         }
@@ -952,7 +952,7 @@ impl Screen<InnerHost> for ConsentPage {
                             },
                             rect: r,
                             rest_rect: r,
-                            clip: Rect::FULL,
+                            clip: Rect::full(),
                             hover: Hover::Focus,
                             activate: Activate::Press,
                         },
@@ -1146,7 +1146,7 @@ impl Screen<InnerHost> for PreviewPage {
             TABLE_GROUP,
             *entry,
         );
-        Part::<InnerHost>::draw(&mut v, f, Rect::FULL);
+        Part::<InnerHost>::draw(&mut v, f, Rect::full());
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page

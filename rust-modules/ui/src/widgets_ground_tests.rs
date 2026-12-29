@@ -4,7 +4,7 @@
 //! these are the replicas the shaders are held to (`fs_art_wash.frag`, `vs_ambient.vert`).
 
 use super::*;
-use crate::consts::{SCR_H, SCR_W};
+use crate::consts::{scr_h, scr_w};
 
 /// The pixel rows a quad covers under the rasteriser's pixel-centre rule — what the layered path
 /// actually painted, which is the thing the one-pass split has to reproduce.
@@ -15,9 +15,9 @@ fn rows(y: f32, h: f32) -> std::ops::Range<i32> {
 }
 
 /// The hero's art at a dive position, exactly as Home lays it out (`art_rect`: the panel lifted by
-/// `snap * (SCR_H - 120)`, covered by a 16:9 picture).
+/// `snap * (scr_h() - 120)`, covered by a 16:9 picture).
 fn hero_art_at(snap: f32) -> Rect {
-    Rect::new(0.0, -snap * (SCR_H - 120.0), SCR_W, SCR_H).cover(1280.0, 720.0)
+    Rect::new(0.0, -snap * (scr_h() - 120.0), scr_w(), scr_h()).cover(1280.0, 720.0)
 }
 
 /// **The split tiles the wash exactly** — the overlap plus the bands are every pixel of `r` once:
@@ -26,7 +26,7 @@ fn hero_art_at(snap: f32) -> Rect {
 /// paints art where the layered path had only wash nor misses a row it had art on.
 #[test]
 fn the_one_pass_split_tiles_the_wash_and_covers_exactly_the_arts_pixels() {
-    let r = Rect::FULL;
+    let r = Rect::full();
     let mut arts: Vec<Rect> = [0.0f32, 0.013, 0.2, 0.4517, 0.73, 0.9, 0.995]
         .iter()
         .map(|&s| hero_art_at(s))
@@ -36,11 +36,11 @@ fn the_one_pass_split_tiles_the_wash_and_covers_exactly_the_arts_pixels() {
     arts.push(Rect::new(-40.0, 500.49, 800.0, 2000.0));
     for art in arts {
         let (over, bands) = art_wash_split(r, art).expect("the art reaches the panel");
-        let mut hits = vec![0u8; (SCR_W as usize) * (SCR_H as usize)];
+        let mut hits = vec![0u8; (scr_w() as usize) * (scr_h() as usize)];
         let mut paint = |q: Rect| {
             for y in rows(q.y, q.h) {
                 for x in rows(q.x, q.w) {
-                    hits[y as usize * SCR_W as usize + x as usize] += 1;
+                    hits[y as usize * scr_w() as usize + x as usize] += 1;
                 }
             }
         };
@@ -50,8 +50,8 @@ fn the_one_pass_split_tiles_the_wash_and_covers_exactly_the_arts_pixels() {
             hits.iter().find(|&&n| n != 1));
         // …and the one-pass region is exactly where the layered art rasterised on the panel.
         let clip = |v: std::ops::Range<i32>, hi: f32| v.start.max(0)..v.end.min(hi as i32);
-        assert_eq!(rows(over.y, over.h), clip(rows(art.y, art.h), SCR_H), "art {art:?}: rows");
-        assert_eq!(rows(over.x, over.w), clip(rows(art.x, art.w), SCR_W), "art {art:?}: columns");
+        assert_eq!(rows(over.y, over.h), clip(rows(art.y, art.h), scr_h()), "art {art:?}: rows");
+        assert_eq!(rows(over.x, over.w), clip(rows(art.x, art.w), scr_w()), "art {art:?}: columns");
         // Every edge on a whole pixel, so neighbours share identical vertices.
         for q in std::iter::once(over).chain(bands.into_iter().flatten()) {
             for v in [q.x, q.y, q.x + q.w, q.y + q.h] {
@@ -59,17 +59,17 @@ fn the_one_pass_split_tiles_the_wash_and_covers_exactly_the_arts_pixels() {
             }
         }
     }
-    assert!(art_wash_split(r, Rect::new(0.0, -2000.0, SCR_W, 1000.0)).is_none(), "a miss is None");
+    assert!(art_wash_split(r, Rect::new(0.0, -2000.0, scr_w(), 1000.0)).is_none(), "a miss is None");
 }
 
 /// The dive lifts the art off the bottom of the panel: from then on the wash below it is a band of
 /// its own, and the overlap is the art's visible part — the two the dive draws every frame.
 #[test]
 fn mid_dive_the_art_keeps_the_top_and_the_wash_alone_has_the_foot() {
-    let (over, bands) = art_wash_split(Rect::FULL, hero_art_at(0.5)).unwrap();
+    let (over, bands) = art_wash_split(Rect::full(), hero_art_at(0.5)).unwrap();
     assert_eq!((over.y, over.h), (0.0, 600.0));
     let q = |b: Option<Rect>| b.map(|b| (b.x, b.y, b.w, b.h));
-    assert_eq!(bands.map(q), [None, Some((0.0, 600.0, SCR_W, SCR_H - 600.0)), None, None]);
+    assert_eq!(bands.map(q), [None, Some((0.0, 600.0, scr_w(), scr_h() - 600.0)), None, None]);
 }
 
 /// Home's ramp as the ground carries it is `base_scrim_a` — the curve the two layered `rect`s
@@ -78,17 +78,17 @@ fn mid_dive_the_art_keeps_the_top_and_the_wash_alone_has_the_foot() {
 fn the_grounds_ramp_is_the_hero_scrim_curve() {
     for hero_a in [0.02f32, 0.35, 1.0] {
         let [y0, knee, mid, foot] = crate::landing_hero::base_scrim_ramp(hero_a);
-        let ramp = WashRamp { ink: theme::scrim(1.0), stops: [(y0, 0.0), (knee, mid), (SCR_H, foot)] };
-        for y in [0.0f32, 200.0, y0, y0 + 0.4, 500.0, knee - 1.0, knee, knee + 1.0, 900.0, SCR_H] {
+        let ramp = WashRamp { ink: theme::scrim(1.0), stops: [(y0, 0.0), (knee, mid), (scr_h(), foot)] };
+        for y in [0.0f32, 200.0, y0, y0 + 0.4, 500.0, knee - 1.0, knee, knee + 1.0, 900.0, scr_h()] {
             let want = crate::landing_hero::base_scrim_a(y, hero_a);
             assert!((ramp.alpha(y) - want).abs() < 1e-5, "hero_a {hero_a} y {y}: {} vs {want}", ramp.alpha(y));
         }
     }
     // Detail's single stop, written by repeating its foot: linear to the foot, never a divide by 0.
-    let ramp = WashRamp { ink: theme::scrim(1.0), stops: [(400.0, 0.0), (SCR_H, 0.6), (SCR_H, 0.6)] };
+    let ramp = WashRamp { ink: theme::scrim(1.0), stops: [(400.0, 0.0), (scr_h(), 0.6), (scr_h(), 0.6)] };
     assert_eq!(ramp.alpha(400.0), 0.0);
     assert!((ramp.alpha(740.0) - 0.3).abs() < 1e-6);
-    assert!((ramp.alpha(SCR_H) - 0.6).abs() < 1e-6);
+    assert!((ramp.alpha(scr_h()) - 0.6).abs() < 1e-6);
 }
 
 /// **The ramp is carried per VERTEX, so it must be one straight segment inside every strip.** The
@@ -98,8 +98,8 @@ fn the_grounds_ramp_is_the_hero_scrim_curve() {
 #[test]
 fn the_ramp_is_straight_inside_every_strip_the_ground_draws() {
     let [y0, knee, mid, foot] = crate::landing_hero::base_scrim_ramp(1.0);
-    let ramp = WashRamp { ink: theme::scrim(1.0), stops: [(y0, 0.0), (knee, mid), (SCR_H, foot)] };
-    for band in [Rect::FULL, Rect::new(0.0, 600.0, SCR_W, 480.0), Rect::new(0.0, 0.0, SCR_W, 300.0)] {
+    let ramp = WashRamp { ink: theme::scrim(1.0), stops: [(y0, 0.0), (knee, mid), (scr_h(), foot)] };
+    for band in [Rect::full(), Rect::new(0.0, 600.0, scr_w(), 480.0), Rect::new(0.0, 0.0, scr_w(), 300.0)] {
         let strips: Vec<Rect> = cut_at(band, [Some(y0), Some(knee)]).collect();
         let covered: f32 = strips.iter().map(|s| s.h).sum();
         assert_eq!(covered, band.h, "{band:?}: strips {strips:?} must tile it");

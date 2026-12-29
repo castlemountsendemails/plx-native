@@ -634,7 +634,8 @@ HERO_FRAME_EPS = 1.0
 # The layout numbers the zones come from, each COPIED here and pinned to where it lives in the Rust
 # source: `check_hero_pins` re-reads the source and fails when a copy has drifted, so a layout change
 # cannot leave the check judging a frame that no longer exists. name -> [file, kind, key, value]:
-#   const    `const KEY: T = <expression>;` (the expression may name other pins), value the number
+#   const    `const KEY: T = <expression>;` or `fn key() -> T { <expression> }` (the expression may
+#            name other pins), value the number
 #   literal  the number captured by the regex KEY (a figure only a test or a comment states)
 #   text     the source text KEY must still contain (a formula the zones rebuild), value None
 # SCR_W / SCR_H come first: later expressions are written in them.
@@ -652,7 +653,7 @@ HERO_PINS = {
     "PEOPLE_MAX_LINES": ["rust-modules/ui/src/detail_layout.rs", "const", "PEOPLE_MAX_LINES", 4.0],
     # The formulas the zones rebuild from those numbers:
     "DETAIL_PEOPLE_RULE": ["rust-modules/ui/src/detail_layout.rs", "text",
-                           "Rect::new(SCR_W - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0)", None],
+                           "Rect::new(scr_w() - MARGIN_X - PEOPLE_W, 700.0, PEOPLE_W, 100.0)", None],
     "DETAIL_TEXT_RULE": ["rust-modules/ui/src/detail_layout.rs", "text",
                          "Rect::new(MARGIN_X, TITLE_BOTTOM - 200.0, HERO_TEXT_W, 200.0)", None],
 }
@@ -660,9 +661,11 @@ HERO_PINS = {
 
 def _rust_expr(expr, names):
     """The value of a Rust arithmetic expression (numbers, + - * /, names, `a::b::` paths and
-    `as f32` casts) with each name looked up in `names`. Anything else is refused."""
+    `as f32` casts) with each name looked up in `names`; `name()` is looked up as `NAME`. Anything
+    else is refused."""
     import ast
     src = re.sub(r"\bas\s+f32\b", "", re.sub(r"(?:[A-Za-z_]\w*::)+", "", expr)).strip()
+    src = re.sub(r"\b([a-z_]\w*)\(\)", lambda m: m[1].upper(), src)
     try:
         tree = ast.parse(src, mode="eval")
     except SyntaxError:
@@ -706,6 +709,8 @@ def _rust_pin_value(root, pin, names):
         assert m, f"{file} has no `pub mod {mod}`"
         scope = text[m.end():text.index("\n}", m.end())]
     found = re.findall(rf"\bconst\s+{re.escape(name)}\s*:\s*\w+\s*=\s*([^;]+);", scope)
+    # A value that follows the canvas size is `fn name() -> T { <expression> }` instead.
+    found += re.findall(rf"\bfn\s+{re.escape(name.lower())}\(\)\s*->\s*\w+\s*\{{([^}}]+)\}}", scope)
     assert len(found) == 1, f"{file}: `const {name}` is declared {len(found)} times, not once"
     return _rust_expr(found[0], names)
 

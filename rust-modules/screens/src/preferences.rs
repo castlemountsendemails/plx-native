@@ -687,7 +687,7 @@ impl Screen<InnerHost> for PreferencesPage {
     }
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
-        plx_ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::FULL);
+        plx_ui::screen::Part::<InnerHost>::draw(&mut self.view(), f, Rect::full());
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page

@@ -481,14 +481,14 @@ impl MoreMenuState {
 
     /// Bottom-right, above the control row — anchored to the `…` disc that opened it, the way the
     /// track menu is anchored to the pair beside it. Shares the track menu's right margin
-    /// (`player_hud::CTRL_RIGHT`, the discs' own edge) and its bottom edge, so opening one after the
+    /// (`player_hud::ctrl_right()`, the discs' own edge) and its bottom edge, so opening one after the
     /// other does not make the panel hop. This is the NATURAL (layout) rect, cached against the
     /// table's `layout_rev`; [`Self::shown_rect`] is what is on screen while the card resizes.
     fn panel_rect(&self, measure: &dyn plx_machine::machine::Measure) -> Rect {
         self.motion.natural(self.form.table.layout_rev(), || {
             let pw = self.form.table.menu_panel_width(measure);
-            let px = crate::player_hud::CTRL_RIGHT - pw;
-            let bottom = theme::layout::PLAYER_MENU_BOTTOM; // ~28px above the discs, as track_menu
+            let px = crate::player_hud::ctrl_right() - pw;
+            let bottom = theme::layout::player_menu_bottom(); // ~28px above the discs, as track_menu
             let ph = self.panel_h();
             Rect::new(px, bottom - ph, pw, ph)
         })
@@ -508,7 +508,7 @@ impl MoreMenuState {
     /// rung was clipped until you scrolled: the same symptom, one row deep instead of five. Past
     /// the cap it scrolls, which is what `TableView` is for.
     fn panel_h(&self) -> f32 {
-        let bottom = theme::layout::PLAYER_MENU_BOTTOM;
+        let bottom = theme::layout::player_menu_bottom();
         self.form.table.measured_height().clamp(120.0, bottom * 0.86)
     }
 
@@ -749,14 +749,14 @@ fn row_for(ps: &plx_media::route::PlaybackSession, a: Action) -> Row {
     }
 }
 
-/// The panel at its TALLEST, for the overscan audit ([`plx_ui::consts::SAFE`]).
+/// The panel at its TALLEST, for the overscan audit ([`plx_ui::consts::safe()`]).
 #[cfg(any(test, feature = "test-support"))]
 pub fn overscan_rects(out: &mut Vec<(&'static str, Rect)>) {
     let (pw, ph) = (plx_ui::table::MENU_MAX_W, 320.0f32);
-    let bottom = theme::layout::PLAYER_MENU_BOTTOM;
+    let bottom = theme::layout::player_menu_bottom();
     out.push((
         "… overflow menu panel",
-        Rect::new(crate::player_hud::CTRL_RIGHT - pw, bottom - ph, pw, ph),
+        Rect::new(crate::player_hud::ctrl_right() - pw, bottom - ph, pw, ph),
     ));
 }
 

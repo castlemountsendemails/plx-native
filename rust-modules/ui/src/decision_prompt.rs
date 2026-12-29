@@ -119,7 +119,7 @@ impl DecisionPrompt {
         }
         Some(self.owns(key).then(|| {
             let rect = self.rect(key, measure);
-            Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some((key == self.affirm) as u32) }
+            Placed { rect, rest_rect: rect, clip: Rect::full(), index: Some((key == self.affirm) as u32) }
         }))
     }
 
@@ -160,7 +160,7 @@ impl DecisionPrompt {
                         key: self.key(entry, elem),
                         rect,
                         rest_rect: rect,
-                        clip: Rect::FULL,
+                        clip: Rect::full(),
                         hover: Hover::Focus,
                         activate: Activate::Press,
                     },

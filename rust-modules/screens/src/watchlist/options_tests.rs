@@ -154,7 +154,7 @@ fn the_menu_is_a_morphing_popover_that_grows_out_of_the_pill_and_ends_on_the_pan
 fn the_panel_hangs_under_the_pill_right_aligned_inside_the_safe_frame() {
     let (m, pill, _) = open_menu();
     let panel = m.panel_rect(&ShippedMeasure);
-    let safe = plx_ui::consts::SAFE;
+    let safe = plx_ui::consts::safe();
     assert!((panel.x + panel.w - (pill.x + pill.w)).abs() < 0.5, "right edges align");
     let hung = pill.y + pill.h + theme::space::SM;
     assert_eq!(panel.y, hung.min(safe.y + safe.h - panel.h), "under the pill, or slid up to stay whole");
@@ -167,7 +167,7 @@ fn the_panel_hangs_under_the_pill_right_aligned_inside_the_safe_frame() {
 /// run past the safe frame and clip its last rows).
 #[test]
 fn every_row_lies_inside_the_panel_in_every_language() {
-    let safe = plx_ui::consts::SAFE;
+    let safe = plx_ui::consts::safe();
     for lang in LANGUAGES {
         let _g = language_on_this_thread_for_test(lang);
         let (m, _, _) = open_menu();
@@ -224,7 +224,7 @@ fn the_row_is_the_librarys_geometry() {
     let pill = row.pill();
     assert_eq!(pill.cy(), plate.cy());
     assert!((pill.w - plate.w - 2.0 * plx_ui::widgets::PILL_FOCUS_OUTSET).abs() < 1.0e-4, "the focused pill is the plate and its outset");
-    assert_eq!(header::GRID_RIGHT, 1771.0);
+    assert_eq!(header::grid_right(), 1771.0);
     assert_eq!(header::HEADER_TOP + header::BLOCK_H, 244.0);
 }
 
@@ -297,7 +297,7 @@ fn the_readout_is_the_librarys_sentence_in_every_language() {
 
 #[test]
 fn the_readout_hangs_its_verdict_from_540_with_the_reason_under_it() {
-    let frame = Rect::FULL;
+    let frame = Rect::full();
     let (cap, reason) = readout::bands(frame, &FixtureMeasure);
     assert_eq!(cap.y, 540.0);
     assert_eq!(cap.y, StatusOverlay::FULL_ANCHOR_TOP);
@@ -323,7 +323,7 @@ fn each_readout_has_its_own_verdict_and_only_the_list_ones_have_a_body() {
     assert_eq!(Readout::Unreachable.verdict(), "Can’t reach your Watchlist");
     assert!(Readout::Empty.body().is_some() && Readout::Filtered.body().is_some());
     assert!(Readout::NoToken.body().is_none() && Readout::Unreachable.body().is_none());
-    let log = plx_ui::draw_census::capture(|| readout::draw_readout(Readout::Empty, plx_ui::Painter::recording(), Rect::FULL));
+    let log = plx_ui::draw_census::capture(|| readout::draw_readout(Readout::Empty, plx_ui::Painter::recording(), Rect::full()));
     assert_eq!(log.iter().filter(|(tag, _)| *tag == 100).count(), 2, "a verdict and a reason");
 }
 
@@ -366,7 +366,7 @@ fn the_menu_pill_and_readouts_fit_in_every_shipped_language() {
         for r in [Readout::Empty, Readout::Filtered, Readout::NoToken, Readout::Unreachable] {
             let c = CString::new(r.verdict()).unwrap();
             let w = plx_machine::machine::Measure::width(&ShippedMeasure, &c, theme::size::TITLE, true) / HEADROOM;
-            if w > plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X {
+            if w > plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X {
                 bad.push(format!("{tag} verdict {:?} is {w:.0}px", r.verdict()));
             }
             if let Some(b) = r.body() {

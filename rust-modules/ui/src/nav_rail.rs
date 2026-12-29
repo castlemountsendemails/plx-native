@@ -10,7 +10,7 @@
 
 use std::ffi::CString;
 
-use crate::consts::{MARGIN_X, MARGIN_Y, SCR_H};
+use crate::consts::{MARGIN_X, MARGIN_Y, scr_h};
 use crate::containers::tabs::StripMember;
 use crate::icons::Icon;
 use crate::{theme, Painter, Rect, Spring};
@@ -108,7 +108,7 @@ fn top_count(items: &[RailItem]) -> usize {
 /// The scrolling band's visible extent, in screen y.
 fn band(items: &[RailItem]) -> Rect {
     let y = MARGIN_Y + top_count(items) as f32 * PITCH + BAND_GAP;
-    let bottom = SCR_H - MARGIN_Y;
+    let bottom = scr_h() - MARGIN_Y;
     Rect::new(0.0, y, EXPANDED_W, (bottom - y).max(0.0))
 }
 
@@ -132,7 +132,7 @@ fn item_y(items: &[RailItem], i: usize, scroll: f32) -> f32 {
 
 /// Where item `i` may be seen: the whole screen for the fixed items, the band for the rest.
 fn item_clip(items: &[RailItem], i: usize) -> Rect {
-    if in_band(&items[i]) { band(items) } else { Rect::FULL }
+    if in_band(&items[i]) { band(items) } else { Rect::full() }
 }
 
 /// The item a focus key belongs to: the item itself, or the row whose ★ it is.
@@ -244,7 +244,7 @@ impl RailRender {
     pub fn draw(&self, p: Painter, items: &[RailItem], active: Option<u32>, focused: Option<u32>, moving: Option<u32>) {
         let e = self.expand_pos();
         let panel_w = panel_width(e);
-        p.rect(Rect::new(0.0, 0.0, panel_w, SCR_H), 0.0, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
+        p.rect(Rect::new(0.0, 0.0, panel_w, scr_h()), 0.0, theme::PANEL_TOP, theme::PANEL_BOT, 0.0);
         for item in items {
             self.draw_item(p, items, item.key, active, focused, moving);
         }
@@ -266,7 +266,7 @@ impl RailRender {
         let item = &items[i];
         let e = self.expand_pos();
         let r = self.item_rect(items, i);
-        let clip = item_clip(items, i).intersect(Rect::new(0.0, 0.0, width(e) - INSET, SCR_H));
+        let clip = item_clip(items, i).intersect(Rect::new(0.0, 0.0, width(e) - INSET, scr_h()));
         if r.y + r.h <= clip.y || r.y >= clip.y + clip.h { return; }
         p.clip(clip);
         // §7: a dimmed item (an unreachable/access-refused favorite, or More's header for such a
@@ -299,13 +299,13 @@ impl RailRender {
             let spacing = if item.caps { LABEL_TRACKING } else { 0.0 };
             if let RailRole::Row { star, starred } = item.role {
                 let s = star_rect(r);
-                p.clip(clip.intersect(Rect::new(0.0, 0.0, s.x, SCR_H)));
+                p.clip(clip.intersect(Rect::new(0.0, 0.0, s.x, scr_h())));
                 p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), LABEL_X, ty, theme::size::LABEL, ink, 0, 1, spacing);
                 p.clip(clip);
                 self.draw_star(p.alpha(e * e * dim_a), s, starred, focused == Some(star));
             } else if moving == Some(key) {
                 let s = star_rect(r);
-                p.clip(clip.intersect(Rect::new(0.0, 0.0, s.x, SCR_H)));
+                p.clip(clip.intersect(Rect::new(0.0, 0.0, s.x, scr_h())));
                 p.alpha(e * e * dim_a).text_tracked(item.label.as_ptr(), LABEL_X, ty, theme::size::LABEL, ink, 0, 1, spacing);
                 p.clip(clip);
                 self.draw_move_mark(p.alpha(e * e * dim_a), s, ink);
@@ -467,7 +467,7 @@ mod tests {
     fn the_band_runs_to_the_bottom_margin_with_nothing_fixed_below_it() {
         let items = rail_with_more(50, 40);
         let b = band(&items);
-        assert_eq!(b.y + b.h, SCR_H - MARGIN_Y);
+        assert_eq!(b.y + b.h, scr_h() - MARGIN_Y);
         assert!(items.iter().skip_while(|item| item.role == RailRole::Top).all(in_band));
         let mut render = RailRender::new();
         settle(&mut render, &items, Some(239));

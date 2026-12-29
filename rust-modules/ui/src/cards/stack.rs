@@ -35,7 +35,7 @@ use plx_machine::present::PresentEvent;
 
 use super::{CardEvent, CardSource, Grid, GridSpec, SectionFrame, Shelf};
 use crate::card_row::{self, RowStyle};
-use crate::consts::{K_SCROLL, MARGIN_Y, SCR_H, SCR_W, UNDER_LABEL_AIR};
+use crate::consts::{K_SCROLL, MARGIN_Y, scr_h, scr_w, UNDER_LABEL_AIR};
 use crate::screen::{
     Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, Focusable, GroupKind, GroupSpec, Hover, Part,
     Placed, Seat, Step, Stop,
@@ -319,7 +319,7 @@ impl<K: Copy + Eq> Stack<K> {
             target: 0.0,
             home: false,
             on_move: false,
-            clip: Rect::FULL,
+            clip: Rect::full(),
             last: None,
             queue: Vec::new(),
             order: Vec::new(),
@@ -403,7 +403,7 @@ impl<K: Copy + Eq> Stack<K> {
     /// [`max_scroll`](Self::max_scroll) with focus on section `focus` (its bands the open ones).
     fn max_with_focus<H: Host, P: StackPage<H, Key = K>>(&self, p: &P, cx: &Cx<'_, H>, focus: usize) -> f32 {
         let h = |n: usize| self.settled_height(p, cx, n, focus);
-        ((0..self.specs.len()).map(h).sum::<f32>() - (SCR_H - MARGIN_Y)).max(0.0)
+        ((0..self.specs.len()).map(h).sum::<f32>() - (scr_h() - MARGIN_Y)).max(0.0)
     }
 
     pub fn target(&self) -> f32 {
@@ -658,7 +658,7 @@ impl<K: Copy + Eq> Stack<K> {
     fn rect<H: Host, P: StackPage<H, Key = K>>(&self, p: &P, cx: &Cx<'_, H>, i: usize) -> Rect {
         match self.specs[i].kind {
             Kind::Overlay { rect, .. } => rect,
-            _ => Rect::new(0.0, self.top(p, cx, i) - self.scroll.pos, SCR_W, self.height(p, cx, i)),
+            _ => Rect::new(0.0, self.top(p, cx, i) - self.scroll.pos, scr_w(), self.height(p, cx, i)),
         }
     }
 
@@ -835,7 +835,7 @@ impl<K: Copy + Eq> Stack<K> {
         let hi = if matches!(self.specs[j].kind, Kind::Shelf { .. }) { top - p.reveal_margin(self.specs[j].key) } else { top };
         // a page that sets the target itself reveals from where it is headed, not where it is
         let from = if self.on_move { self.target } else { self.scroll.pos };
-        card_row::reveal(from, top + height - (SCR_H - MARGIN_Y), hi, max)
+        card_row::reveal(from, top + height - (scr_h() - MARGIN_Y), hi, max)
     }
 
     // ---- placement -------------------------------------------------------------------------
@@ -932,7 +932,7 @@ impl<K: Copy + Eq, P> StackView<'_, K, P> {
             let rect = page.element_rect(f.cx, k, n, r);
             // a control wholly off the screen can be neither pointed at nor allowed to sit under a
             // card in the hit map's z order
-            if !crate::on_axis(rect.y, rect.h, SCR_H, 0.0) {
+            if !crate::on_axis(rect.y, rect.h, scr_h(), 0.0) {
                 continue;
             }
             f.stop(
@@ -1011,7 +1011,7 @@ impl<K: Copy + Eq, P> StackView<'_, K, P> {
             let r = s.rect(page, f.cx, i);
             match (&s.specs[i].kind, &s.bodies[i]) {
                 (Kind::Shelf { .. }, Body::Shelf(sh)) => {
-                    if r.h <= 0.0 || r.y >= SCR_H || r.y + r.h <= 0.0 {
+                    if r.h <= 0.0 || r.y >= scr_h() || r.y + r.h <= 0.0 {
                         continue;
                     }
                     let Some(src) = page.cards(f.cx, k) else { continue };
@@ -1089,7 +1089,7 @@ impl<K: Copy + Eq, H: Host<Elem = u32>, P: StackPage<H, Key = K>> Focusable<H> f
                 (Kind::Shelf { .. }, Body::Shelf(sh)) => {
                     let Some(src) = p.cards(cx, k).filter(|c| c.len() > 0) else { continue };
                     let h = sh.head(s.frame(p, cx, i));
-                    let extent = if p.wide_extent(k) { Rect::new(h.x, h.y, SCR_W - 2.0 * h.x, h.h) } else { h };
+                    let extent = if p.wide_extent(k) { Rect::new(h.x, h.y, scr_w() - 2.0 * h.x, h.h) } else { h };
                     let mut g = sh.group_spec(id, src.len(), extent);
                     s.specs[i].apply(&mut g);
                     out.push(g);

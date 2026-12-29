@@ -148,7 +148,7 @@ impl Metrics {
             let (x, w) = left_edge_and_width(lay);
             x + w <= 0.0
         });
-        let end = self.lays.partition_point(|lay| left_edge_and_width(lay).0 < plx_ui::consts::SCR_W);
+        let end = self.lays.partition_point(|lay| left_edge_and_width(lay).0 < plx_ui::consts::scr_w());
         first..end.max(first)
     }
 
@@ -157,7 +157,7 @@ impl Metrics {
             return current;
         };
         let lo = r.x + r.w + widgets::STRIP_ADVANCE
-            - (plx_ui::consts::SCR_W - plx_ui::consts::MARGIN_X);
+            - (plx_ui::consts::scr_w() - plx_ui::consts::MARGIN_X);
         let hi = r.x - widgets::STRIP_ADVANCE - plx_ui::consts::MARGIN_X;
         plx_ui::cards::reveal(current, lo, hi, f32::MAX)
     }

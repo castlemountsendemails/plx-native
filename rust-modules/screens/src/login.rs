@@ -368,7 +368,7 @@ fn qr_layout(layout: RouteLayout, status: &CStr, measure: &dyn Measure) -> QrLay
     const SIDE: f32 = 420.0;
     let card = Rect::new(
         layout.content.cx() - SIDE * 0.5,
-        Rect::FULL.cy() - SIDE * 0.5,
+        Rect::full().cy() - SIDE * 0.5,
         SIDE,
         SIDE,
     );
@@ -429,7 +429,7 @@ fn readout_overlay<'a>(
     note: Option<&'a Note>,
     glyph: plx_ui::icons::Icon,
 ) -> StatusOverlay<'a> {
-    let mut o = StatusOverlay::new(Rect::FULL, caption, kind).page(glyph);
+    let mut o = StatusOverlay::new(Rect::full(), caption, kind).page(glyph);
     if let Some(r) = reason {
         o = o.reason(r);
     }
@@ -488,7 +488,7 @@ fn status_action_rect(
     kind: StatusKind,
     has_reason: bool,
 ) -> Rect {
-    status_row_rects(measure, [Some(label), None], kind, has_reason)[0].unwrap_or(Rect::FULL)
+    status_row_rects(measure, [Some(label), None], kind, has_reason)[0].unwrap_or(Rect::full())
 }
 
 /// What the one control (when it exists at all) does when pressed.
@@ -1643,7 +1643,7 @@ impl LoginScreen {
                 },
                 rect,
                 rest_rect: rect,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 hover: Hover::Focus,
                 activate: Activate::Direct,
             },
@@ -1879,7 +1879,7 @@ impl LoginScreen {
                         key: plx_machine::machine::FocusKey { entry: self.entry, elem },
                         rect,
                         rest_rect: rect,
-                        clip: Rect::FULL,
+                        clip: Rect::full(),
                         hover: Hover::Focus,
                         activate: Activate::Press,
                     },
@@ -1998,7 +1998,7 @@ impl<H: AppLike> Focusable<H> for LoginScreen {
                     .iter()
                     .map(|&e| self.alert_rect(e, cx.measure))
                     .reduce(|a, b| a.union(b))
-                    .unwrap_or(Rect::FULL),
+                    .unwrap_or(Rect::full()),
                 len: self.alert_elems().len(),
                 elem: ElemKind::Control,
             });
@@ -2068,7 +2068,7 @@ impl<H: AppLike> Focusable<H> for LoginScreen {
             return Some(Placed {
                 rect,
                 rest_rect: rect,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some((*key == ALERT_SEND) as u32),
             });
         }
@@ -2077,7 +2077,7 @@ impl<H: AppLike> Focusable<H> for LoginScreen {
         Some(Placed {
             rect,
             rest_rect: rect,
-            clip: Rect::FULL,
+            clip: Rect::full(),
             index: Some(index as u32),
         })
     }
@@ -2654,7 +2654,7 @@ mod tests {
         let route = RouteLayout::screen();
         let measure = plx_ui::fixture::FixtureMeasure;
         let q = qr_layout(route, waiting_status(false, false, false), &measure);
-        assert_eq!(q.card.cy(), Rect::FULL.cy());
+        assert_eq!(q.card.cy(), Rect::full().cy());
         for r in [q.url, q.card, q.code, q.status] {
             assert!(r.x >= route.content.x);
             assert!(r.x + r.w <= route.content.x + route.content.w);
@@ -2683,7 +2683,7 @@ mod tests {
         let belarusian = LocaleContext::resolve(Preference::Be, None, None, None, None);
         let old_text_w = measure.width(plx_platform::i18n::msg::settings_login_unreachable_c_in(&belarusian), theme::size::BODY, false);
         let old_row_w = old_text_w + 30.0 + theme::space::SM;
-        assert!(route.content.cx() + old_row_w * 0.5 > Rect::FULL.w,
+        assert!(route.content.cx() + old_row_w * 0.5 > Rect::full().w,
             "the actual translated sentence reproduces the former off-canvas row");
         for locale in plx_platform::i18n::SHIPPED
             .into_iter()
@@ -2697,7 +2697,7 @@ mod tests {
                 plx_platform::i18n::msg::browse_login_waiting_c_in(&locale),
             ] {
                 let q = qr_layout(route, message, &measure);
-                assert_eq!(q.card.cy(), Rect::FULL.cy(), "the QR anchor must not move");
+                assert_eq!(q.card.cy(), Rect::full().cy(), "the QR anchor must not move");
                 assert!(q.status.y >= q.code.y + q.code.h + theme::space::MD);
                 for frame in [q.status, q.status_text, q.status_spinner] {
                     assert!(inside_safe(frame), "message={message:?} frame={frame:?}");
@@ -2993,7 +2993,7 @@ mod tests {
         for kind in [StatusKind::Working, StatusKind::Failed, StatusKind::Empty] {
             for has_reason in [false, true] {
                 // Geometry only — the glyph never moves the action row, so any `Icon` measures identically.
-                let mut o = StatusOverlay::new(Rect::FULL, c"caption", kind)
+                let mut o = StatusOverlay::new(Rect::full(), c"caption", kind)
                     .page(plx_ui::icons::Icon::ClockBadgeAlert).action(plx_platform::i18n::msg::browse_action_retry_c());
                 if has_reason {
                     o = o.reason(plx_platform::i18n::msg::browse_login_slow_c());
@@ -3676,7 +3676,7 @@ mod tests {
             assert_eq!(s.report.alert.answers(), want, "{state:?}");
             assert_eq!(s.alert_elems().contains(&ALERT_SEND), sendable, "{state:?}");
             let seat = <LoginScreen as Focusable<SessionHost>>::seat(
-                &s, ALERT_GROUP, Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None }, &cx);
+                &s, ALERT_GROUP, Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None }, &cx);
             assert_eq!(seat.elem, if sendable { ALERT_SEND } else { ALERT_CANCEL }, "{state:?}");
             let body = s.report.details_body();
             let support = "PlxNative 0 · webOS 0 · set · pin_create";
@@ -3833,7 +3833,7 @@ mod tests {
             assert_eq!(s.state.plaintext, Some(true));
             let cx_m = plx_ui::fixture::FixtureMeasure;
             let cx = cx_with(&cx_m, &failed);
-            assert_eq!(Focusable::<SessionHost>::seat(&s, ALERT_GROUP, Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None }, &cx).elem,
+            assert_eq!(Focusable::<SessionHost>::seat(&s, ALERT_GROUP, Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None }, &cx).elem,
                 ALERT_CANCEL, "{how}: seated on Not now");
             let fx = match how {
                 "connect" => step_focused(&mut s, &ScreenEvent::PressCommit(plx_machine::machine::PressId(1)), &failed, ALERT_SEND),

@@ -7,7 +7,7 @@
 //! once; the field must be SPATIAL; and a dim at weight zero must be the scrim the app already drew.
 
 use super::*;
-use crate::consts::{SCR_H, SCR_W};
+use crate::consts::{scr_h, scr_w};
 
 fn close(a: [f32; 3], b: [f32; 3], eps: f32) -> bool {
     a.iter().zip(b).all(|(x, y)| (x - y).abs() <= eps)
@@ -236,9 +236,9 @@ fn a_corner_envelope_reproduces_the_bilinear_wash_it_stands_in_for() {
 
     for &u in &[0.05f32, 0.25, 0.5, 0.75, 0.95] {
         for &v in &[0.05f32, 0.25, 0.5, 0.75, 0.95] {
-            let (x, y) = (u * SCR_W, v * SCR_H);
+            let (x, y) = (u * scr_w(), v * scr_h());
             let mine = field.sample(x, y);
-            let theirs = wash.sample(Rect::FULL, x, y);
+            let theirs = wash.sample(Rect::full(), x, y);
             assert!(
                 close(mine, theirs, 0.25 / 255.0),
                 "({u},{v}): field {mine:?} vs wash {theirs:?}"
@@ -297,8 +297,8 @@ fn the_field_samples_greener_where_the_green_is() {
     });
     let f = latched(cells_from_frame(&raw, Grade::Dim));
 
-    let bl = f.sample(SCR_W * 0.12, SCR_H * 0.88);
-    let tr = f.sample(SCR_W * 0.88, SCR_H * 0.12);
+    let bl = f.sample(scr_w() * 0.12, scr_h() * 0.88);
+    let tr = f.sample(scr_w() * 0.88, scr_h() * 0.12);
     assert!(
         bl[1] - bl[0] > 0.2,
         "the bottom-left corner must read GREEN, got {bl:?}"
@@ -408,7 +408,7 @@ fn latched_flat(rgb: [f32; 3]) -> UnderlayField {
 fn a_panels_field_window_is_its_screen_rect_over_the_screen_size() {
     let f = latched_flat([0.2, 0.3, 0.4]);
     let r = Rect::new(630.0, 202.0, 660.0, 540.0);
-    let want = [630.0 / SCR_W, 202.0 / SCR_H, 660.0 / SCR_W, 540.0 / SCR_H];
+    let want = [630.0 / scr_w(), 202.0 / scr_h(), 660.0 / scr_w(), 540.0 / scr_h()];
     assert_eq!(panel_uv(r), want);
     match f.panel_plan(r, theme::underlay::PANEL_TINT) {
         PanelDraw::Field { uv, .. } => assert_eq!(uv, want),
@@ -420,9 +420,9 @@ fn a_panels_field_window_is_its_screen_rect_over_the_screen_size() {
     let PanelDraw::Field { uv, .. } = f.panel_plan(moved, theme::underlay::PANEL_TINT) else {
         panic!("latched");
     };
-    assert_eq!(uv, [630.0 / SCR_W, 214.0 / SCR_H, 660.0 / SCR_W, 540.0 / SCR_H]);
+    assert_eq!(uv, [630.0 / scr_w(), 214.0 / scr_h(), 660.0 / scr_w(), 540.0 / scr_h()]);
     // The full screen is the whole texture.
-    assert_eq!(panel_uv(Rect::FULL), [0.0, 0.0, 1.0, 1.0]);
+    assert_eq!(panel_uv(Rect::full()), [0.0, 0.0, 1.0, 1.0]);
 }
 
 /// **Unlatched is the FLAT sheet, never a blank.** The first frame a panel is up may have no
@@ -475,7 +475,7 @@ fn the_panel_tint_is_capped_by_the_brightest_texel_under_the_panel() {
         std::array::from_fn(|i| if i % W == 0 { [1.0; 3] } else { [0.04; 3] });
     let mut edge = UnderlayField::new();
     edge.latch_sampled(&raw, Grade::Dim);
-    let right = Rect::new(SCR_W * 0.55, 200.0, SCR_W * 0.35, 500.0);
+    let right = Rect::new(scr_w() * 0.55, 200.0, scr_w() * 0.35, 500.0);
     assert_eq!(
         tint(&edge, right),
         [w, w, w, 1.0],

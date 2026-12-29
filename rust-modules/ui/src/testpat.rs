@@ -252,7 +252,7 @@ pub fn draw(p: Painter) {
     let Some(pat) = CURRENT.get() else {
         return;
     };
-    let (w, h) = (crate::consts::SCR_W, crate::consts::SCR_H);
+    let (w, h) = (crate::consts::scr_w(), crate::consts::scr_h());
     let full = Rect::new(0.0, 0.0, w, h);
     let flat = |p: Painter, r: Rect, c: [f32; 4]| p.rrect(r, 0.0, 0.0, c);
     match pat {
@@ -357,7 +357,7 @@ pub fn underlay(p: Painter) {
     match CURRENT.get() {
         Some(Pattern::Checker(_)) | Some(Pattern::Lines(_)) | Some(Pattern::HBars(_)) => {
             p.rrect(
-                Rect::new(0.0, 0.0, crate::consts::SCR_W, crate::consts::SCR_H),
+                Rect::new(0.0, 0.0, crate::consts::scr_w(), crate::consts::scr_h()),
                 0.0,
                 0.0,
                 gray(12.0),

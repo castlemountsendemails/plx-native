@@ -196,7 +196,7 @@ pub enum PanelDraw {
 /// whole screen, so this is the only UV rect under which a cell stays where it is on the page —
 /// green under the panel's bottom-left is sampled at the panel's bottom-left.
 pub fn panel_uv(screen: Rect) -> [f32; 4] {
-    let (sw, sh) = (crate::consts::SCR_W, crate::consts::SCR_H);
+    let (sw, sh) = (crate::consts::scr_w(), crate::consts::scr_h());
     [screen.x / sw, screen.y / sh, screen.w / sw, screen.h / sh]
 }
 
@@ -317,10 +317,10 @@ impl UnderlayField {
     /// has to paint the exact colour of the ground it is cutting across.
     ///
     /// Unlike those two it is not a bilinear of four corners, so the answer differs from side to
-    /// side of the screen as the page under it does. Points outside `Rect::FULL` clamp.
+    /// side of the screen as the page under it does. Points outside `Rect::full()` clamp.
     pub fn sample(&self, x: f32, y: f32) -> [f32; 3] {
-        let u = (x / crate::consts::SCR_W).clamp(0.0, 1.0);
-        let v = (y / crate::consts::SCR_H).clamp(0.0, 1.0);
+        let u = (x / crate::consts::scr_w()).clamp(0.0, 1.0);
+        let v = (y / crate::consts::scr_h()).clamp(0.0, 1.0);
         reconstruct(&self.cells, u, v).map(gfx::enc)
     }
 
@@ -403,8 +403,8 @@ impl UnderlayField {
             let clamp = |v: f32| v.clamp(0.0, (n - 1) as f32) as usize;
             (clamp(a), clamp(b))
         };
-        let (i0, i1) = span(screen.x, screen.w, crate::consts::SCR_W, TEX_W);
-        let (j0, j1) = span(screen.y, screen.h, crate::consts::SCR_H, TEX_H);
+        let (i0, i1) = span(screen.x, screen.w, crate::consts::scr_w(), TEX_W);
+        let (j0, j1) = span(screen.y, screen.h, crate::consts::scr_h(), TEX_H);
         let mut peak = 0u8;
         for j in j0..=j1 {
             for &l in &self.luma[j * TEX_W + i0..=j * TEX_W + i1] {

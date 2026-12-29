@@ -524,7 +524,7 @@ fn row_with(value: Option<&str>) -> HeaderRow {
 /// wide gap before "Recommended" and a narrow one after it). The slot is the widest the count ever
 /// is and sizes the cluster's BUDGET (`cluster_w`, which never
 /// changes with the count); it is no air inside the row. Whatever the control holds, the next item
-/// stands exactly one [`GAP`] from the ink, the cluster ends at [`TEXT_X1`], the items after the
+/// stands exactly one [`GAP`] from the ink, the cluster ends at [`text_x1()`], the items after the
 /// control do not move (the cluster is anchored at its right edge), and the plate hugs the text.
 /// The accepted cost: a count of another digit count moves the control's own label by that digit.
 /// (This replaces `a_slotted_control_keeps_its_label_still_whatever_it_holds`, the old rule: the
@@ -537,7 +537,7 @@ fn a_slotted_control_is_placed_by_what_it_draws_so_the_row_has_one_gap() {
         assert_eq!(recommended.text.x - (collections.text.x + collections.text.w), GAP, "one gap after the ink, not after the slot");
         assert_eq!(recommended.text, rows[0].layout.items[1].text, "everything after the control stands where it stood");
         assert_eq!(collections.plate.w, collections.text.w + 2.0 * OVERHANG, "the plate hugs the text drawn");
-        assert!((recommended.text.x + recommended.text.w - TEXT_X1).abs() < 0.01, "and the cluster still ends at the right text edge");
+        assert!((recommended.text.x + recommended.text.w - text_x1()).abs() < 0.01, "and the cluster still ends at the right text edge");
         assert_eq!(row.layout.cluster_w, rows[0].layout.cluster_w, "the budget is the widest case's, whatever the count is");
     }
     let x = |at: usize| rows[at].layout.items[0].text.x;
@@ -565,7 +565,7 @@ fn a_slotted_control_after_a_readout_still_stands_one_gap_before_the_next_item()
 fn the_readout_stands_at_the_clusters_measured_left_edge() {
     let (with, widest) = slotted(Some("4"), true);
     let held = PageHeader::new(with, &widest, &Fixed).layout(1920.0, &Fixed);
-    let edge = TEXT_X1 - held.cluster_w;
+    let edge = text_x1() - held.cluster_w;
     assert_eq!(held.items[0].text.x, edge, "the read-out leads the cluster at its left edge");
     let (mut without, _) = slotted(None, true);
     without.right.remove(1);

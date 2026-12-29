@@ -1,6 +1,6 @@
 //! Pure geometry for the owned Library's single vertical document.
 
-use plx_ui::consts::{CARD_W, MARGIN_X, MARGIN_Y, SCR_H, SCR_W};
+use plx_ui::consts::{CARD_W, MARGIN_X, MARGIN_Y, scr_h, scr_w};
 use plx_ui::cards::RowStyle;
 use plx_ui::theme;
 
@@ -32,9 +32,9 @@ pub(super) const RAIL_PITCH: f32 = 32.0;
 pub(super) const RAIL_MIN_PITCH: f32 = 26.0;
 pub(super) const RAIL_CAP_PAD: f32 = 10.0;
 pub(super) const RAIL_BAND: f32 = RAIL_TRACK_W + theme::space::XS;
-pub(super) const GRID_RIGHT: f32 = SCR_W - MARGIN_X - RAIL_BAND;
-pub(super) const GRID_GAP: f32 =
-    (GRID_RIGHT - MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0);
+pub(super) fn grid_right() -> f32 { scr_w() - MARGIN_X - RAIL_BAND }
+pub(super) fn grid_gap() -> f32 {
+    (grid_right() - MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0) }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Block {
@@ -120,11 +120,11 @@ impl Layout {
     pub(super) fn style(&self) -> RowStyle {
         let style = if self.episodes {
             let base = RowStyle::EPISODE;
-            let w = (GRID_RIGHT - MARGIN_X - (EPISODE_COLS - 1) as f32 * base.gap)
+            let w = (grid_right() - MARGIN_X - (EPISODE_COLS - 1) as f32 * base.gap)
                 / EPISODE_COLS as f32;
             RowStyle { w, h: w * base.h / base.w, ..base }
-        } else { RowStyle { gap: GRID_GAP, ..RowStyle::HOME } };
-        style.with_right_reserve(SCR_W - GRID_RIGHT)
+        } else { RowStyle { gap: grid_gap(), ..RowStyle::HOME } };
+        style.with_right_reserve(scr_w() - grid_right())
     }
 
     pub(super) fn card_w(&self) -> f32 { self.style().w }
@@ -157,7 +157,7 @@ impl Layout {
     pub(super) fn doc_h(&self) -> f32 { self.row_top(self.rows) }
 
     pub(super) fn max_scroll(&self) -> f32 {
-        (self.doc_h() - (SCR_H - CONTENT_TOP) + MARGIN_Y).max(0.0)
+        (self.doc_h() - (scr_h() - CONTENT_TOP) + MARGIN_Y).max(0.0)
     }
 
     /// The scroll that seats `row` with its poster top where the FIRST row's is at rest (the grid
@@ -191,7 +191,7 @@ impl Layout {
     /// viewport leaves every row at least this far below it undrawn. The grid head band only
     /// pushes rows further down, so the document's head shows no more than this either.
     pub(super) fn rows_per_screen(&self) -> usize {
-        ((SCR_H - CONTENT_TOP) / self.grid_pitch()).ceil() as usize
+        ((scr_h() - CONTENT_TOP) / self.grid_pitch()).ceil() as usize
     }
 
     pub(super) fn visible_rows(&self, scroll: f32) -> (usize, usize) {
@@ -202,7 +202,7 @@ impl Layout {
         // inverse retains only nearby rows without scanning a catalog or binary-searching it.
         let growth = self.band_growth_before(self.rows);
         let lo = ((local - self.card_h() - growth) / pitch).floor().max(0.0) as usize;
-        let hi = (((local + SCR_H - CONTENT_TOP) / pitch).ceil().max(0.0) as usize + 1).min(self.rows);
+        let hi = (((local + scr_h() - CONTENT_TOP) / pitch).ceil().max(0.0) as usize + 1).min(self.rows);
         (lo.min(hi), hi)
     }
 
@@ -214,9 +214,9 @@ const RAIL_TOP_HIGH: f32 = 152.0;
 /// The rail's top for a short alphabet: the grid's top (the first tile row).
 const RAIL_TOP: f32 = HEADER_Y + HEADER_BLOCK_H;
 /// The bottom the letters may reach (the bottom margin).
-const RAIL_BOTTOM: f32 = SCR_H - MARGIN_Y - RAIL_CAP_PAD;
+fn rail_bottom() -> f32 { scr_h() - MARGIN_Y - RAIL_CAP_PAD }
 /// The height the letters may take when the rail starts as high as it goes.
-const RAIL_AVAIL: f32 = RAIL_BOTTOM - RAIL_TOP_HIGH;
+fn rail_avail() -> f32 { rail_bottom() - RAIL_TOP_HIGH }
 /// The board's letter column centre: the track box is x 1822, 44 wide.
 pub(super) const RAIL_CX: f32 = 1844.0;
 
@@ -225,7 +225,7 @@ pub(super) const RAIL_CX: f32 = 1844.0;
 /// between [`RAIL_TOP_HIGH`] and the bottom margin without scrolling. The rail starts higher
 /// first; the pitch shrinks only once even that is full.
 pub(super) fn rail_pitch(n: usize) -> f32 {
-    (RAIL_AVAIL / n.max(1) as f32).clamp(RAIL_MIN_PITCH, RAIL_PITCH)
+    (rail_avail() / n.max(1) as f32).clamp(RAIL_MIN_PITCH, RAIL_PITCH)
 }
 
 /// The original fixed rail band: it never follows the scrolling first grid row.
@@ -233,12 +233,12 @@ pub(super) fn rail_pitch(n: usize) -> f32 {
 pub(super) fn rail_geom(n: usize) -> (f32, f32, f32, f32) {
     let pitch = rail_pitch(n);
     let all = n as f32 * pitch;
-    if all <= RAIL_AVAIL + 0.01 {
+    if all <= rail_avail() + 0.01 {
         // bottom-anchored between the two tops: a short alphabet sits under the header at the
         // grid's top, a full one climbs as far as RAIL_TOP_HIGH.
-        return ((RAIL_BOTTOM - all).clamp(RAIL_TOP_HIGH, RAIL_TOP), RAIL_CX, all, 0.0);
+        return ((rail_bottom() - all).clamp(RAIL_TOP_HIGH, RAIL_TOP), RAIL_CX, all, 0.0);
     }
-    let height = (RAIL_AVAIL / pitch).floor().max(1.0) * pitch;
+    let height = (rail_avail() / pitch).floor().max(1.0) * pitch;
     (RAIL_TOP_HIGH, RAIL_CX, height, all - height)
 }
 
@@ -283,7 +283,7 @@ mod tests {
                 assert!((lo..hi).contains(&focused));
                 assert!(hi - lo < 8, "paging remains bounded for both card shapes");
                 assert!(layout.row_y(focused, scroll) + layout.card_h() + UNDER_LABEL_H
-                    <= SCR_H - MARGIN_Y + 0.01);
+                    <= scr_h() - MARGIN_Y + 0.01);
             }
         }
     }
@@ -345,7 +345,7 @@ mod tests {
                 // the whole last row — card, label band and the air under it — is on the panel
                 let bottom = CONTENT_TOP + lay.doc_h() - last;
                 assert!(
-                    bottom <= SCR_H + 0.001,
+                    bottom <= scr_h() + 0.001,
                     "the last row's caption is off the panel (libraries: {libraries}, {rows} rows): {bottom}"
                 );
             }
@@ -377,8 +377,8 @@ mod tests {
         let layout = posters(false, 40);
         assert_eq!(layout.cell_x(0), MARGIN_X);
         let right = layout.cell_x(COLS - 1) + layout.card_w();
-        assert!((right - GRID_RIGHT).abs() < 0.01);
-        assert!(right + RAIL_BAND <= SCR_W - MARGIN_X + 0.01);
+        assert!((right - grid_right()).abs() < 0.01);
+        assert!(right + RAIL_BAND <= scr_w() - MARGIN_X + 0.01);
     }
 
     #[test]
@@ -386,12 +386,12 @@ mod tests {
         let lay = posters(true, 40).with_episodes(true);
         assert_eq!(lay.cols(), 4);
         assert_eq!(lay.cell_x(0), MARGIN_X);
-        assert!((lay.cell_x(lay.cols() - 1) + lay.card_w() - GRID_RIGHT).abs() < 0.01);
+        assert!((lay.cell_x(lay.cols() - 1) + lay.card_w() - grid_right()).abs() < 0.01);
         assert!((lay.card_w() / lay.card_h() - RowStyle::EPISODE.w / RowStyle::EPISODE.h).abs() < 0.001);
         assert!(lay.grid_pitch() < GRID_PITCH);
         assert_eq!(lay.row_reveal(8), 8.0 * lay.grid_pitch());
         let last = lay.row_reveal(39);
-        assert!(lay.row_y(39, last) + lay.grid_pitch() <= SCR_H - MARGIN_Y + 0.01);
+        assert!(lay.row_y(39, last) + lay.grid_pitch() <= scr_h() - MARGIN_Y + 0.01);
         let (lo, hi) = lay.visible_rows(lay.row_reveal(8));
         assert!(lo <= 8 && hi > 8);
         assert!(hi - lo < 8, "the episode page window stays bounded: {lo}..{hi}");
@@ -406,9 +406,9 @@ mod tests {
         assert!(per >= 2, "{per}");
         for row in [0, 8, 20] {
             let scroll = lay.row_reveal(row);
-            assert!(lay.row_y(row + per, scroll) >= SCR_H, "row {row}: +{per} is on screen");
+            assert!(lay.row_y(row + per, scroll) >= scr_h(), "row {row}: +{per} is on screen");
             // Tight, not merely safe: below the head band a full screenful really is this many.
-            assert!(row == 0 || lay.row_y(row + per - 1, scroll) < SCR_H, "row {row}: +{} is off screen", per - 1);
+            assert!(row == 0 || lay.row_y(row + per - 1, scroll) < scr_h(), "row {row}: +{} is off screen", per - 1);
         }
     }
 
@@ -417,7 +417,7 @@ mod tests {
         let lay = Layout::new(false, 17);
         let scroll = lay.row_reveal(16);
         let bottom = lay.row_y(16, scroll) + GRID_PITCH;
-        assert!(bottom <= SCR_H - MARGIN_Y + 0.01, "{bottom}");
+        assert!(bottom <= scr_h() - MARGIN_Y + 0.01, "{bottom}");
     }
 
     #[test]

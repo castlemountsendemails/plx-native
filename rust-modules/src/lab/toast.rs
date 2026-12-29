@@ -21,7 +21,7 @@
 //! it did, which matters when the upload is triggered from the playback failure read-out — the
 //! screen a tester most wants a snapshot of, and one whose own key arm swallows everything.
 use super::upload;
-use plx_ui::consts::{MARGIN_X, SCR_W};
+use plx_ui::consts::{MARGIN_X, scr_w};
 use plx_ui::label::Label;
 use plx_ui::{theme, Painter, Rect};
 use std::ffi::CString;
@@ -40,7 +40,7 @@ fn frame_for(stats: Option<Rect>) -> Rect {
         Some(stats) => stats.y + stats.h + theme::space::SM,
         None => TOP,
     };
-    Rect::new(SCR_W - MARGIN_X - W, y, W, H)
+    Rect::new(scr_w() - MARGIN_X - W, y, W, H)
 }
 
 /// Retire an expired toast. One call per frame from the update block; a no-op when nothing is up.
@@ -83,7 +83,7 @@ pub(crate) fn draw(stats: Option<Rect>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use plx_ui::consts::SAFE;
+    use plx_ui::consts::safe;
 
     /// The read-out must sit inside the overscan frame: a lab television is one nobody here can
     /// look at, so nothing about this may depend on the panel showing its outermost pixels.
@@ -92,10 +92,10 @@ mod tests {
         let panel = crate::app::diagnostics::Diagnostics::default().panel_rect();
         for (name, stats) in [("no read-out", None), ("under the read-out", Some(panel))] {
             let r = frame_for(stats);
-            assert!(r.x >= SAFE.x, "left edge, {name}");
-            assert!(r.x + r.w <= SAFE.x + SAFE.w, "right edge, {name}");
-            assert!(r.y >= SAFE.y, "top edge, {name}");
-            assert!(r.y + r.h <= SAFE.y + SAFE.h, "bottom edge, {name}");
+            assert!(r.x >= safe().x, "left edge, {name}");
+            assert!(r.x + r.w <= safe().x + safe().w, "right edge, {name}");
+            assert!(r.y >= safe().y, "top edge, {name}");
+            assert!(r.y + r.h <= safe().y + safe().h, "bottom edge, {name}");
         }
     }
 

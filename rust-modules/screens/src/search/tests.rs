@@ -418,7 +418,7 @@ fn the_recents_are_one_row_of_chips_that_ends_in_clear() {
         assert_eq!(pair[0].y, pair[1].y, "one row");
         assert!(pair[1].x >= pair[0].x + pair[0].w, "left to right, no overlap");
     }
-    assert!(rects[3].x + rects[3].w <= layout::FIELD.x + layout::FIELD.w, "the row fits under the field");
+    assert!(rects[3].x + rects[3].w <= layout::field().x + layout::field().w, "the row fits under the field");
 
     let mut groups = Vec::new();
     <SearchScreen as Focusable<HostFixture>>::groups(&screen, &cx, &mut groups);
@@ -502,7 +502,7 @@ fn a_tile_scrolled_under_the_chrome_is_not_a_pointer_target() {
 }
 
 /// Legacy `the_fields_hit_rect_rides_the_scroll_and_stops_at_the_track`: the query field is a
-/// document element, so its hit rect scrolls with it — at rest it is `layout::FIELD` itself, half
+/// document element, so its hit rect scrolls with it — at rest it is `layout::field()` itself, half
 /// under the track it is pressable on the half you can see, and fully under it is not a target.
 #[test]
 fn the_fields_hit_rect_rides_the_scroll_and_stops_at_the_track() {
@@ -511,20 +511,20 @@ fn the_fields_hit_rect_rides_the_scroll_and_stops_at_the_track() {
     let mut screen = fixture.screen();
     let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
     let at_rest = stop_of(&screen, &fixture, None, FIELD).unwrap();
-    assert_eq!((at_rest.rect.y, at_rest.rect.h), (layout::FIELD.y, layout::FIELD.h),
+    assert_eq!((at_rest.rect.y, at_rest.rect.h), (layout::field().y, layout::field().h),
         "an unscrolled screen must cost nothing: this is FIELD itself");
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), layout::FIELD.cy()), Some(FIELD));
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), layout::field().cy()), Some(FIELD));
 
-    park(&mut screen, layout::FIELD.y - floor + 20.0);
+    park(&mut screen, layout::field().y - floor + 20.0);
     let part = stop_of(&screen, &fixture, None, FIELD).unwrap();
     let visible = part.rect.intersect(part.clip);
     assert_eq!(visible.y, floor, "floored at the track, not dropped");
-    assert!((visible.h - (layout::FIELD.h - 20.0)).abs() < 0.001,
+    assert!((visible.h - (layout::field().h - 20.0)).abs() < 0.001,
         "only the part under the track is taken: y={} h={}", visible.y, visible.h);
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), floor + 10.0), Some(FIELD));
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), floor + 10.0), Some(FIELD));
 
-    park(&mut screen, layout::FIELD.y + layout::FIELD.h - floor + 0.5);
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), floor), None,
+    park(&mut screen, layout::field().y + layout::field().h - floor + 0.5);
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), floor), None,
         "once the whole box is behind the track it is not a target at all");
 }
 
@@ -541,17 +541,17 @@ fn revealing_the_second_shelf_carries_the_query_field_under_the_track() {
 
     step_dir(&mut screen, &fixture, &mut engine, Dir::Down);
     assert_eq!(screen.stack.target(), 0.0, "the first shelf is already on screen");
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), layout::FIELD.cy()), Some(FIELD));
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), layout::field().cy()), Some(FIELD));
 
     step_dir(&mut screen, &fixture, &mut engine, Dir::Down);
     assert!(screen.stack.target() > 0.0, "the second shelf is below the fold and must be revealed");
     for i in 0..120 { frame(&mut screen, &fixture, &engine, i); }
     let floor = plx_ui::widgets::TOP_BAR_BOTTOM;
-    assert!(screen.stack.scroll() > layout::FIELD.y + layout::FIELD.h - floor,
+    assert!(screen.stack.scroll() > layout::field().y + layout::field().h - floor,
         "the field must end up wholly under the track (scroll {})", screen.stack.scroll());
     assert!(stop_of(&screen, &fixture, None, FIELD)
         .is_some_and(|stop| stop.rect.intersect(stop.clip).h <= 0.0));
-    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::FIELD.cx(), floor), None,
+    assert_eq!(hit(&screen, &fixture, &[FIELD], layout::field().cx(), floor), None,
         "a query box carried into the chrome is not something a click can raise the keyboard on");
 }
 
@@ -814,14 +814,14 @@ fn the_shelf_flow_is_frozen_unless_the_shelves_hold_focus_with_the_keyboard_down
 /// closed), the page's `CONTENT_TOP` as the margin.
 fn search_reveal_want(kinds: &[Kind], k: usize, cur: f32) -> f32 {
     use plx_ui::cards::{reveal, under_band, under_band_for};
-    use plx_ui::consts::{MARGIN_Y, SCR_H};
+    use plx_ui::consts::{MARGIN_Y, scr_h};
     // a poster row opens the band of the stored Under posters setting; a still or a headshot row, the legacy one
     let policy = plx_ui::caption_policy::band_h(&crate::registry::captions::policy());
     let band = |kind, open: bool| if layout::is_poster(kind) { under_band_for(policy, open as i32 as f32) } else { under_band(open as i32 as f32) };
     let block = |n: usize, open: bool| layout::block_h(kinds[n], band(kinds[n], open));
     let top = layout::CONTENT_TOP + (0..k).map(|n| block(n, false)).sum::<f32>();
     let end = layout::CONTENT_TOP + (0..kinds.len()).map(|n| block(n, n == k)).sum::<f32>();
-    reveal(cur, top + block(k, true) - (SCR_H - MARGIN_Y), top - layout::CONTENT_TOP, (end - (SCR_H - MARGIN_Y)).max(0.0))
+    reveal(cur, top + block(k, true) - (scr_h() - MARGIN_Y), top - layout::CONTENT_TOP, (end - (scr_h() - MARGIN_Y)).max(0.0))
 }
 
 /// Up to a row already revealed does not move the page when measured from where the page is

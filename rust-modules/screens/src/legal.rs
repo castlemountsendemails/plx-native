@@ -295,7 +295,7 @@ impl Screen<InnerHost> for LegalIndex {
     fn prepare(&mut self, _b: &mut Budget, _cx: &Cx<'_, InnerHost>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, InnerHost>) {
         let mut v = self.view();
-        Part::<InnerHost>::draw(&mut v, f, Rect::FULL);
+        Part::<InnerHost>::draw(&mut v, f, Rect::full());
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page
@@ -510,7 +510,7 @@ impl Screen<InnerHost> for DocumentPage {
             *entry,
         );
         v.doc.frame = document_frame;
-        Part::<InnerHost>::draw(&mut v, f, Rect::FULL);
+        Part::<InnerHost>::draw(&mut v, f, Rect::full());
     }
     fn render(&self) -> RenderStrategy {
         RenderStrategy::Page

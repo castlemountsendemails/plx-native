@@ -123,7 +123,7 @@ impl CardHarness for Harness {
     fn scale(&self, elem: u32) -> Option<f32> {
         self.screen.stack.view(&self.screen.page).scale_of(&self.cx(), &elem)
     }
-    fn focus_scale(&self) -> f32 { plx_ui::cards::GRID_STYLE.focus_scale }
+    fn focus_scale(&self) -> f32 { plx_ui::cards::grid_style().focus_scale }
     fn canon(&self) -> u64 { LogicalState::hash(&self.screen) }
     fn identity(&self, elem: u32) -> String {
         let c = self.store.view().current().unwrap();

@@ -426,7 +426,7 @@ where
         Some(Placed {
             rect: r,
             rest_rect: r,
-            clip: Rect::FULL,
+            clip: Rect::full(),
             index: Some(i as u32),
         })
     }
@@ -464,7 +464,7 @@ where
                     key: self.key::<H>(i),
                     rect: *r,
                     rest_rect: *r,
-                    clip: Rect::FULL,
+                    clip: Rect::full(),
                     hover: Hover::Focus,
                     activate: Activate::Press,
                 },

@@ -42,7 +42,7 @@ fn screen(n: usize) -> WatchlistScreen {
 /// own advances at CAPTION.
 #[test]
 fn every_state_sentence_fits_the_focus_caption_in_every_language() {
-    let budget = (2.0 * plx_ui::cards::GRID_STYLE.w + 2.0 * plx_ui::cards::GRID_STYLE.gap) * HEADROOM;
+    let budget = (2.0 * plx_ui::cards::grid_style().w + 2.0 * plx_ui::cards::grid_style().gap) * HEADROOM;
     let mut over = Vec::new();
     for language in LANGUAGES {
         let _guard = language_on_this_thread_for_test(language);
@@ -63,7 +63,7 @@ fn every_state_sentence_fits_the_focus_caption_in_every_language() {
 /// **The verdicts, the page title and the pill text fit their slots in every language.**
 #[test]
 fn the_verdicts_title_and_pill_fit_in_every_language() {
-    let column = plx_ui::consts::SAFE.w * HEADROOM;
+    let column = plx_ui::consts::safe().w * HEADROOM;
     let mut over = Vec::new();
     for language in LANGUAGES {
         let _guard = language_on_this_thread_for_test(language);
@@ -1040,7 +1040,7 @@ fn a_focused_row_below_the_first_rests_with_its_posters_at_244() {
     h.run(300);
     let y = at(&h, last * 6).y;
     assert!(y > first_row_y + 0.5, "the last row of the list sits lower than the line, the end clamps: {y}");
-    assert!(y + plx_ui::consts::CARD_H <= plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y + 0.5, "and it is whole above the foot margin: {y}");
+    assert!(y + plx_ui::consts::CARD_H <= plx_ui::consts::scr_h() - plx_ui::consts::MARGIN_Y + 0.5, "and it is whole above the foot margin: {y}");
     assert!(h.screen.scroll() < last as f32 * row_pitch(), "the end holds the scroll below the unclamped rest: {}", h.screen.scroll());
 }
 
@@ -1054,7 +1054,7 @@ fn a_scrolled_watchlist_draws_the_top_fade() {
     let paints = h.draw_paints();
     let fade = |p: &std::rc::Rc<plx_gfx::gfx::backdrop::Paint>| {
         let r = p.placed();
-        p.kind() == "rect" && r[0] == 0.0 && r[2] == plx_ui::consts::SCR_W && r[3] == top_fade::FADE_STEP && r[1] < top_fade::FADE_H
+        p.kind() == "rect" && r[0] == 0.0 && r[2] == plx_ui::consts::scr_w() && r[3] == top_fade::FADE_STEP && r[1] < top_fade::FADE_H
     };
     assert_eq!(paints.iter().filter(|p| fade(p)).count(), (top_fade::FADE_H / top_fade::FADE_STEP) as usize,
         "the tucked page's top fade, its strips down to FADE_H: {} paints", paints.len());

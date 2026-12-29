@@ -671,7 +671,7 @@ fn turning_an_unencrypted_connection_on_asks_the_shared_question_first() {
     let mut groups = Vec::new();
     Focusable::<InnerHost>::groups(&root, &cx(None), &mut groups);
     assert_eq!(groups.iter().map(|g| g.id).collect::<Vec<_>>(), [ALERT_GROUP], "the question traps focus");
-    let from = Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None };
+    let from = Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None };
     assert_eq!(Focusable::<InnerHost>::seat(&root, ALERT_GROUP, from, &cx(None)).elem, super::super::registry::ALERT,
         "seated on Not now");
 

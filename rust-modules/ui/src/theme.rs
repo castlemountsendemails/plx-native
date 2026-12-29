@@ -195,7 +195,7 @@ pub mod layout {
     /// content still grows the panel up to `ui::table::MENU_MAX_W`.
     pub const PLAYER_MENU_MIN_W: f32 = 440.0;
     /// Bottom edge of an in-player popover: ~28px above the transport buttons, at 1080p.
-    pub const PLAYER_MENU_BOTTOM: f32 = crate::consts::SCR_H - 316.0;
+    pub fn player_menu_bottom() -> f32 { crate::consts::scr_h() - 316.0 }
 }
 
 /// The **logo presence ladder** — how big a clearLogo is DRAWN. The third size axis of the design
@@ -1056,7 +1056,7 @@ pub const OVERLAY_FOCUS_PILL: [f32; 4] = with_a(WHITE, 0.14);
 /// The shared top tab bar's **TRACK** — the recessed near-black capsule the tab pills sit in, and
 /// the one thing that owns their legibility over bright hero art (inside it a plain segment can stay
 /// bare [`TEXT_TERTIARY`] text, and the wedge above deliberately stops short of it: see
-/// `widgets::HERO_BASE_SCRIM_Y0`). Dark-material weight — light enough to keep a hint of the
+/// `widgets::hero_base_scrim_y0()`). Dark-material weight — light enough to keep a hint of the
 /// artwork, dark enough that tertiary ink holds over near-white art — and a GRADIENT: this top stop
 /// plus [`TAB_TRACK_BOT`].
 ///

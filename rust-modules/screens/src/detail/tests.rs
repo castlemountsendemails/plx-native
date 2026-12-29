@@ -3949,7 +3949,7 @@ fn no_shelf_card_stop_overlaps_the_hero_season_episode_or_about_stops() {
     focuses.extend(keyed.iter().map(|s| Some(s[0])));
     focuses.push(season::elem(0).and_then(|e| screen.engine_key(e)));
     focuses.push(Some(hero::ELEM_PLAY));
-    let screen_rect = plx_ui::Rect::FULL;
+    let screen_rect = plx_ui::Rect::full();
     let (mut cards_seen, mut others_seen) = ([0usize; 4], 0usize);
     for step_at in 0..=((last / 120.0).ceil() as i32) {
         let scroll = (step_at as f32 * 120.0).min(last);
@@ -4864,7 +4864,7 @@ fn related_pending_cells(screen: &DetailScreen, measure: &plx_ui::fixture::Fixtu
     let (_, frame) = plx_ui::placeholder::capture_declared(|| {
         let mut f = DrawFrame::new(&context, plx_ui::Painter::root());
         let p = f.painter;
-        let at = SectionFrame::new(600.0, Rect::FULL);
+        let at = SectionFrame::new(600.0, Rect::full());
         screen.related.draw(&mut f, p, &screen.cards(cards::Which::Related, d), at);
     });
     frame.entries.iter().filter(|e| e.reason == plx_ui::placeholder::Reason::CardSkeleton && e.key.is_empty()).count()

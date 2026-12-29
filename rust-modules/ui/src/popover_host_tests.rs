@@ -246,7 +246,7 @@ fn the_glass_leaves_every_header_opener_as_a_ramp_on_open_and_on_close() {
 /// the safe frame only ever pulls a panel back, never off the opener's edge otherwise.
 #[test]
 fn a_panel_hangs_from_its_openers_outer_edge() {
-    let keep = crate::consts::SAFE;
+    let keep = crate::consts::safe();
     let right = crate::Rect::new(1589.0, 146.0, 204.0, 60.0);
     let left = crate::Rect::new(120.0, 146.0, 230.0, 60.0);
     assert_eq!(crate::popover::hang_x(right, 316.0, keep) + 316.0, right.x + right.w, "right control: right edges flush");
@@ -262,7 +262,7 @@ fn the_default_popover_keeps_the_shared_fade_and_slide() {
     let _g = plx_base::testlock::serial();
     let mut pop = crate::popover::Popover::new();
     assert_eq!(pop.open_style(), crate::popover::OpenStyle::Appear);
-    assert!(pop.morph_frame(None, crate::Rect::FULL, RAD).is_none());
+    assert!(pop.morph_frame(None, crate::Rect::full(), RAD).is_none());
     pop.open();
     pop.update(1.0 / 60.0);
     let mut reference = crate::Spring::at(0.0);
@@ -440,7 +440,7 @@ fn morph_rows_are_clipped_to_the_surface_and_wait_for_the_glass() {
         let mut drew = false;
         pop.morph_rows(root, panel, RAD, |p| {
             drew = true;
-            if p.clip_rect() == Rect::FULL {
+            if p.clip_rect() == Rect::full() {
                 // The morph has settled (a visual-arrival test, within 0.1% of rest): untouched rows.
                 assert!((f.rect.w - panel.w).abs() < 1.0 && (f.rows_scale - 1.0).abs() < 0.01, "only a settled morph is unclipped: {f:?}");
                 assert_eq!(ClipScope::current(), None);
@@ -483,7 +483,7 @@ fn morph_rows_are_clipped_to_the_surface_and_wait_for_the_glass() {
     plain.open();
     plain.update(1.0 / 60.0);
     plain.morph_rows(root, panel, RAD, |p| {
-        assert_eq!(p.clip_rect(), Rect::FULL);
+        assert_eq!(p.clip_rect(), Rect::full());
         assert_eq!(p.place(row), row);
     });
     plain.close();

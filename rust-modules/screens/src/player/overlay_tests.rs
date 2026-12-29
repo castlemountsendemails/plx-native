@@ -10,7 +10,7 @@
 //!
 //! **Restructure phase 12 (D2) moved who answers a direction and an OK.** Before this package the
 //! `Focusable` impl was a stub — one `Free` region of `len: 1` regardless of the panel, `place`
-//! answering `Rect::FULL` for any key — and `step`'s own `key` ladder moved every panel's cursor by
+//! answering `Rect::full()` for any key — and `step`'s own `key` ladder moved every panel's cursor by
 //! hand, swallowing every direction and OK itself (`Handled::Yes` unconditionally). The tests below
 //! marked **(D2 repro)** are the ones that were RED against that tree; the rest keep grading exactly
 //! what they always did, one behaviour the ENGINE now owns rather than this ladder.
@@ -443,7 +443,7 @@ fn groups_publishes_the_active_panels_real_row_count() {
     );
 }
 
-/// **(D2 repro)** `place(k, At::Drawn)` answers each row's OWN drawn rect, not one `Rect::FULL`
+/// **(D2 repro)** `place(k, At::Drawn)` answers each row's OWN drawn rect, not one `Rect::full()`
 /// for every key regardless of which — the hit map needs the real rect to resolve a click at all.
 #[test]
 fn place_answers_each_rows_own_rect_not_one_full_screen_stop() {
@@ -456,7 +456,7 @@ fn place_answers_each_rows_own_rect_not_one_full_screen_stop() {
         (second.rect.y, second.rect.h),
         "each row is its own rect, not the whole screen twice",
     );
-    let full = plx_ui::Rect::FULL;
+    let full = plx_ui::Rect::full();
     assert_ne!(
         (first.rect.x, first.rect.y, first.rect.w, first.rect.h),
         (full.x, full.y, full.w, full.h),
@@ -978,9 +978,9 @@ fn the_active_groups_seat_round_trips_through_group_of() {
         &page,
         groups[0].id,
         Placed {
-            rect: plx_ui::Rect::FULL,
-            rest_rect: plx_ui::Rect::FULL,
-            clip: plx_ui::Rect::FULL,
+            rect: plx_ui::Rect::full(),
+            rest_rect: plx_ui::Rect::full(),
+            clip: plx_ui::Rect::full(),
             index: None,
         },
         &cx(),

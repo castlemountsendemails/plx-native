@@ -297,7 +297,7 @@ fn assert_strip_hit_geometry(screen: &DetailScreen, elems: &[u32], measure: &plx
     let mut clipped = 0;
     let mut offscreen = 0;
     for (key, placed) in &placed {
-        let shown = placed.rect.intersect(placed.clip).intersect(Rect::FULL);
+        let shown = placed.rect.intersect(placed.clip).intersect(Rect::full());
         if shown.w > 0.0 && shown.h > 0.0 {
             visible += 1;
             if shown.w < placed.rect.w || shown.h < placed.rect.h {
@@ -323,7 +323,7 @@ fn assert_strip_hit_geometry(screen: &DetailScreen, elems: &[u32], measure: &plx
         let gap = right.x - (left.x + left.w);
         if gap > 0.0 {
             let point = (left.x + left.w + gap * 0.5, left.cy());
-            if Rect::FULL.contains(point.0, point.1) {
+            if Rect::full().contains(point.0, point.1) {
                 let resolved = hit.resolve(
                     Some(pair[0].0.entry),
                     PointerKind::Click,

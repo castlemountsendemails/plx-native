@@ -192,7 +192,7 @@ mod tests {
     fn a_cast_label_moves_off_screen_with_its_tile_and_keeps_its_own_width() {
         let measure = LabelMeasure;
         let budget = SLOT - theme::space::SM;
-        let scr_w = plx_ui::consts::SCR_W;
+        let scr_w = plx_ui::consts::scr_w();
         for cx in [-40.0, 60.0, scr_w - 60.0, scr_w + 40.0, 2300.0 + scr_w - 60.0] {
             let at = label_frame(cx, 100.0, pop_drop(RowStyle::CAST.focus_scale), &measure);
             assert_eq!(at.x, cx - budget * 0.5, "the label rides its tile at {cx}");
@@ -207,7 +207,7 @@ mod tests {
     #[test]
     fn a_combined_crew_caption_is_one_role_line_resting_and_glides_whole_when_focused() {
         let _serial = plx_base::testlock::serial();
-        let safe = plx_ui::consts::SAFE;
+        let safe = plx_ui::consts::safe();
         for preference in plx_platform::i18n::SHIPPED {
             let locale = plx_platform::i18n::LocaleContext::resolve(preference, None, None, None, None);
             let caption = plx_platform::i18n::msg::browse_crew_director_writer_in(&locale);

@@ -153,7 +153,7 @@ impl Backdrop {
 
     fn draw(&self, p: Painter) {
         if !self.wash.is_flat(theme::SURFACE_APP, AmbientWash::FLAT_EPS) {
-            self.wash.draw_ground(p, Rect::FULL, None, None);
+            self.wash.draw_ground(p, Rect::full(), None, None);
         }
     }
 }
@@ -980,7 +980,7 @@ impl HomeScreen {
     /// Where the shelf's tiles are drawn: the top of the tile (screen space), clipped under the top bar.
     fn section(shelf: &Shelf) -> SectionFrame {
         SectionFrame::new(shelf.base_y() + CARD_DY,
-            Rect::new(0.0, plx_ui::widgets::TOP_BAR_BOTTOM, SCR_W, SCR_H - plx_ui::widgets::TOP_BAR_BOTTOM))
+            Rect::new(0.0, plx_ui::widgets::TOP_BAR_BOTTOM, scr_w(), scr_h() - plx_ui::widgets::TOP_BAR_BOTTOM))
     }
 
     /// The cards `shelf`'s landing is fading out, in the order it names them.
@@ -1012,7 +1012,7 @@ impl HomeScreen {
                     key: FocusKey { entry: self.entry, elem: ACTION_ELEM },
                     rect,
                     rest_rect: rect,
-                    clip: Rect::FULL,
+                    clip: Rect::full(),
                     hover: Hover::Focus,
                     activate: Activate::Press,
                 },
@@ -1083,7 +1083,7 @@ impl HomeScreen {
         let view = H::hubs(f.cx);
         let p = f.painter.alpha(f.page_alpha);
         let cut = plx_ui::widgets::TOP_BAR_BOTTOM;
-        let _clip = f.clip(p, Rect::new(0.0, cut, SCR_W, SCR_H - cut));
+        let _clip = f.clip(p, Rect::new(0.0, cut, scr_w(), scr_h() - cut));
         if let Some(shelf) = &self.shelf {
             shelf.redraw_focused(f, p, &self.cards(view), Self::section(shelf), Some(key));
         }
@@ -1183,7 +1183,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
                 extent: Rect::new(
                     MARGIN_X,
                     GRID_TOP_Y + CARD_DY,
-                    SCR_W - 2.0 * MARGIN_X,
+                    scr_w() - 2.0 * MARGIN_X,
                     CARD_H + band_h(),
                 ),
                 len: row.elems.len(),
@@ -1232,7 +1232,7 @@ impl<H: HomeLike> Focusable<H> for HomeScreen {
             Located::Action => {
                 // StatusOverlay's lone action has no focus pop or press scale by design.
                 let rect = self.action_rect(view, cx.measure)?;
-                Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some(0) })
+                Some(Placed { rect, rest_rect: rect, clip: Rect::full(), index: Some(0) })
             }
             Located::Item(col) => {
                 let shelf = self.shelf.as_ref()?;
@@ -1428,7 +1428,7 @@ impl<H: HomeLike> Machine<H> for HomeScreen {
                         // catalog order. Rest the reconciled item's shelf before first draw.
                         let count = row.elems.len();
                         let scroll = ui_cards::scroll_into_view(shelf.scroll(), col, count,
-                            CARD_W, GAP, SCR_W - 2.0 * MARGIN_X);
+                            CARD_W, GAP, scr_w() - 2.0 * MARGIN_X);
                         shelf.restore_scroll(scroll, count);
                     }
                     self.layout_shelf();
@@ -1605,7 +1605,7 @@ fn status_overlay<'a>(view: HubsView<'_>, plaintext: &'a OfferWatch, clock: &Clo
     // Home's hub failure carries no typed cause of its own — it is the same untyped "can't reach
     // the server" verdict as the Library's own, so the two share the glyph rather than one
     // inventing a cause the other doesn't have.
-    let mut overlay = StatusOverlay::new(Rect::FULL, caption, kind).page(plx_ui::icons::Icon::ServerBadgeMinus);
+    let mut overlay = StatusOverlay::new(Rect::full(), caption, kind).page(plx_ui::icons::Icon::ServerBadgeMinus);
     let mut action = action;
     if kind == StatusKind::Failed {
         if let (Some(verdict), Some(reason)) = (plaintext.verdict(), plaintext.reason()) {

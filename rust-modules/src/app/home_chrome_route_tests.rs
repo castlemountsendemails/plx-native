@@ -25,7 +25,7 @@ const SETTINGS: [(&str, bool, Details, f32); 3] = [
 
 /// The band at the top of the page, the full width of the screen.
 fn chrome_band() -> Rect {
-    Rect::new(0.0, TOP_BAR_Y - TAB_TRACK_PAD, plx_ui::consts::SCR_W, TOP_BAR_BOTTOM - (TOP_BAR_Y - TAB_TRACK_PAD))
+    Rect::new(0.0, TOP_BAR_Y - TAB_TRACK_PAD, plx_ui::consts::scr_w(), TOP_BAR_BOTTOM - (TOP_BAR_Y - TAB_TRACK_PAD))
 }
 
 /// The left end of that band, over the headings' own left edge.

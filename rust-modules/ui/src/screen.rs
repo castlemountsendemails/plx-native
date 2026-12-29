@@ -1076,7 +1076,7 @@ mod draw_frame_tests {
         let cx = cx(&m, &store);
         let mut f = DrawFrame::new(&cx, Painter::root());
         let p = f.painter.translate(100.0, 50.0).scaled(1.1);
-        f.stop(p, stop(Rect::new(0.0, 0.0, 100.0, 100.0), Rect::FULL));
+        f.stop(p, stop(Rect::new(0.0, 0.0, 100.0, 100.0), Rect::full()));
         let s = &f.stops()[0];
         let want = Rect::new(100.0, 50.0, 100.0, 100.0).scaled(1.1);
         assert_eq!((s.rect.x, s.rect.y, s.rect.w, s.rect.h), (want.x, want.y, want.w, want.h));
@@ -1098,7 +1098,7 @@ mod draw_frame_tests {
         let cx = cx(&m, &store);
         let record = |painter: Painter| {
             let mut f = DrawFrame::new(&cx, painter);
-            f.stop(painter, stop(Rect::new(0.0, 0.0, 100.0, 100.0), Rect::FULL));
+            f.stop(painter, stop(Rect::new(0.0, 0.0, 100.0, 100.0), Rect::full()));
             (f.records_stops(), f.stops().len())
         };
         let sources = std::rc::Rc::new(std::cell::RefCell::new(backdrop::Sources::default()));
@@ -1239,7 +1239,7 @@ mod composed_owner_tests {
         }
         fn neighbour(&self, _: FocusKey<u32>, _: Dir, _: &Cx<'_, FixtureHost>) -> Step<u32> { Step::Edge }
         fn place(&self, k: &u32, _: &Cx<'_, FixtureHost>, _: At) -> Option<Placed> {
-            self.placed.contains(k).then_some(Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None })
+            self.placed.contains(k).then_some(Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None })
         }
         fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, FixtureHost>) -> FocusKey<u32> {
             FocusKey { elem: self.repaired, ..want }
@@ -1253,7 +1253,7 @@ mod composed_owner_tests {
     struct Pair([RepairPart; 2]);
     impl Composed<FixtureHost> for Pair {
         fn layout(&self, _: &Cx<'_, FixtureHost>) -> Vec<(PartId, Rect)> {
-            vec![(PartId(0), Rect::FULL), (PartId(1), Rect::FULL)]
+            vec![(PartId(0), Rect::full()), (PartId(1), Rect::full())]
         }
         fn part(&self, id: PartId) -> &dyn Part<FixtureHost> { &self.0[id.0 as usize] }
         fn part_mut(&mut self, id: PartId) -> &mut dyn Part<FixtureHost> { &mut self.0[id.0 as usize] }

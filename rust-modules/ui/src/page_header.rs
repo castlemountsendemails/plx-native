@@ -10,7 +10,7 @@
 //! [`HEIGHT`] (56) tall at [`TOP`] (148). The right cluster's BUDGET is sized ONCE from its widest
 //! case (`widest`), so a read-out leading it never moves when a value changes; the
 //! items inside the cluster are placed by what they DRAW, one [`GAP`] apart (a read-out: at least
-//! [`READOUT_GAP`]), right-anchored at [`TEXT_X1`].
+//! [`READOUT_GAP`]), right-anchored at [`text_x1`].
 //!
 //! **A breadcrumb is a configuration of the row, not a second widget.** With
 //! [`PageHeaderSpec::crumb`] set, the left side is the root link (focusable, no plate of its own),
@@ -44,8 +44,10 @@ use super::{icons::{self, Icon}, theme, Painter, Rect};
 
 /// Left text edge of the first item.
 pub const TEXT_X0: f32 = 96.0;
+/// From the page's right edge to the right text edge of the last right-cluster item.
+const TEXT_RIGHT: f32 = 149.0;
 /// Right text edge of the last right-cluster item.
-pub const TEXT_X1: f32 = 1771.0;
+pub fn text_x1() -> f32 { super::consts::scr_w() - TEXT_RIGHT }
 /// How far a plate stands out past its text on each side (a focus pill: that and [`PILL_FOCUS_OUTSET`]).
 pub const OVERHANG: f32 = 20.0;
 /// Top of the header row, and its height.
@@ -231,10 +233,10 @@ impl PageHeader {
 
     pub fn spec(&self) -> &PageHeaderSpec { &self.spec }
 
-    /// Place every item. `width` is the page width (1920): the right cluster ends at
-    /// [`TEXT_X1`] scaled to it (a different width moves the right edge by the same amount).
+    /// Place every item. `width` is the page width: the right cluster ends
+    /// [`TEXT_RIGHT`] short of it.
     pub fn layout(&self, width: f32, measure: &dyn Measure) -> HeaderLayout {
-        let x1 = TEXT_X1 + (width - 1920.0);
+        let x1 = width - TEXT_RIGHT;
         let cluster_x0 = x1 - self.cluster_w;
         let mut items = Vec::new();
         let mut glyph = None;
@@ -846,7 +848,7 @@ impl HeaderFocus<'_> {
             edge: [EdgeRule::Geometric, EdgeRule::Geometric, EdgeRule::Stop, EdgeRule::Stop],
             // The row's plates, so a move from the content below ranks it by x.
             extent: Rect::new(TEXT_X0 - OVERHANG, self.layout.top() - self.scroll.1,
-                TEXT_X1 - TEXT_X0 + 2.0 * OVERHANG, HEIGHT),
+                text_x1() - TEXT_X0 + 2.0 * OVERHANG, HEIGHT),
             len: self.stops.len(),
             elem: ElemKind::Control,
         })

@@ -458,7 +458,7 @@ mod tests {
             let pitch = rail_pitch(n);
             assert_eq!((x, max), (1844.0, 0.0), "{n} letters: the whole alphabet stands, no scrolling");
             assert!((h - n as f32 * pitch).abs() < 0.01);
-            assert!(y + h + RAIL_CAP_PAD <= plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y + 0.01, "{n} letters end inside the bottom margin");
+            assert!(y + h + RAIL_CAP_PAD <= plx_ui::consts::scr_h() - plx_ui::consts::MARGIN_Y + 0.01, "{n} letters end inside the bottom margin");
             assert!((RAIL_MIN_PITCH..=RAIL_PITCH).contains(&pitch));
         }
         assert_eq!(rail_pitch(27), 32.0, "# and A to Z keep the full 32 pitch");

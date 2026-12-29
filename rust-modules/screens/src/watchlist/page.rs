@@ -142,11 +142,11 @@ pub const GRID_TOP: f32 = plx_ui::page_header::GRID_TOP;
 /// Six columns of 250 posters from the row's text edge, 285 apart: the gap that puts the last
 /// column's right edge on the row's right text edge.
 const COLS: usize = 6;
-const GRID_GAP: f32 = (header::GRID_RIGHT - MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0);
+fn grid_gap() -> f32 { (header::grid_right() - MARGIN_X - COLS as f32 * CARD_W) / (COLS as f32 - 1.0) }
 
 /// The grid's cards: the shared home poster, at the Library's gap.
 fn grid_style() -> plx_ui::cards::RowStyle {
-    plx_ui::cards::RowStyle { gap: GRID_GAP, ..plx_ui::cards::RowStyle::HOME }
+    plx_ui::cards::RowStyle { gap: grid_gap(), ..plx_ui::cards::RowStyle::HOME }
 }
 
 /// The grid's spec: top, columns. Its rows REST, as the Library's do: a focused row below the first
@@ -628,7 +628,7 @@ impl<H: ContentLike> StackPage<H> for Page {
             .then(|| unreachable_overlay().action_frame_measured(cx.measure))
             .flatten();
         out.push(
-            SectionSpec::new(Sec::Status, Kind::Overlay { rect: retry.unwrap_or(Rect::FULL), focusable: retry.is_some() }, STATUS_GROUP)
+            SectionSpec::new(Sec::Status, Kind::Overlay { rect: retry.unwrap_or(Rect::full()), focusable: retry.is_some() }, STATUS_GROUP)
                 .ranked(2),
         );
     }
@@ -738,7 +738,7 @@ impl<H: ContentLike> StackPage<H> for Page {
                     let on = f.focus.current.is_some_and(|key| key.entry == self.entry && key.elem == RETRY_ELEM);
                     unreachable_overlay().focused(on).draw_measured(&plx_ui::Env::inert(), p, f.measure);
                 }
-                Some(readout) => draw_readout(readout, p, Rect::FULL),
+                Some(readout) => draw_readout(readout, p, Rect::full()),
                 None => {}
             },
             Sec::Items => {}
@@ -1270,8 +1270,8 @@ impl WatchlistScreen {
         if tuck <= 0.0 {
             return;
         }
-        let ground = self.ground.sample(Rect::FULL, SCR_W * 0.5, 0.0);
-        plx_ui::top_fade::draw_top_fade(f.painter.alpha(f.page_alpha), SCR_W, ground, tuck);
+        let ground = self.ground.sample(Rect::full(), scr_w() * 0.5, 0.0);
+        plx_ui::top_fade::draw_top_fade(f.painter.alpha(f.page_alpha), scr_w(), ground, tuck);
     }
 
     /// Test support: register the stops the grid draws (`Grid::record_stops`).
@@ -1594,7 +1594,7 @@ impl<H: ContentLike> Screen<H> for WatchlistScreen {
         // resolved to the flat app surface (the read-outs) because this clear already painted it.
         plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
         let p = f.painter.alpha(f.page_alpha);
-        self.ground.draw(p, Rect::FULL);
+        self.ground.draw(p, Rect::full());
         self.stack.view(&self.page).paint(f);
         self.draw_chrome(f);
     }

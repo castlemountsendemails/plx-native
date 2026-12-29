@@ -687,19 +687,19 @@ fn the_panel_hangs_off_its_button_and_stays_on_screen() {
     assert!(r.y >= EDGE);
 
     // a button near the right edge pulls the panel back inside the keep-out
-    let right = Rect::new(SCR_W - 200.0, 300.0, 180.0, 60.0);
+    let right = Rect::new(scr_w() - 200.0, 300.0, 180.0, 60.0);
     let r = panel_at(right, 500.0, 224.0);
     assert!(
-        r.x + r.w <= SCR_W - EDGE_X + 0.01,
+        r.x + r.w <= scr_w() - EDGE_X + 0.01,
         "a panel must not run off the panel"
     );
     // …and a list taller than the screen is clamped rather than drawn past both edges
     let tall = panel_at(btn, 500.0, 4000.0);
-    assert!(tall.y >= EDGE && tall.y + tall.h <= SCR_H - EDGE + 0.01);
+    assert!(tall.y >= EDGE && tall.y + tall.h <= scr_h() - EDGE + 0.01);
 
     // Every one of those worst cases is inside the overscan frame — the keep-out is per AXIS
     // precisely so that the horizontal clamp is `MARGIN_X` and not the `space::XL` the vertical
-    // one uses. `ui::consts::SAFE` is the frame; this is that predicate on this panel's own
+    // one uses. `ui::consts::safe()` is the frame; this is that predicate on this panel's own
     // extremes, since a panel placed against an ANCHOR has no fixed rect a table could carry.
     for (what, p) in [
         ("under", r),

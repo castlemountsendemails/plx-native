@@ -223,7 +223,7 @@ fn panel_rect(table: &TableView, measure: &dyn plx_machine::machine::Measure) ->
     Rect::new(px, py, pw, ph)
 }
 
-/// The panel at its TALLEST, for the overscan audit ([`plx_ui::consts::SAFE`]) — the clamp
+/// The panel at its TALLEST, for the overscan audit ([`plx_ui::consts::safe()`]) — the clamp
 /// ceiling rather than a measured height, since the audit grades the widest state a surface can be
 /// in and the height comes from a `TableView` no host test can measure.
 #[cfg(any(test, feature = "test-support"))]

@@ -44,12 +44,11 @@ impl Rect {
     pub const fn new(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
-    pub const FULL: Rect = Rect {
-        x: 0.0,
-        y: 0.0,
-        w: 1920.0,
-        h: 1080.0,
-    };
+    /// The whole canvas, at its current size.
+    #[inline]
+    pub fn full() -> Self {
+        Self::new(0.0, 0.0, plx_base::surface::canvas_w(), plx_base::surface::canvas_h())
+    }
     #[inline]
     pub fn cx(&self) -> f32 {
         self.x + self.w * 0.5

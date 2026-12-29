@@ -351,7 +351,7 @@ impl<K: Copy + Eq + Hash> FocusEngine<K> {
                 let from = f.place(&cur.elem, cx, At::SpringTarget).unwrap_or(Placed {
                     rect: spec.extent,
                     rest_rect: spec.extent,
-                    clip: Rect::FULL,
+                    clip: Rect::full(),
                     index: None,
                 });
                 let key = self.seat_in(f, &groups, spec, from, Some(dir), cx);
@@ -479,7 +479,7 @@ fn head_of(extent: Rect) -> Placed {
     Placed {
         rect: r,
         rest_rect: r,
-        clip: Rect::FULL,
+        clip: Rect::full(),
         index: None,
     }
 }
@@ -724,7 +724,7 @@ pub mod tree {
             Some(Placed {
                 rect: target,
                 rest_rect: target,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some(i as u32),
             })
         }

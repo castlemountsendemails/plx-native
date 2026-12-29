@@ -313,10 +313,10 @@ pub(crate) mod tests {
         {
             let _walk = discover(sources.clone());
             let p = Painter::root();
-            p.rect(Rect::FULL, 0.0, [page, 0.3, 0.4, 1.0], [page, 0.3, 0.4, 1.0], 0.0);
+            p.rect(Rect::full(), 0.0, [page, 0.3, 0.4, 1.0], [page, 0.3, 0.4, 1.0], 0.0);
             {
                 let _dim = layer(Z::DIM, false);
-                field.draw(p, Rect::FULL, crate::underlay::Role::Dim { weight: theme::underlay::TINT }, alpha);
+                field.draw(p, Rect::full(), crate::underlay::Role::Dim { weight: theme::underlay::TINT }, alpha);
             }
             let _surface = layer(Z::surface(0), false);
             menu(p);

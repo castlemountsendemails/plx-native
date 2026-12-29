@@ -1,7 +1,7 @@
 //! Paint from the instance and its retained frame views. No live Search/roster/focus reads.
 use super::*;
 use crate::registry::tile_facts;
-use plx_ui::consts::{MARGIN_X, SCR_H};
+use plx_ui::consts::{MARGIN_X, scr_h};
 use plx_ui::label::{HAlign, Label, VAlign};
 use plx_ui::widgets::{Art, Button, StatusKind, StatusOverlay};
 use plx_ui::{theme, Env, Painter, View};
@@ -98,7 +98,7 @@ fn count_keys(shelves: &[plx_data::search::Shelf]) -> [Option<(Kind, usize)>; 5]
 pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>) {
     plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
     let p = f.painter.alpha(f.page_alpha);
-    screen.ground.draw(p, Rect::FULL);
+    screen.ground.draw(p, Rect::full());
     field(screen, f, p);
     let p = p.alpha(screen.fade.alpha());
     if !screen.real_query() {
@@ -112,7 +112,7 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
         if !plx_ui::on_axis(
             top,
             layout::block_h(row.kind, shelf.under_band()),
-            SCR_H,
+            scr_h(),
             0.0,
         ) {
             continue;
@@ -157,10 +157,10 @@ pub(super) fn draw<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '
 fn field<H: SearchLike>(screen: &SearchScreen, f: &mut DrawFrame<'_, '_, H>, p: Painter) {
     let data = &screen.render;
     let frame = Rect::new(
-        layout::FIELD.x,
-        layout::FIELD.y - screen.stack.scroll(),
-        layout::FIELD.w,
-        layout::FIELD.h,
+        layout::field().x,
+        layout::field().y - screen.stack.scroll(),
+        layout::field().w,
+        layout::field().h,
     );
     p.rect_rimmed_w(frame, FIELD_RAD, theme::FIELD_FILL, theme::FIELD_FILL, theme::FIELD_RULE, 0.0, FIELD_RULE_W);
     let rect = Rect::new(frame.x + FIELD_PAD, frame.y, frame.w - 2.0 * FIELD_PAD, frame.h);
@@ -677,9 +677,9 @@ mod tests {
         assert_eq!(up.y, layout::CONTENT_TOP);
         assert_eq!(down.y, layout::CONTENT_TOP);
         assert_eq!(down.h - up.h, layout::KEYBOARD_H);
-        assert!(up.y + up.h <= SCR_H - layout::KEYBOARD_H);
-        assert_eq!(down.y + down.h, SCR_H);
-        assert_eq!((up.x, up.w), (0.0, SCR_W));
+        assert!(up.y + up.h <= scr_h() - layout::KEYBOARD_H);
+        assert_eq!(down.y + down.h, scr_h());
+        assert_eq!((up.x, up.w), (0.0, scr_w()));
     }
 
     #[test]

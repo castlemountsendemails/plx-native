@@ -374,12 +374,12 @@ impl CatalogScreen {
                 let (tex, w, h) = plx_ui::widgets::resolve_tex_wh_on(
                     server.raw(),
                     art_url,
-                    plx_ui::consts::SCR_W as i32,
-                    plx_ui::consts::SCR_H as i32,
+                    plx_ui::consts::scr_w() as i32,
+                    plx_ui::consts::scr_h() as i32,
                     0,
                 );
                 if tex != 0 {
-                    p.tex_uv(tex, plx_gfx::gfx::UV_FULL, Rect::FULL.cover(w, h), 0.0, theme::TINT_WHITE);
+                    p.tex_uv(tex, plx_gfx::gfx::UV_FULL, Rect::full().cover(w, h), 0.0, theme::TINT_WHITE);
                 }
             }
         }
@@ -463,7 +463,7 @@ impl CatalogScreen {
                 key: self.key(),
                 rect,
                 rest_rect: rect,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 hover: Hover::Focus,
                 activate: Activate::Press,
             },
@@ -474,7 +474,7 @@ impl CatalogScreen {
     fn draw_verdict(&self, p: Painter, text: &str) {
         let (sz, bold, ink) = StatusOverlay::verdict_face(StatusKind::Failed);
         let Ok(text) = CString::new(text) else { return };
-        let band = Rect::new(0.0, StatusOverlay::FULL_ANCHOR_TOP, plx_ui::consts::SCR_W, sz as f32);
+        let band = Rect::new(0.0, StatusOverlay::FULL_ANCHOR_TOP, plx_ui::consts::scr_w(), sz as f32);
         let label = Label::new(text.as_ptr(), sz, ink).h(HAlign::Center).v(VAlign::CapTop);
         if bold { label.bold() } else { label }.draw(p, band);
     }
@@ -556,7 +556,7 @@ impl<H: ContentLike> Focusable<H> for CatalogScreen {
             seat: Seat::First,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Stop; 4],
-            extent: Rect::FULL,
+            extent: Rect::full(),
             len: 1,
             elem: ElemKind::Control,
         });
@@ -572,7 +572,7 @@ impl<H: ContentLike> Focusable<H> for CatalogScreen {
             return None;
         }
         let rect = self.pill_rect(cx.measure)?;
-        Some(Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some(0) })
+        Some(Placed { rect, rest_rect: rect, clip: Rect::full(), index: Some(0) })
     }
     fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
         if self.loaded() { self.key() } else { want }

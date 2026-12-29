@@ -47,7 +47,7 @@ fn every_library_kind_offers_the_header_controls_and_sort_filter_opens_its_menu(
         assert!(rect.x >= right);
         right = rect.x + rect.w;
     }
-    assert!(right < layout::GRID_RIGHT + plx_ui::page_header::OVERHANG);
+    assert!(right < layout::grid_right() + plx_ui::page_header::OVERHANG);
     let mut output = Vec::new();
     let mut present = plx_machine::present::Present::new();
     page.activate(SORTFILTER, false, &fixture.cx(Some(page.key(SORTFILTER))),

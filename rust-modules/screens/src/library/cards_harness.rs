@@ -409,7 +409,7 @@ mod pop_tests {
                 focus: FocusRead { current: h.focus, ..Default::default() }, owner: InputOwner::Entry(ENTRY) };
             let _discovery = plx_ui::frame::backdrop::discover(std::rc::Rc::new(std::cell::RefCell::new(Default::default())));
             let mut frame = plx_ui::screen::DrawFrame::new(&cx, plx_ui::Painter::root());
-            Part::<LibHost>::draw(&mut h.screen.pair.detail, &mut frame, Rect::FULL);
+            Part::<LibHost>::draw(&mut h.screen.pair.detail, &mut frame, Rect::full());
             OVERLAID.with(|seen| seen.borrow().iter().find(|(i, _)| *i == 3).map(|(_, s)| *s))
                 .expect("the focused tile reaches the renderer")
         };

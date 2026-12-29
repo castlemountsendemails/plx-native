@@ -52,7 +52,7 @@
 
 use std::borrow::Cow;
 
-use crate::consts::{K_SCROLL, SAFE};
+use crate::consts::{K_SCROLL, safe};
 use plx_machine::machine::Measure;
 use crate::popover::Popover;
 use crate::text_view::TextView;
@@ -132,10 +132,10 @@ pub fn layout_with(question_h: f32, body_h: f32, answers: Answers) -> Layout {
     let body_block = if body_h > 0.0 { BODY_GAP + body_h } else { 0.0 };
     let text_h = question_h + body_block;
     let fixed_h = PAD_TOP + QUESTION_GAP + StatusOverlay::CTRL_H + PAD_BOTTOM;
-    let overflow = text_h + fixed_h > SAFE.h;
-    let viewport_h = text_h.min(SAFE.h - fixed_h);
+    let overflow = text_h + fixed_h > safe().h;
+    let viewport_h = text_h.min(safe().h - fixed_h);
     let h = fixed_h + viewport_h;
-    let panel = Rect::new((Rect::FULL.w - PANEL_W) * 0.5, (Rect::FULL.h - h) * 0.5, PANEL_W, h);
+    let panel = Rect::new((Rect::full().w - PANEL_W) * 0.5, (Rect::full().h - h) * 0.5, PANEL_W, h);
     let row_w = BUTTON_W * 2.0 + BUTTON_GAP;
     let x = panel.cx() - row_w * 0.5;
     let by = panel.y + PAD_TOP + viewport_h + QUESTION_GAP;
@@ -504,7 +504,7 @@ mod tests {
         assert_eq!((cancel.x, cancel.y, cancel.w, cancel.h), (l.cancel.x, l.cancel.y, l.cancel.w, l.cancel.h));
         assert_eq!(cancel.w, destructive.w);
         assert!(l.body.y + l.body.h < cancel.y);
-        assert!(l.panel.y >= SAFE.y && l.panel.y + l.panel.h <= SAFE.y + SAFE.h);
+        assert!(l.panel.y >= safe().y && l.panel.y + l.panel.h <= safe().y + safe().h);
     }
 
     #[test]
@@ -517,9 +517,9 @@ mod tests {
         ], Answers::Two);
         let l = alert.measured(&measure);
         assert!(l.scroll_max > 0.0);
-        assert_eq!(l.panel.h, SAFE.h);
+        assert_eq!(l.panel.h, safe().h);
         assert!(l.cancel.y >= l.text_viewport.y + l.text_viewport.h);
-        assert!(l.cancel.y + l.cancel.h <= SAFE.y + SAFE.h);
+        assert!(l.cancel.y + l.cancel.h <= safe().y + safe().h);
         assert_eq!(l.cancel.w, l.destructive.w);
         assert_ne!(alert.scroll_by(&measure, 1), 0);
         alert.scroll_by(&measure, i32::MAX);
@@ -572,7 +572,7 @@ mod tests {
         let frames = alert.frames(&measure);
         assert_eq!(frames.1.w, 0.0);
         assert_eq!(frames.0.cx(), l.panel.cx());
-        assert_eq!(l.panel.h, SAFE.h);
+        assert_eq!(l.panel.h, safe().h);
         alert.scroll_by(&measure, i32::MAX);
         assert_eq!(f32::from_bits(alert.scroll_target_bits()), l.scroll_max);
         assert!(l.body.y + l.body.h - alert.scroll_target < l.text_viewport.y + l.text_viewport.h);
@@ -598,7 +598,7 @@ mod tests {
         // `plain.panel` to `plain.panel`, which is true of every layout ever written.
         let legacy_h = PAD_TOP + 40.0 + QUESTION_GAP + StatusOverlay::CTRL_H + PAD_BOTTOM;
         assert_eq!(plain.panel.h, legacy_h);
-        assert_eq!(plain.panel.y, (Rect::FULL.h - legacy_h) * 0.5);
+        assert_eq!(plain.panel.y, (Rect::full().h - legacy_h) * 0.5);
         assert_eq!(plain.question.y, plain.panel.y + PAD_TOP);
         assert_eq!(plain.question.h, 40.0);
         assert_eq!(plain.cancel.y, plain.panel.y + PAD_TOP + 40.0 + QUESTION_GAP);

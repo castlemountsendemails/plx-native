@@ -602,15 +602,15 @@ fn build_season(rk: &str, mark: PosterMark, face: Option<&watchlist::Face>) -> I
 /// out), which is what makes the placement rules host-testable.
 fn panel_at(a: Rect, content_w: f32, content_h: f32) -> Rect {
     let width = content_w.clamp(MENU_MIN_W, MENU_MAX_W);
-    let h = content_h.clamp(120.0, SCR_H - 2.0 * EDGE); // same floor the profile popover uses
+    let h = content_h.clamp(120.0, scr_h() - 2.0 * EDGE); // same floor the profile popover uses
     let right = a.x + a.w + CARD_GAP;
-    let x = if right + width <= SCR_W - EDGE_X {
+    let x = if right + width <= scr_w() - EDGE_X {
         right
     } else {
         a.x - CARD_GAP - width
     };
-    let x = x.clamp(EDGE_X, (SCR_W - EDGE_X - width).max(EDGE_X));
-    let y = a.y.clamp(EDGE, (SCR_H - EDGE - h).max(EDGE));
+    let x = x.clamp(EDGE_X, (scr_w() - EDGE_X - width).max(EDGE_X));
+    let y = a.y.clamp(EDGE, (scr_h() - EDGE - h).max(EDGE));
     Rect::new(x, y, width, h)
 }
 
@@ -622,8 +622,8 @@ fn panel_at(a: Rect, content_w: f32, content_h: f32) -> Rect {
 /// argument the legacy `present` made for resolving it before it stored `OPENER`.
 pub fn fallback_anchor() -> Rect {
     Rect::new(
-        (SCR_W - CARD_W) * 0.5 - MENU_MIN_W * 0.5,
-        (SCR_H - CARD_H) * 0.5,
+        (scr_w() - CARD_W) * 0.5 - MENU_MIN_W * 0.5,
+        (scr_h() - CARD_H) * 0.5,
         CARD_W,
         CARD_H,
     )
@@ -1896,8 +1896,8 @@ mod tests {
             if preference == Preference::Be {
                 assert!(width > MENU_MIN_W, "the failing Belarusian menu must exercise growth");
             }
-            for x in [MARGIN_X, (SCR_W - CARD_W) * 0.5, SCR_W - MARGIN_X - CARD_W] {
-                let anchor = Rect::new(x, SCR_H - 120.0, CARD_W, CARD_H);
+            for x in [MARGIN_X, (scr_w() - CARD_W) * 0.5, scr_w() - MARGIN_X - CARD_W] {
+                let anchor = Rect::new(x, scr_h() - 120.0, CARD_W, CARD_H);
                 let frame = panel_at(anchor, width, table.measured_height());
                 assert!(plx_ui::consts::inside_safe(frame));
                 assert!(frame.x >= anchor.x + anchor.w || frame.x + frame.w <= anchor.x,
@@ -1923,10 +1923,10 @@ mod tests {
         );
         // a card at the right edge: it flips LEFT rather than running off screen — and lands clear
         // of the card it belongs to, which is the whole point of anchoring beside it
-        let a = Rect::new(SCR_W - 300.0, 300.0, CARD_W, CARD_H);
+        let a = Rect::new(scr_w() - 300.0, 300.0, CARD_W, CARD_H);
         let r = panel_at(a, MENU_MIN_W, h);
         assert!(
-            r.x + r.w <= SCR_W - EDGE + 0.5,
+            r.x + r.w <= scr_w() - EDGE + 0.5,
             "panel ran off the right edge: x={} w={}",
             r.x,
             r.w
@@ -1940,9 +1940,9 @@ mod tests {
         );
         assert!(r.x >= EDGE - 0.5);
         // a card near the bottom keeps the whole panel on screen
-        let low = panel_at(Rect::new(MARGIN_X, SCR_H - 120.0, CARD_W, CARD_H), MENU_MIN_W, h);
+        let low = panel_at(Rect::new(MARGIN_X, scr_h() - 120.0, CARD_W, CARD_H), MENU_MIN_W, h);
         assert!(
-            low.y + low.h <= SCR_H - EDGE + 0.5,
+            low.y + low.h <= scr_h() - EDGE + 0.5,
             "panel ran off the bottom: y={} h={}",
             low.y,
             low.h
@@ -2146,7 +2146,7 @@ mod tests {
         let seat = <ItemMenuScreen as Focusable<HostFixture>>::seat(
             &s,
             GroupId(1),
-            Placed { rect: Rect::FULL, rest_rect: Rect::FULL, clip: Rect::FULL, index: None },
+            Placed { rect: Rect::full(), rest_rect: Rect::full(), clip: Rect::full(), index: None },
             &cx,
         );
         assert_eq!(seat.elem, delete_confirm::CANCEL);

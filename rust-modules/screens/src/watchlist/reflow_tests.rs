@@ -22,7 +22,7 @@ fn visible(h: &Harness) -> Vec<(String, [i32; 4], i32)> {
         .screen
         .drawn_probe(h.focus.map(|k| k.elem))
         .into_iter()
-        .filter(|d| d.alpha > 0.001 && d.rect.y < plx_ui::consts::SCR_H)
+        .filter(|d| d.alpha > 0.001 && d.rect.y < plx_ui::consts::scr_h())
         .map(|d| (d.guid, rect_key(d.rect), (d.alpha * 1000.0).round() as i32))
         .collect();
     v.sort();

@@ -8,7 +8,7 @@ use plx_media::player::{
     video_geometry::Viewport,
 };
 use plx_ui::{
-    consts::{SCR_H, SCR_W},
+    consts::{scr_h, scr_w},
     Painter, Rect,
 };
 use std::sync::Arc;
@@ -67,7 +67,7 @@ impl AssSubtitles {
         let clock = clock.saturating_sub(plx_media::player::subtitle_offset_ms());
         let (viewport, (coded_w, coded_h)) = frame_geometry(
             source.origin,
-            plx_media::player::video_viewport(SCR_W as i32, SCR_H as i32),
+            plx_media::player::video_viewport(scr_w() as i32, scr_h() as i32),
             plx_media::player::video_raster(),
         );
         if self.viewport != viewport {
@@ -205,7 +205,7 @@ fn frame_geometry(
     coded: (i32, i32),
 ) -> (Viewport, (i32, i32)) {
     if origin.is_text() {
-        let (w, h) = (text_style::SCR_W as i32, text_style::SCR_H as i32);
+        let (w, h) = (text_style::scr_w() as i32, text_style::scr_h() as i32);
         (Viewport { x: 0, y: 0, width: w, height: h }, (w, h))
     } else {
         (video, coded)
@@ -243,7 +243,7 @@ fn lift_dys(
         for (dy, &(y, h)) in dys.iter_mut().zip(regions) {
             if (y + h) as f32 >= band {
                 *dy = -1.0;
-                merged |= (y as f32) < text_style::SCR_H / 2.0;
+                merged |= (y as f32) < text_style::scr_h() / 2.0;
             }
         }
         if merged {

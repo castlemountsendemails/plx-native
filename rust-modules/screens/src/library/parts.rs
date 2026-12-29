@@ -14,7 +14,7 @@ use crate::registry::{merged_ranges, row_neighbourhood, tile_facts, LibraryIdent
 use plx_ui::caption_policy::CaptionPolicy;
 use plx_ui::cards as ui_cards;
 use plx_ui::cards::{CardSource, Grid, GridSpec, Tile};
-use plx_ui::consts::{MARGIN_X, SCR_H};
+use plx_ui::consts::{MARGIN_X, scr_h};
 use plx_ui::frame::Budget;
 use plx_machine::machine::{Cx, Effects, EntryId, FocusKey, GroupId, Host, Measure, ScreenEvent};
 use plx_ui::screen::{
@@ -25,7 +25,7 @@ use plx_ui::widgets::Art;
 use plx_ui::{Painter, Rect};
 
 use super::identity::KeyRegistry;
-use super::layout::{GridBand, Layout, CONTENT_TOP, GRID_RIGHT, MAX_GRID_BANDS};
+use super::layout::{GridBand, Layout, CONTENT_TOP, grid_right, MAX_GRID_BANDS};
 
 pub(super) const GRID_GROUP: GroupId = GroupId(0x4c49_4201);
 pub(super) const RAIL_GROUP: GroupId = GroupId(0x4c49_4202);
@@ -478,7 +478,7 @@ impl GridPart {
 
 /// The content panel the grid's stops are clipped to.
 fn grid_clip() -> Rect {
-    Rect::new(MARGIN_X - 32.0, CONTENT_TOP, GRID_RIGHT - MARGIN_X + 32.0, SCR_H - CONTENT_TOP)
+    Rect::new(MARGIN_X - 32.0, CONTENT_TOP, grid_right() - MARGIN_X + 32.0, scr_h() - CONTENT_TOP)
 }
 
 #[cfg(test)]
@@ -570,7 +570,7 @@ impl<H: LibraryLike> Focusable<H> for GridPart {
             seat: Seat::Remembered,
             reachable: AxisMask::BOTH,
             edge: [EdgeRule::Geometric; 4],
-            extent: Rect::new(MARGIN_X, self.target_layout.row_y(0, self.scroll_target), GRID_RIGHT - MARGIN_X, self.target_layout.card_h()),
+            extent: Rect::new(MARGIN_X, self.target_layout.row_y(0, self.scroll_target), grid_right() - MARGIN_X, self.target_layout.card_h()),
             len: self.total,
             elem: ElemKind::Card,
         });

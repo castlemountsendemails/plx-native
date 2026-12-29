@@ -334,7 +334,7 @@ impl<'a> LinkedHeading<'a> {
                 key,
                 rect,
                 rest_rect: rect,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 hover: Hover::Focus,
                 activate: Activate::Direct,
             },

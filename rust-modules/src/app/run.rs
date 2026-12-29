@@ -557,6 +557,7 @@ unsafe fn present_and_swap(
         plx_gfx::text::begin_frame();
         // A finished underlay-field reduction is read HERE, before framebuffer 0 holds anything
         // of this frame — a read between the page and the surfaces splits its render pass.
+        plx_gfx::gfx::sync_canvas();
         plx_gfx::gfx::field_frame_begin();
         let (_vx, _vy, _vw, _vh) = draw(app, fr);
         app.instr.mark(plx_base::diag::heartbeat::Phase::Draw); // draw
@@ -867,6 +868,13 @@ unsafe fn ingest_sdl_event_with_window(app: &mut App, fr: &mut Frame,
     }
     if (0x103..=0x106).contains(&et) {
         app.rec.input(super::recorder::enc_lifecycle(et));
+    }
+    // A window event: on Android the surface may have a new size, and every snapshot is at the old one.
+    #[cfg(target_os = "android")]
+    if et == 0x200 && plx_base::surface::refresh(app.win) {
+        plx_ui::popover::host::invalidate();
+        plx_ui::popover::host::blur_invalidate();
+        app.glass.sources.borrow_mut().clear();
     }
     if et == SDL_QUIT {
         app.running = false;
@@ -2688,7 +2696,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
             // surface drawn by the synthetic dial.
             app.glass.prepare_dial(fr.now);
             // The authored canvas, scaled UNIFORMLY into the drawable and centred. The shaders
-            // divide every coordinate by `u_screen` (which stays 1920x1080), so this one call
+            // divide every coordinate by `u_screen` (the canvas size), so this one call
             // is the entire logical->physical mapping — nothing else in the renderer knows the
             // drawable size. At 1:1 unless a webOS 1-3 owner picks a smaller Interface resolution (or the debug drawable trigger asks for one); on any 16:9 surface a
             // plain scale with zero letterbox (1080p->4K is exactly 2x); and on an unexpected
@@ -2889,7 +2897,7 @@ pub(crate) unsafe fn draw(app: &mut App, fr: &mut Frame) -> (i32, i32, i32, i32)
                             };
                             plx_gfx::gfx::draw_number(
                                 app.fps_shown,
-                                SCR_W as f32 - 70.0,
+                                plx_ui::consts::scr_w() - 70.0,
                                 64.0,
                                 46.0,
                                 fps_col.as_ptr(),
@@ -4014,7 +4022,7 @@ mod lifecycle_regression_tests {
         let key = FocusKey { elem: plx_appkit::player_hud::ELEM_SCRUB,
             ..app.pages.focus().expect("the player has a scrub seat") };
         let rect = plx_appkit::player_hud::scrub_hit_rect();
-        app.pages.input.hit.fill(vec![Stop { key, rect, rest_rect: rect, clip: Rect::FULL,
+        app.pages.input.hit.fill(vec![Stop { key, rect, rest_rect: rect, clip: Rect::full(),
             hover: Hover::Ignore, activate: Activate::Direct }]);
         app.pages.input.hit.swap();
         plx_media::player::SHARED.duration_ns.store(100_000_000_000, Ordering::Relaxed);
@@ -4094,7 +4102,7 @@ mod lifecycle_regression_tests {
         super::super::bridge::show_page(&mut app.pages,AppArg::Settings(plx_screens::family::SettingsPage::Root));
         frame(&mut app,0);
         let key=app.pages.focus().unwrap();
-        app.pages.input.hit.fill(vec![Stop {key,rect:Rect::FULL,rest_rect:Rect::FULL,clip:Rect::FULL,
+        app.pages.input.hit.fill(vec![Stop {key,rect:Rect::full(),rest_rect:Rect::full(),clip:Rect::full(),
             hover:Hover::Focus,activate:Activate::Press}]);
         app.pages.input.hit.swap();
         let initial=super::super::bootstrap::Initial::synthetic_home(1,32517,Some("root".into())).unwrap();
@@ -4953,9 +4961,9 @@ mod lifecycle_regression_tests {
                     use plx_machine::machine::{EntryId, FocusKey};
                     // `top_at` reads only the rect, so any entry will do.
                     let key = FocusKey { entry: EntryId(0), elem: plx_appkit::player_hud::ELEM_SCRUB };
-                    let rect = Rect::FULL;
+                    let rect = Rect::full();
                     rig.app.pages.input.hit.fill(vec![Stop {
-                        key, rect, rest_rect: rect, clip: Rect::FULL,
+                        key, rect, rest_rect: rect, clip: Rect::full(),
                         hover: Hover::Ignore, activate: Activate::Direct,
                     }]);
                     rig.app.pages.input.hit.swap();

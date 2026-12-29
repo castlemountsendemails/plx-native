@@ -64,7 +64,7 @@ pub const HEADER_TOP: f32 = page_header::TOP;
 /// row's top (244), as the Library's.
 pub const BLOCK_H: f32 = page_header::BLOCK_H;
 /// The grid's right edge: the row's right text edge.
-pub const GRID_RIGHT: f32 = page_header::TEXT_X1;
+pub fn grid_right() -> f32 { page_header::text_x1() }
 
 /// The row laid out: the ui's [`HeaderRow`] (its one stop is the Sort & Filter control) and which
 /// laid-out item that is.
@@ -94,7 +94,7 @@ impl Row {
             ..Default::default()
         });
         let page = PageHeader::new(PageHeaderSpec { left, right, ..Default::default() }, &[], measure);
-        let layout = page.layout(plx_ui::consts::SCR_W, measure);
+        let layout = page.layout(plx_ui::consts::scr_w(), measure);
         let sort = layout.items.iter().position(|it| matches!(it.slot, Slot::Right(_)) && it.focusable)
             .unwrap_or(layout.items.len().saturating_sub(1));
         Self { row: HeaderRow::new(page, layout, vec![(super::page::PILL_ELEM, sort)]), sort }
@@ -118,7 +118,7 @@ impl Row {
 
     /// The row as one focus group (`id`), for the page's declaration of its header section.
     pub fn focus(&self, entry: plx_machine::machine::EntryId, id: plx_machine::machine::GroupId) -> HeaderFocus<'_> {
-        self.row.focus(entry, id, (0.0, 0.0), Rect::FULL)
+        self.row.focus(entry, id, (0.0, 0.0), Rect::full())
     }
 
     /// The title's box (its text and the room a plate would take), in document space.

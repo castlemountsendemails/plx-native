@@ -68,7 +68,7 @@ fn scrolled_grid_admits_only_visible_art_and_never_rewarms_hidden_rows() {
                     std::rc::Rc::new(RefCell::new(Default::default())));
                 for _ in 0..12 {
                     let mut frame = DrawFrame::new(&cx, painter);
-                    page.pair.detail.draw(&mut frame, Rect::FULL);
+                    page.pair.detail.draw(&mut frame, Rect::full());
                 }
             }
             ART_REQUESTS.with(|calls| {
@@ -87,8 +87,8 @@ fn scrolled_grid_admits_only_visible_art_and_never_rewarms_hidden_rows() {
             // primitives away from GL, but both hidden-card paths still execute normally.
             assert!(!plx_gfx::gfx::blur_source_pass());
             for _ in 0..12 {
-                let mut frame = DrawFrame::new(&cx, painter.translate(2.0 * SCR_W, 0.0));
-                page.pair.detail.draw(&mut frame, Rect::FULL);
+                let mut frame = DrawFrame::new(&cx, painter.translate(2.0 * scr_w(), 0.0));
+                page.pair.detail.draw(&mut frame, Rect::full());
             }
             ART_REQUESTS.with(|calls| {
                 let calls = calls.borrow();
@@ -126,7 +126,7 @@ fn the_focused_card_asks_for_its_art_before_its_neighbours() {
                 let _discovery = plx_ui::frame::backdrop::discover(
                     std::rc::Rc::new(RefCell::new(Default::default())));
                 let mut frame = DrawFrame::new(&cx, painter);
-                page.pair.detail.draw(&mut frame, Rect::FULL);
+                page.pair.detail.draw(&mut frame, Rect::full());
             }
             let asked = ART_REQUESTS.with(|calls| calls.borrow().0.clone());
             let want = format!("{prefix}{seated}");

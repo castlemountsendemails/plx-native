@@ -601,7 +601,7 @@ fn seen(d: &Dispatcher<AppHost>) -> Vec<(String, [i32; 4], i32)> {
     let mut v: Vec<_> = page(d)
         .drawn_probe(d.focus().map(|k| k.elem))
         .into_iter()
-        .filter(|x| x.alpha > 0.001 && x.rect.y < plx_ui::consts::SCR_H)
+        .filter(|x| x.alpha > 0.001 && x.rect.y < plx_ui::consts::scr_h())
         .map(|x| {
             (x.guid, [x.rect.x, x.rect.y, x.rect.w, x.rect.h].map(|c| (c * 100.0).round() as i32), (x.alpha * 1000.0).round() as i32)
         })

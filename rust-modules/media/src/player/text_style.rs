@@ -10,9 +10,9 @@
 use plx_plex::plex::session::{SubtitlePosition, SubtitleSize};
 
 /// The logical canvas a text-origin subtitle frame is rendered into (`PlayResX/Y` of the header).
-/// `plx_base::surface::LOGICAL_*` is the one definition of the canvas; they are whole numbers.
-pub const SCR_W: f32 = plx_base::surface::LOGICAL_W;
-pub const SCR_H: f32 = plx_base::surface::LOGICAL_H;
+/// They are whole numbers.
+pub use plx_base::surface::canvas_w as scr_w;
+pub use plx_base::surface::canvas_h as scr_h;
 
 /// The caption's face in px at scale 1 (the default Medium size), before [`size_scale`].
 pub const CAPTION_FACE: f32 = 36.0;
@@ -24,13 +24,13 @@ pub const CAPTION_LINE_PITCH: f32 = 48.0;
 pub const CAPTION_WRAP_W: f32 = 760.0;
 
 /// The widest a caption line ever runs, at any size: three quarters of the screen.
-pub const CAPTION_MAX_W: f32 = SCR_W * 0.75;
+pub fn caption_max_w() -> f32 { scr_w() * 0.75 }
 
 /// The caption line count the block is bottom-anchored at; the Timing capsule's y is fixed by it.
 pub const CAPTION_ANCHOR_LINES: usize = 3;
 
 /// The gap between the bottom of the frame and the bottom of the bespoke caption block at the Low
-/// position (`SCR_H - SUB_BASE_Y`), and, symmetrically, the gap between the top of the frame and the
+/// position (`scr_h() - sub_base_y()`), and, symmetrically, the gap between the top of the frame and the
 /// top of the first line of a top-aligned cue ([`TOP_MARGIN_V`]). It is the geometry of the block
 /// the appkit draw places, which the Timing capsule is cleared against, so it is NOT the libass
 /// `MarginV` of the Low position: libass sets the same line on a different box ([`INK_TRIM`]).
@@ -42,7 +42,7 @@ pub const BOTTOM_GAP: f32 = 100.0;
 /// sat 3.56 / 3 / 2 / 2 px ABOVE today's at the four sizes (971 / 968 / 966 / 963 against
 /// 974.56 / 971 / 968 / 965 at Low), because the two layouts put the line on different boxes;
 /// shifting every size down by 3 px leaves each within 1. It costs 3 px of the clearance the HUD
-/// lift leaves under `SUB_CEIL_Y` (the lifted ink of "Hxg" ends about 2 px past it, today's "g"
+/// lift leaves under `sub_ceil_y()` (the lifted ink of "Hxg" ends about 2 px past it, today's "g"
 /// about 1).
 pub const INK_TRIM: f32 = 3.0;
 
@@ -50,30 +50,31 @@ pub const INK_TRIM: f32 = 3.0;
 /// draws at `line_top + 4`).
 pub const CAPTION_TEXT_INSET: f32 = 4.0;
 
-/// The top of the transport HUD's control row (`player_hud::BTN_Y`, which is this constant). A
+/// The top of the transport HUD's control row (`player_hud::btn_y()`, which is this constant). A
 /// text caption lifted with the HUD up must end above it, deep marks included (plan §2.4, as
-/// amended: the golden's criterion is this row, not `SUB_CEIL_Y`).
-pub const HUD_CONTROLS_TOP_Y: f32 = SCR_H - 288.0;
+/// amended: the golden's criterion is this row, not `sub_ceil_y()`).
+pub fn hud_controls_top_y() -> f32 { scr_h() - 288.0 }
 
 /// The `MarginV` of the top-aligned styles: independent of the Position setting.
 pub const TOP_MARGIN_V: f32 = BOTTOM_GAP;
 
 /// Where the caption block sits with the transport DOWN, and the ceiling it lifts to with the
 /// transport UP (clear of the scrubber, buttons and tabs), before the Position pick.
-pub const SUB_BASE_Y: f32 = SCR_H - BOTTOM_GAP;
-pub const SUB_CEIL_Y: f32 = SCR_H - 300.0;
+pub fn sub_base_y() -> f32 { scr_h() - BOTTOM_GAP }
+pub fn sub_ceil_y() -> f32 { scr_h() - CEIL_GAP }
+const CEIL_GAP: f32 = 300.0;
 
 /// The fixed distance a text caption moves up while the transport HUD is up: exactly today's
 /// motion at every Position and size (plan §2.4).
-pub const HUD_LIFT: f32 = SUB_BASE_Y - SUB_CEIL_Y;
+pub const HUD_LIFT: f32 = CEIL_GAP - BOTTOM_GAP;
 
-/// The Timing capsule's bottom y: [`SUB_BASE_Y`] cleared by the tallest caption block that stays
+/// The Timing capsule's bottom y: [`sub_base_y()`] cleared by the tallest caption block that stays
 /// bottom-anchored, so a three-line caption never overlaps the capsule.
-pub const CAPSULE_BOTTOM_Y: f32 = SUB_BASE_Y - CAPTION_ANCHOR_LINES as f32 * CAPTION_LINE_PITCH;
+pub fn capsule_bottom_y() -> f32 { sub_base_y() - CAPTION_ANCHOR_LINES as f32 * CAPTION_LINE_PITCH }
 
 /// The screen's bottom margin (`plx_ui::consts::MARGIN_Y`, which media cannot name): the lowest y
 /// a caption block may reach with the transport down.
-pub const CAPTION_FLOOR_Y: f32 = SCR_H - 54.0;
+pub fn caption_floor_y() -> f32 { scr_h() - 54.0 }
 
 /// libass sizes a face by its OS/2 win metrics, not by its em: for the shipped Inter Bold,
 /// `(usWinAscent 2269 + usWinDescent 660) / unitsPerEm 2048`. A style's `Fontsize` is therefore
@@ -111,13 +112,13 @@ pub fn position_lift(position: SubtitlePosition) -> f32 {
 
 /// The pixel width a caption line wraps at for the viewer's size `scale`.
 pub fn wrap_width(scale: f32) -> f32 {
-    (CAPTION_WRAP_W * scale).min(CAPTION_MAX_W)
+    (CAPTION_WRAP_W * scale).min(caption_max_w())
 }
 
 /// The left and right margin of the synthesized styles: the wrap width centred on the frame,
 /// rounded to the whole pixel an ASS margin is.
 pub fn side_margin(scale: f32) -> u32 {
-    ((SCR_W - wrap_width(scale)) / 2.0).round().max(0.0) as u32
+    ((scr_w() - wrap_width(scale)) / 2.0).round().max(0.0) as u32
 }
 
 /// The `MarginV` of the bottom-aligned styles: the gap under the last line ([`BOTTOM_GAP`] less
@@ -130,7 +131,7 @@ pub fn bottom_margin_v(position: SubtitlePosition) -> u32 {
 /// at `position`: `PlayResY - MarginV`, where libass puts it (plan §2.2). The screen's lift uses it
 /// to tell a bottom region from a top or middle one.
 pub fn bottom_anchor_y(position: SubtitlePosition) -> f32 {
-    SCR_H - bottom_margin_v(position) as f32
+    scr_h() - bottom_margin_v(position) as f32
 }
 
 /// The `Fontsize` of the synthesized styles at `scale`: today's em times the Inter win ratio.
@@ -190,8 +191,8 @@ pub struct TodayBaseline {
 
 /// Port of `player_hud::caption_geometry(hud_up)` for a given `scale` and `position`.
 pub fn today_baseline(position: SubtitlePosition, scale: f32, hud_up: bool) -> TodayBaseline {
-    let baseline = (if hud_up { SUB_CEIL_Y } else { SUB_BASE_Y }) - position_lift(position);
-    let floor = if hud_up { SUB_CEIL_Y } else { CAPTION_FLOOR_Y };
+    let baseline = (if hud_up { sub_ceil_y() } else { sub_base_y() }) - position_lift(position);
+    let floor = if hud_up { sub_ceil_y() } else { caption_floor_y() };
     TodayBaseline { scale, baseline, floor }
 }
 
@@ -291,8 +292,8 @@ mod tests {
         assert_eq!(scales, [0.78, 1.0, 1.25, 1.5, 1.8]);
         let lifts: Vec<f32> = SubtitlePosition::LADDER.iter().map(|p| position_lift(*p)).collect();
         assert_eq!(lifts, [0.0, 160.0, 320.0]);
-        assert_eq!((SUB_BASE_Y, SUB_CEIL_Y, HUD_LIFT), (980.0, 780.0, 200.0));
-        assert_eq!(CAPSULE_BOTTOM_Y, 836.0);
+        assert_eq!((sub_base_y(), sub_ceil_y(), HUD_LIFT), (980.0, 780.0, 200.0));
+        assert_eq!(capsule_bottom_y(), 836.0);
     }
 
     #[test]
@@ -303,11 +304,11 @@ mod tests {
         assert_eq!(side_margin(0.78), 664); // (1920 - 592.8) / 2 = 663.6
         for size in SubtitleSize::LADDER {
             let s = size_scale(size);
-            assert!(wrap_width(s) <= CAPTION_MAX_W);
-            assert!((2 * side_margin(s)) as f32 + wrap_width(s) - SCR_W < 1.0);
+            assert!(wrap_width(s) <= caption_max_w());
+            assert!((2 * side_margin(s)) as f32 + wrap_width(s) - scr_w() < 1.0);
         }
         // Past 1440 px the cap, not the scale, decides.
-        assert_eq!(wrap_width(3.0), CAPTION_MAX_W);
+        assert_eq!(wrap_width(3.0), caption_max_w());
         assert_eq!(side_margin(3.0), 240);
     }
 
@@ -317,7 +318,7 @@ mod tests {
         assert_eq!(bottom_margin_v(SubtitlePosition::Low), 97);
         assert_eq!(bottom_margin_v(SubtitlePosition::Middle), 257);
         assert_eq!(bottom_margin_v(SubtitlePosition::High), 417);
-        assert_eq!(bottom_anchor_y(SubtitlePosition::Low), SUB_BASE_Y + INK_TRIM);
+        assert_eq!(bottom_anchor_y(SubtitlePosition::Low), sub_base_y() + INK_TRIM);
         assert_eq!(bottom_anchor_y(SubtitlePosition::High), 663.0);
     }
 
@@ -348,11 +349,11 @@ mod tests {
 
     #[test]
     fn today_layout_anchors_at_three_lines() {
-        let lay = today_layout(1, 1.0, SUB_BASE_Y);
+        let lay = today_layout(1, 1.0, sub_base_y());
         assert_eq!((lay.face, lay.pitch, lay.top), (36, 48.0, 932.0));
-        assert_eq!(today_layout(3, 1.0, SUB_BASE_Y).top, CAPSULE_BOTTOM_Y);
-        assert_eq!(today_layout(6, 1.0, SUB_BASE_Y).top, CAPSULE_BOTTOM_Y, "taller blocks keep the 3-line top");
-        assert_eq!(today_layout(2, 1.5, SUB_BASE_Y).face, 54);
+        assert_eq!(today_layout(3, 1.0, sub_base_y()).top, capsule_bottom_y());
+        assert_eq!(today_layout(6, 1.0, sub_base_y()).top, capsule_bottom_y(), "taller blocks keep the 3-line top");
+        assert_eq!(today_layout(2, 1.5, sub_base_y()).face, 54);
     }
 
     #[test]

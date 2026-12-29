@@ -97,7 +97,7 @@ pub fn strip_x(i: usize) -> f32 {
 /// `scroll_into_view`: a season's last episodes do not scroll past its end.
 pub fn seat_scroll(i: usize, len: usize) -> f32 {
     let pitch = W + GAP;
-    let view_w = plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X;
+    let view_w = plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X;
     let end = (len as f32 * pitch - GAP - view_w).max(0.0);
     (i as f32 * pitch).min(end)
 }
@@ -175,7 +175,7 @@ pub fn block_h(d: &Detail, measure: &dyn plx_machine::machine::Measure) -> f32 {
 pub fn visible(scroll: f32, len: usize, lead: usize) -> std::ops::Range<usize> {
     let pitch = W + GAP;
     let first = ((scroll - plx_ui::consts::MARGIN_X - W) / pitch).floor().max(0.0) as usize;
-    let last = ((scroll + plx_ui::consts::SCR_W - plx_ui::consts::MARGIN_X) / pitch).ceil().max(0.0) as usize;
+    let last = ((scroll + plx_ui::consts::scr_w() - plx_ui::consts::MARGIN_X) / pitch).ceil().max(0.0) as usize;
     first.saturating_sub(lead).min(len)..(last + lead).min(len)
 }
 
@@ -326,7 +326,7 @@ pub fn draw(
     let cap_top = kicker_cap_top();
     for i in visible(scroll, d.episodes.len(), 0) {
         let x = strip_x(i);
-        if !on_axis(x - scroll, W, plx_ui::consts::SCR_W, 0.0) {
+        if !on_axis(x - scroll, W, plx_ui::consts::scr_w(), 0.0) {
             continue;
         }
         let Some(ep) = d.episodes.get(i) else {

@@ -109,7 +109,7 @@ const ITEMS_HEADING_Y: f32 = 447.0;
 const GRID_TOP: f32 = 520.0;
 /// C4a: the quiet read-outs' region, where the grid would be (`left:96; right:96; top:460;
 /// height:475`), its copy centred in it.
-const STATUS_FRAME: Rect = Rect { x: MARGIN_X, y: 460.0, w: SCR_W - 2.0 * MARGIN_X, h: 475.0 };
+fn status_frame() -> Rect { Rect { x: MARGIN_X, y: 460.0, w: scr_w() - 2.0 * MARGIN_X, h: 475.0 } }
 
 fn summary_view<'a>(summary: &'a str, measure: &'a dyn plx_machine::machine::Measure) -> TextView<'a> {
     TextView::new(summary, theme::size::BODY, theme::TEXT_READING)
@@ -550,7 +550,7 @@ impl Page {
         }
         if collection.status == CollectionStatus::Ready {
             ui_cards::draw_heading(p, plx_ui::fmt::collection_noun(collection.subtype.as_deref()), order_note(collection),
-                MARGIN_X, ITEMS_HEADING_Y + dy, SCR_W - 2.0 * MARGIN_X, measure);
+                MARGIN_X, ITEMS_HEADING_Y + dy, scr_w() - 2.0 * MARGIN_X, measure);
         }
         let title = measure.fit_line(name, TEXT_W, theme::size::DISPLAY, true);
         Label::new(title.as_ptr(), theme::size::DISPLAY, theme::TEXT_PRIMARY).bold()
@@ -847,7 +847,7 @@ impl CollectionScreen {
             elem: self.elem_at(collection, index).unwrap_or(HEADER_ELEM) }
     }
 
-    fn status_frame() -> Rect { STATUS_FRAME }
+    fn status_frame() -> Rect { status_frame() }
 
     /// The header text column's two anchors — the meta line's and the summary's cap tops — shared
     /// by [`Self::draw_header`] and [`Self::header_text_bottom`] so the read-out's glyph ceiling
@@ -884,11 +884,11 @@ impl CollectionScreen {
             // placeholder-exempt: builds the value only; counted where drawn (StatusOverlay::draw_geometry, Working)
             CollectionStatus::Loading => StatusOverlay::new(Self::status_frame(), plx_platform::i18n::msg::browse_collection_loading_c(), StatusKind::Working).phase(tick),
             CollectionStatus::Empty => StatusOverlay::new(Self::status_frame(), plx_platform::i18n::msg::browse_collection_empty_c(), StatusKind::Empty),
-            CollectionStatus::Unavailable => StatusOverlay::new(Rect::FULL, plx_platform::i18n::msg::browse_collection_unavailable_c(), StatusKind::Failed)
+            CollectionStatus::Unavailable => StatusOverlay::new(Rect::full(), plx_platform::i18n::msg::browse_collection_unavailable_c(), StatusKind::Failed)
                 .page(plx_ui::icons::Icon::PersonBadgeXmark)
                 .reason(plx_platform::i18n::msg::browse_collection_unavailable_reason_c()),
             CollectionStatus::Failed => {
-                let overlay = StatusOverlay::new(Rect::FULL, plx_platform::i18n::msg::browse_home_failed_c(), StatusKind::Failed)
+                let overlay = StatusOverlay::new(Rect::full(), plx_platform::i18n::msg::browse_home_failed_c(), StatusKind::Failed)
                     .page(plx_ui::icons::Icon::ServerBadgeMinus).action(plx_platform::i18n::msg::browse_action_retry_c());
                 match collection {
                     Some(c) => overlay.glyph_ceiling(Self::header_text_bottom(c, measure)),
@@ -1074,7 +1074,7 @@ impl<H: ContentLike + CollectionLike> Screen<H> for CollectionScreen {
     fn prepare(&mut self, _budget: &mut plx_ui::frame::Budget, _cx: &Cx<'_, H>) {}
     fn draw(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f.painter.alpha(f.page_alpha);
-        self.ground.draw(p, Rect::FULL);
+        self.ground.draw(p, Rect::full());
         self.stack.view(&self.page).paint(f);
     }
     fn render(&self) -> RenderStrategy { RenderStrategy::Page }
@@ -1329,7 +1329,7 @@ mod tests {
         let (store, mut screen) = seeded();
         let c = store.view().current().unwrap();
         let (a, b) = (screen.key_at(c, 0), screen.key_at(c, 1));
-        let full = plx_ui::cards::GRID_STYLE.focus_scale;
+        let full = plx_ui::cards::grid_style().focus_scale;
         // A landing adopts its first focus at full scale.
         tick_at(&mut screen, &store, Some(a), 16);
         assert_eq!(screen.scale_of(&store, Some(a), a), full, "a seated focus is adopted whole");
@@ -1354,7 +1354,7 @@ mod tests {
         let (store, mut screen) = seeded();
         let c = store.view().current().unwrap();
         let (a, b) = (screen.key_at(c, 0), screen.key_at(c, 1));
-        let full = plx_ui::cards::GRID_STYLE.focus_scale;
+        let full = plx_ui::cards::grid_style().focus_scale;
         let menu = plx_machine::machine::FocusKey { entry: EntryId(77), elem: 0 };
         tick_at(&mut screen, &store, Some(a), 0);
         step(&mut screen, ScreenEvent::FocusMoved { from: Some(a), to: b, by: By::Pointer }, &cx(store.view(), Some(b)));
@@ -1380,7 +1380,7 @@ mod tests {
         let (store, mut screen) = seeded();
         let c = store.view().current().unwrap();
         let (a, b) = (screen.key_at(c, 0), screen.key_at(c, 1));
-        let full = plx_ui::cards::GRID_STYLE.focus_scale;
+        let full = plx_ui::cards::grid_style().focus_scale;
         tick_at(&mut screen, &store, Some(a), 0);
         for n in 0..60 { tick_at(&mut screen, &store, Some(a), 16 + n * 16); }
         step(&mut screen, ScreenEvent::Cover, &cx(store.view(), Some(a)));
@@ -1519,7 +1519,7 @@ mod tests {
         let overlay = CollectionScreen::status_overlay(Some(c), 0, &FixtureMeasure);
         assert_eq!(overlay.kind, StatusKind::Failed);
         let f = overlay.frame;
-        assert_eq!((f.x, f.y, f.w, f.h), (0.0, 0.0, SCR_W, SCR_H));
+        assert_eq!((f.x, f.y, f.w, f.h), (0.0, 0.0, scr_w(), scr_h()));
         assert!(overlay.reason.is_some() && overlay.action.is_none());
     }
 
@@ -1586,7 +1586,7 @@ mod tests {
         assert!(band.y + band.h <= art.y && band.x >= art.x + art.w,
             "above the title and clear of the art: {band:?} / {art:?}");
         assert!(inside_safe(band), "the band is required content: {band:?}");
-        assert!(GRID_TOP + CARD_H + ui_cards::UNDER_LABEL_H <= SAFE.y + SAFE.h,
+        assert!(GRID_TOP + CARD_H + ui_cards::UNDER_LABEL_H <= safe().y + safe().h,
             "the Items row's focused caption ends inside the safe area");
         assert_eq!(Page::crumb_band(120.0).y, band.y - 120.0, "it scrolls away with the head");
     }
@@ -1882,14 +1882,14 @@ mod tests {
             // (TITLE bold) across the page's reading width.
             let empty = msg::browse_collection_empty();
             let w = m.width_str(empty, theme::size::BODY, false);
-            if w > STATUS_FRAME.w * HEADROOM { out.push(format!("{}: {empty:?} is {w:.0}px", language.tag())); }
+            if w > status_frame().w * HEADROOM { out.push(format!("{}: {empty:?} is {w:.0}px", language.tag())); }
             let verdict = msg::browse_collection_unavailable();
             let w = m.width_str(verdict, theme::size::TITLE, true);
-            if w > (SCR_W - 2.0 * MARGIN_X) * HEADROOM { out.push(format!("{}: {verdict:?} is {w:.0}px", language.tag())); }
+            if w > (scr_w() - 2.0 * MARGIN_X) * HEADROOM { out.push(format!("{}: {verdict:?} is {w:.0}px", language.tag())); }
             for subtype in [None, Some("movie"), Some("show")] {
                 let heading = format!("{} · {}", plx_ui::fmt::collection_noun(subtype), msg::browse_collection_order_release());
                 let w = m.width_str(&heading, theme::size::HEADLINE, true);
-                if w > (SCR_W - 2.0 * MARGIN_X) * HEADROOM { out.push(format!("{}: {heading:?} is {w:.0}px", language.tag())); }
+                if w > (scr_w() - 2.0 * MARGIN_X) * HEADROOM { out.push(format!("{}: {heading:?} is {w:.0}px", language.tag())); }
             }
         }
         assert!(out.is_empty(), "collection text the television would clip:\n  {}", out.join("\n  "));

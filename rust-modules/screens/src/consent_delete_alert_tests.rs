@@ -173,7 +173,7 @@ fn the_alert_index_mapping_is_pinned_through_a_real_press_commit() {
     let placed = Placed {
         rect: Rect::new(0.0, 0.0, 0.0, 0.0),
         rest_rect: Rect::new(0.0, 0.0, 0.0, 0.0),
-        clip: Rect::FULL,
+        clip: Rect::full(),
         index: None,
     };
     let seated = Focusable::<InnerHost>::seat(&page.view(), ALERT_GROUP, placed, &c);

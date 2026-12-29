@@ -66,7 +66,7 @@
 //! one track two ways on two screens — and `appfont.ttf` (Inter) covers Cyrillic in full.
 #[cfg_attr(not(test), allow(unused_imports))]
 use plx_data::metadata::{self, Detail, Stream};
-use plx_ui::consts::{SCR_H, SCR_W, SDLK_DOWN, SDLK_UP};
+use plx_ui::consts::{scr_h, scr_w, SDLK_DOWN, SDLK_UP};
 use plx_ui::icons::Icon;
 use plx_ui::label::{HAlign, Label, VAlign};
 use plx_ui::popover::Popover;
@@ -144,8 +144,8 @@ const BODY_TAIL: f32 = theme::space::LG;
 /// The panel's frame on screen.
 fn panel_rect() -> Rect {
     Rect::new(
-        (SCR_W - PANEL_W) * 0.5,
-        (SCR_H - PANEL_H) * 0.5,
+        (scr_w() - PANEL_W) * 0.5,
+        (scr_h() - PANEL_H) * 0.5,
         PANEL_W,
         PANEL_H,
     )
@@ -1768,8 +1768,8 @@ mod tests {
         // have to be re-typed every time the panel's height moves, which is how it would come to
         // pin a stale number instead of the property.
         assert_eq!((r.w, r.h), (PANEL_W, PANEL_H));
-        assert_eq!(r.x, (SCR_W - PANEL_W) * 0.5, "centred horizontally");
-        assert_eq!(r.y, (SCR_H - PANEL_H) * 0.5, "…and vertically");
+        assert_eq!(r.x, (scr_w() - PANEL_W) * 0.5, "centred horizontally");
+        assert_eq!(r.y, (scr_h() - PANEL_H) * 0.5, "…and vertically");
         assert_eq!(
             r.x, 340.0,
             "which for this width is still the design's own x"
@@ -1779,7 +1779,7 @@ mod tests {
             "clears --glass-edge-clear on the near sides"
         );
         assert!(
-            SCR_W - (r.x + r.w) >= 68.0 && SCR_H - (r.y + r.h) >= 68.0,
+            scr_w() - (r.x + r.w) >= 68.0 && scr_h() - (r.y + r.h) >= 68.0,
             "…and the far ones"
         );
         let b = body_rect();

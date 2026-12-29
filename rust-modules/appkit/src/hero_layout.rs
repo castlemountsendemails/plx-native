@@ -3,7 +3,7 @@
 //! second page lays its row out with the SAME constants instead of a copy.
 //!
 //! **What lives here.** Only decisions that name no screen and no control enum: the row's
-//! constants ([`CGAP`], [`CD`], [`PW`], [`FACTS_R`]), a pill's measured width ([`pill_w`]), the
+//! constants ([`CGAP`], [`CD`], [`PW`], [`facts_r()`]), a pill's measured width ([`pill_w`]), the
 //! left-to-right accumulation of a row of known widths ([`row_rect`]), the disc-unfurl budget
 //! ([`disc_caps_with`]) and the date/runtime-or-extent line ([`meta_facts`]). Which controls a
 //! given page shows (`HeroCtl`, `HeroSet`) stays with that page and feeds these functions its
@@ -30,10 +30,10 @@ pub const CD: f32 = plx_ui::widgets::StatusOverlay::CTRL_H;
 
 /// The right edge the hero's controls and facts line may reach: the People column's left edge less
 /// one small gap.
-pub const FACTS_R: f32 = plx_ui::consts::SCR_W
+pub fn facts_r() -> f32 { plx_ui::consts::scr_w()
     - plx_ui::consts::MARGIN_X
     - plx_ui::detail_layout::PEOPLE_W
-    - theme::space::SM;
+    - theme::space::SM }
 
 /// Duplicated from `widgets::Button`'s own PRIVATE `BTN_ICON_RATIO`/`BTN_ICON_GAP` (1.15, 12.0):
 /// those two constants are `widgets.rs`-internal and this layer names only `ui/`'s public surface.
@@ -183,7 +183,7 @@ pub fn row_rect(widths: &[f32], i: usize, y: f32) -> Rect {
 /// `unfurl` its 0..1 open fraction.
 ///
 /// The widest verb must fit wholly before the People column as a single extra, and the last
-/// control of the trial layout must still sit at or before [`FACTS_R`], otherwise every disc
+/// control of the trial layout must still sit at or before [`facts_r()`], otherwise every disc
 /// remains a circle. Three discs can unfurl at once, so a pair-wide budget is not enough: two
 /// extras that each fit can still push the third across the People column.
 pub fn disc_caps_with(
@@ -191,7 +191,7 @@ pub fn disc_caps_with(
     label_w: [f32; 3],
     last_right: impl Fn([f32; 3]) -> f32,
 ) -> [f32; 3] {
-    let budget = CircleButton::label_budget(CD, FACTS_R - last_right([CD; 3]));
+    let budget = CircleButton::label_budget(CD, facts_r() - last_right([CD; 3]));
     if label_w.iter().copied().fold(0.0f32, f32::max) > budget {
         return [CD; 3];
     }
@@ -200,7 +200,7 @@ pub fn disc_caps_with(
         CircleButton::cap_w(CD, unfurl[1], label_w[1]),
         CircleButton::cap_w(CD, unfurl[2], label_w[2]),
     ];
-    if last_right(open) > FACTS_R + 0.01 {
+    if last_right(open) > facts_r() + 0.01 {
         return [CD; 3];
     }
     open

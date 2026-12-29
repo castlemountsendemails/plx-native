@@ -2762,7 +2762,7 @@ where
     }
 
     pub fn viewport() -> Rect {
-        Rect::FULL
+        Rect::full()
     }
 }
 
@@ -2886,8 +2886,8 @@ mod product_resolution_contract_tests {
             d.frame_with(&mut rig,Tick::default(),vec![],vec![],&mut tap,false);
             let owner=d.owner_entry().unwrap();
             tap.target=Some((owner.0,77,None));
-            d.input.hit.fill(vec![Stop {key:FocusKey{entry:owner,elem:88},rect:Rect::FULL,rest_rect:Rect::FULL,
-                clip:Rect::FULL,hover:super::super::screen::Hover::Focus,activate:Activate::Press}]);
+            d.input.hit.fill(vec![Stop {key:FocusKey{entry:owner,elem:88},rect:Rect::full(),rest_rect:Rect::full(),
+                clip:Rect::full(),hover:super::super::screen::Hover::Focus,activate:Activate::Press}]);
             d.input.hit.swap();
             d.frame_with(&mut rig,Tick::default(),vec![InputEvent{at:Tick::default(),source:plx_machine::machine::Source::Replay,
                 kind:InputKind::Pointer{x:10.0,y:10.0,hit:Some(77)}}],vec![],&mut tap,false);
@@ -3026,7 +3026,7 @@ mod edge_back_tests {
             (*key == 0).then_some(Placed {
                 rect: EXTENT,
                 rest_rect: EXTENT,
-                clip: Rect::FULL,
+                clip: Rect::full(),
                 index: Some(0),
             })
         }

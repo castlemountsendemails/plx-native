@@ -136,7 +136,7 @@ const _: () = assert!(NCLASS + NPART <= u32::BITS as usize);
 mod imp {
     use super::{CardPart, CardPath, Class, NAMES, NCLASS, NPATH, PART_NAMES, PATH_NAMES};
     use plx_base::eventlog::log;
-    use plx_base::surface::{LOGICAL_H as SCR_H, LOGICAL_W as SCR_W};
+    use plx_base::surface::{canvas_h as scr_h, canvas_w as scr_w};
     use std::cell::Cell;
 
     plx_base::tls! {
@@ -197,8 +197,8 @@ mod imp {
         let (mut x0, mut y0, mut x1, mut y1) = (
             x.max(0.0),
             y.max(0.0),
-            (x + w).min(SCR_W),
-            (y + h).min(SCR_H),
+            (x + w).min(scr_w()),
+            (y + h).min(scr_h()),
         );
         if let Some(cl) = CLIP.with(|f| f.get()) {
             x0 = x0.max(cl[0]);
@@ -361,7 +361,7 @@ mod imp {
         let path_px: [f64; NPATH] = PATH_PX.with(|f| std::array::from_fn(|i| f[i].replace(0.0)));
         let path_draws: [u32; NPATH] = PATH_DRAWS.with(|f| std::array::from_fn(|i| f[i].replace(0)));
         let frames = n.max(1) as f64;
-        let screen = (SCR_W * SCR_H) as f64;
+        let screen = (scr_w() * scr_h()) as f64;
         // `blur` writes reduced-resolution targets, so it is NOT part of the panel's overdraw
         // ratio; it is reported beside it rather than inside it.
         let panel: f64 = (0..NCLASS)

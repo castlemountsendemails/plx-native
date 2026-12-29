@@ -8,7 +8,7 @@
 //! tokens it grades against are still `ui::consts`'.
 
 use plx_ui::consts::{
-    inside_safe, CARD_DY, CARD_H, CARD_W, GRID_TOP_Y, MARGIN_X, MARGIN_Y, SAFE, SCR_H, TITLE_DY,
+    inside_safe, CARD_DY, CARD_H, CARD_W, GRID_TOP_Y, MARGIN_X, MARGIN_Y, safe, scr_h, TITLE_DY,
 };
 use plx_ui::Rect;
 
@@ -96,14 +96,14 @@ fn no_required_content_enters_the_safe_area_exclusion_zone() {
         "home focused card block, revealed",
         Rect::new(
             MARGIN_X,
-            SCR_H - MARGIN_Y - CARD_H - 96.0,
+            scr_h() - MARGIN_Y - CARD_H - 96.0,
             CARD_W,
             CARD_H + 96.0,
         ),
     ));
 
     // Search: the bare query line, and the scope line below it.
-    r.push(("search field", plx_screens::search::layout::FIELD));
+    r.push(("search field", plx_screens::search::layout::field()));
     r.push((
         "search first shelf heading",
         Rect::new(MARGIN_X, plx_screens::search::layout::CONTENT_TOP, 400.0, 40.0),
@@ -113,7 +113,7 @@ fn no_required_content_enters_the_safe_area_exclusion_zone() {
     r.push(("person portrait", Rect::new(MARGIN_X, 96.0, 320.0, 320.0)));
     r.push((
         "person shelf block, revealed",
-        Rect::new(MARGIN_X, SCR_H - MARGIN_Y - CARD_H, CARD_W, CARD_H),
+        Rect::new(MARGIN_X, scr_h() - MARGIN_Y - CARD_H, CARD_W, CARD_H),
     ));
 
     // Onboarding + login: both centre or hang off the same margin.
@@ -130,10 +130,10 @@ fn no_required_content_enters_the_safe_area_exclusion_zone() {
             rect.y,
             rect.w,
             rect.h,
-            SAFE.w,
-            SAFE.h,
-            SAFE.x,
-            SAFE.y,
+            safe().w,
+            safe().h,
+            safe().x,
+            safe().y,
         );
     }
 }

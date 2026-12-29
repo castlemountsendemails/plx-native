@@ -18,11 +18,11 @@ fn layers(mut visit: impl FnMut(Layer)) {
 pub(super) fn document_band_visible(p: plx_ui::Painter, y: f32, height: f32, pop: f32) -> bool {
     let pad = theme::CONTROL_CAST_FOCUS.iter()
         .map(|(dy, blur, _)| dy.abs() + blur).fold(0.0f32, f32::max) + 1.0;
-    let mut bounds = Rect::new(0.0, y, SCR_W, height)
+    let mut bounds = Rect::new(0.0, y, scr_w(), height)
         .scaled(pop.max(1.0) * p.scale().max(1.0)).inset(-pad);
     bounds.x += p.dx();
     bounds.y += p.dy();
-    let visible = bounds.intersect(Rect::FULL);
+    let visible = bounds.intersect(Rect::full());
     visible.w > 0.0 && visible.h > 0.0
         && (plx_ui::frame::backdrop::discovering()
             || !plx_gfx::gfx::culled(bounds.x, bounds.y, bounds.w, bounds.h))
@@ -45,7 +45,7 @@ mod layer_tests {
         assert!(super::document_band_visible(p, above, height, plx_ui::widgets::CTRL_FOCUS_SCALE),
             "the focused capsule's growth belongs in the paint envelope");
         assert!(super::document_band_visible(p.translate(0.0, 300.0), above, height, 1.0));
-        assert!(!super::document_band_visible(p, super::SCR_H + pad + 1.0, height, 1.0));
+        assert!(!super::document_band_visible(p, super::scr_h() + pad + 1.0, height, 1.0));
         assert!(!super::document_band_visible(p, -2000.0, plx_ui::page_header::HEIGHT, 1.0));
     }
 
@@ -90,7 +90,7 @@ impl LibraryScreen {
             plx_gfx::gfx::frame_clear(theme::CLEAR_RGB.0, theme::CLEAR_RGB.1, theme::CLEAR_RGB.2);
         });
         plx_ui::profile::phase("lb.ground", || {
-            self.ground.draw(f.painter.alpha(f.page_alpha), Rect::FULL);
+            self.ground.draw(f.painter.alpha(f.page_alpha), Rect::full());
         });
         let layout = self.pair.layout();
         let alpha = self.page_fade.alpha() * self.grid_fade.alpha();
@@ -112,8 +112,8 @@ impl LibraryScreen {
         // The page's own top edge once the chrome has tucked away (`scroll_chrome::Handoff`).
         let tuck = self.handoff.tuck();
         if tuck > 0.0 {
-            let ground = self.ground.sample(Rect::FULL, SCR_W * 0.5, 0.0);
-            plx_ui::top_fade::draw_top_fade(f.painter.alpha(f.page_alpha), SCR_W, ground, tuck);
+            let ground = self.ground.sample(Rect::full(), scr_w() * 0.5, 0.0);
+            plx_ui::top_fade::draw_top_fade(f.painter.alpha(f.page_alpha), scr_w(), ground, tuck);
         }
         // A standing note, never a target: over the page, records no stop and no hit rect.
         self.hold_hint.draw(f.painter.alpha(f.page_alpha), f.measure);
@@ -126,7 +126,7 @@ impl LibraryScreen {
         if self.readout == Readout::Loading {
             // Preserve the Library's standalone loading spinner, outside either content fade.
             plx_ui::placeholder::note(f.painter, plx_ui::placeholder::Reason::LibrarySpinner, "");
-            plx_ui::widgets::Spinner::new(SCR_W * 0.5, SCR_H * 0.52, 26.0)
+            plx_ui::widgets::Spinner::new(scr_w() * 0.5, scr_h() * 0.52, 26.0)
                 .phase(f.cx.tick.ms).draw(&env, f.painter.alpha(f.page_alpha));
         } else if self.readout != Readout::Grid {
             let (text, reason) = self.status_text(f.cx);
@@ -143,7 +143,7 @@ impl LibraryScreen {
     fn record_document_stops<H: LibraryLike>(&self, f: &mut DrawFrame<'_, '_, H>) {
         if !f.records_stops() { return; }
         for elem in self.header_elems() {
-            if self.header_rect(elem, At::Drawn).is_some_and(|rect| on_axis(rect.y, rect.h, SCR_H, 0.0)) {
+            if self.header_rect(elem, At::Drawn).is_some_and(|rect| on_axis(rect.y, rect.h, scr_h(), 0.0)) {
                 self.stop(elem, f);
             }
         }

@@ -33,6 +33,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.RelativeLayout;
 import android.widget.Toast;
@@ -67,6 +68,8 @@ public class PlxActivity extends SDLActivity {
     private static final Object sVideoLock = new Object();
     private static Surface sVideoSurface;
     private static SurfaceView sVideoView;
+    // The playing picture's {width, height}. UI thread only.
+    private static int[] sPicture;
     private static Context sContext;
     private BroadcastReceiver mHdmiPlug;
 
@@ -254,7 +257,6 @@ public class PlxActivity extends SDLActivity {
         }
     }
 
-    // The UI is drawn at 1920x1080 on every device; the display hardware scales it to the view.
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         SDLSurface surface = new CanvasSurface(context);
@@ -263,23 +265,37 @@ public class PlxActivity extends SDLActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         params.addRule(RelativeLayout.CENTER_IN_PARENT);
         surface.setLayoutParams(params);
-        surface.getHolder().setFixedSize(CanvasFit.WIDTH, CanvasFit.HEIGHT);
         surface.getHolder().setFormat(PixelFormat.TRANSLUCENT);
         surface.setZOrderMediaOverlay(true);
         return surface;
     }
 
-    // SDL's surface at the canvas's shape, as large as fits. SDL reads pointer positions as buffer
-    // pixels, so they are scaled from the view's size first.
+    // SDL's surface: a buffer of the canvas's size, scaled to the view by the display hardware. SDL
+    // reads pointer positions as buffer pixels, so they are scaled from the view's size first.
     private static final class CanvasSurface extends SDLSurface {
+        private int[] mCanvas = {CanvasFit.WIDTH, CanvasFit.HEIGHT};
+
         CanvasSurface(Context context) {
             super(context);
         }
 
         @Override
         protected void onMeasure(int widthSpec, int heightSpec) {
-            int[] size = CanvasFit.size(MeasureSpec.getSize(widthSpec), MeasureSpec.getSize(heightSpec));
+            int width = MeasureSpec.getSize(widthSpec);
+            int height = MeasureSpec.getSize(heightSpec);
+            if (width > 0 && height > 0) {
+                mCanvas = CanvasFit.canvas(width, height);
+            }
+            getHolder().setFixedSize(mCanvas[0], mCanvas[1]);
+            int[] size = CanvasFit.size(width, height);
             setMeasuredDimension(size[0], size[1]);
+        }
+
+        @Override
+        protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight);
+            Log.i(TAG, "canvas: " + mCanvas[0] + "x" + mCanvas[1] + " in a " + width + "x" + height + " view");
+            post(PlxActivity::fitVideo);
         }
 
         @Override
@@ -304,7 +320,7 @@ public class PlxActivity extends SDLActivity {
 
         // A copy: the parent still uses the event it passed in.
         private MotionEvent toCanvas(MotionEvent event) {
-            float[] scale = CanvasFit.touchScale(getWidth(), getHeight());
+            float[] scale = CanvasFit.touchScale(getWidth(), getHeight(), mCanvas[0], mCanvas[1]);
             Matrix matrix = new Matrix();
             matrix.setScale(scale[0], scale[1]);
             MotionEvent scaled = MotionEvent.obtain(event);
@@ -456,19 +472,26 @@ public class PlxActivity extends SDLActivity {
         final int w = width;
         final int h = height;
         if (video != null && w > 0 && h > 0) {
-            video.post(() -> fitVideo(video, w, h));
+            video.post(() -> {
+                sPicture = new int[] {w, h};
+                fitVideo();
+            });
         }
     }
 
-    private static void fitVideo(SurfaceView video, int width, int height) {
-        ViewGroup parent = (ViewGroup) video.getParent();
-        if (parent == null || parent.getWidth() == 0 || parent.getHeight() == 0) {
+    // Fits the picture inside the interface's view, so the two line up.
+    private static void fitVideo() {
+        SurfaceView video = sVideoView;
+        View canvas = mSurface;
+        if (video == null || sPicture == null || canvas == null || canvas.getWidth() == 0 || canvas.getHeight() == 0) {
             return;
         }
-        int w = parent.getWidth();
+        int width = sPicture[0];
+        int height = sPicture[1];
+        int w = canvas.getWidth();
         int h = (int) ((long) w * height / width);
-        if (h > parent.getHeight()) {
-            h = parent.getHeight();
+        if (h > canvas.getHeight()) {
+            h = canvas.getHeight();
             w = (int) ((long) h * width / height);
         }
         RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(w, h);

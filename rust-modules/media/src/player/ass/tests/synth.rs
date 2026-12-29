@@ -220,7 +220,7 @@ fn native_an8_cues_hang_from_the_top_margin_at_every_position() {
 fn native_an5_is_centred_and_ignores_the_position() {
     for size in SIZES {
         let scale = style(size, SubtitlePosition::Low).scale();
-        let want = text_style::SCR_H / 2.0 + (win_ascent_px(scale) - win_descent_px(scale)) / 2.0;
+        let want = text_style::scr_h() / 2.0 + (win_ascent_px(scale) - win_descent_px(scale)) / 2.0;
         for position in POSITIONS {
             let picks = style(size, position);
             for align in [4u8, 5, 6] {
@@ -229,7 +229,7 @@ fn native_an5_is_centred_and_ignores_the_position() {
             }
             let rects = text_frame(&picks, &[raw(5, "HOH")]);
             let (left, right) = fill_extent(&rects, 0, 1080);
-            near(&format!("an5 centre {size:?}"), (left + right) as f32 / 2.0, text_style::SCR_W / 2.0, 3.0);
+            near(&format!("an5 centre {size:?}"), (left + right) as f32 / 2.0, text_style::scr_w() / 2.0, 3.0);
         }
     }
 }
@@ -422,8 +422,8 @@ fn native_escapes_show_what_the_subtitle_says() {
 
 /// Plan §2.4 (amended by PR 5b): with the transport up, a text caption lifts by `HUD_LIFT`, and its
 /// deepest ink (Devanagari below-base signs, Arabic descenders, outline included) must still end
-/// above the HUD's control row, `HUD_CONTROLS_TOP_Y`. The plan's first wording, "entirely above
-/// `SUB_CEIL_Y`", cannot hold: at Low the anchor is 983 and `SUB_CEIL_Y` 780, so even Latin "Hxg"
+/// above the HUD's control row, `hud_controls_top_y()`. The plan's first wording, "entirely above
+/// `sub_ceil_y()`", cannot hold: at Low the anchor is 983 and `sub_ceil_y()` 780, so even Latin "Hxg"
 /// ends past it. The row is what the lift has to clear; the corpus ends 3 px above it at Low.
 #[test]
 #[ignore = "requires the pinned native host libass artifact and packaged fonts"]
@@ -442,9 +442,9 @@ fn native_hud_up_deep_marks_clear_the_transport_controls() {
                 let depth = ink_bottom(&text_frame(&picks, &[cue(text)]));
                 let lifted = depth as f32 - text_style::HUD_LIFT;
                 assert!(
-                    lifted <= text_style::HUD_CONTROLS_TOP_Y,
+                    lifted <= text_style::hud_controls_top_y(),
                     "{script} {size:?} {position:?}: lifted ink ends at {lifted}, controls start at {}",
-                    text_style::HUD_CONTROLS_TOP_Y
+                    text_style::hud_controls_top_y()
                 );
                 if position == SubtitlePosition::Low && size == SubtitleSize::ExtraLarge {
                     assert!(depth > latin, "{script}: no deeper than Latin \"Hxg\" ({depth} vs {latin})");

@@ -67,7 +67,7 @@ fn film_a_slow_page(lag: u64, frames: usize) -> Vec<u32> {
             // The host has no GL: `declared` runs the real draw as a discovery walk, in which every
             // primitive declares itself and the placeholder counter sees what a frame would.
             placeholder::declared(|| {
-                plx_ui::widgets::StatusOverlay::new(plx_ui::Rect::FULL, c"Loading", plx_ui::widgets::StatusKind::Working)
+                plx_ui::widgets::StatusOverlay::new(plx_ui::Rect::full(), c"Loading", plx_ui::widgets::StatusKind::Working)
                     .draw_measured(&plx_ui::Env::inert(), plx_ui::Painter::root(), &plx_ui::fixture::FixtureMeasure);
             });
         }

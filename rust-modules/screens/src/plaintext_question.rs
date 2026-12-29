@@ -285,7 +285,7 @@ impl PlaintextAlert {
         self.frames
             .get()
             .map(|(cancel, affirm)| if elem == self.affirm { affirm } else { cancel })
-            .unwrap_or(Rect::FULL)
+            .unwrap_or(Rect::full())
     }
 
     /// `Focusable::groups`: while open, the answers are the ONLY group — push it and return
@@ -332,7 +332,7 @@ impl PlaintextAlert {
         }
         Some(self.owns(key).then(|| {
             let rect = self.rect(key);
-            Placed { rect, rest_rect: rect, clip: Rect::FULL, index: Some((key == self.affirm) as u32) }
+            Placed { rect, rest_rect: rect, clip: Rect::full(), index: Some((key == self.affirm) as u32) }
         }))
     }
 
@@ -374,7 +374,7 @@ impl PlaintextAlert {
                         key: self.key(entry, elem),
                         rect,
                         rest_rect: rect,
-                        clip: Rect::FULL,
+                        clip: Rect::full(),
                         hover: Hover::Focus,
                         activate: Activate::Press,
                     },

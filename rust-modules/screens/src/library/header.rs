@@ -214,7 +214,7 @@ impl LibraryScreen {
         let (right, widest) = self.header_right(cx);
         let measure = cx.measure;
         let page = PageHeader::new(PageHeaderSpec { right, ..Default::default() }, &widest, measure);
-        let mut layout = page.layout(SCR_W, measure);
+        let mut layout = page.layout(scr_w(), measure);
         // The controls sit centred between the nav and the grid (the board's row top
         // is y 158, ten under a named row's 148).
         for it in &mut layout.items {
@@ -252,7 +252,7 @@ impl LibraryScreen {
         let spec = super::collections_page::header_spec(&library, self.kind, declared, &self.sort_value(cx));
         self.collections_sort = super::collections_page::sort_visible(declared);
         let page = PageHeader::new(spec, &[], cx.measure);
-        let layout = page.layout(SCR_W, cx.measure);
+        let layout = page.layout(scr_w(), cx.measure);
         self.header_row(page, layout)
     }
 

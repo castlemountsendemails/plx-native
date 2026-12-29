@@ -49,7 +49,7 @@ pub struct StripMember<K> {
 
 impl<K> StripMember<K> {
     pub fn new(elem: K, rect: Rect) -> Self {
-        Self { elem, drawn: rect, target: rect, clip: Rect::FULL, side: false }
+        Self { elem, drawn: rect, target: rect, clip: Rect::full(), side: false }
     }
 }
 

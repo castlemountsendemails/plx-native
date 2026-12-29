@@ -681,7 +681,7 @@ impl FilmographyScreen {
     fn draw_content<H: ContentLike>(&mut self, f: &mut DrawFrame<'_, '_, H>) {
         let p = f
             .painter
-            .translate((1.0 - f.page_alpha) * SCR_W, 0.0)
+            .translate((1.0 - f.page_alpha) * scr_w(), 0.0)
             .alpha(f.page_alpha);
         self.ground.draw_host(p);
         self.ground_ready = opaque_ground_ready(f.page_alpha);
@@ -704,7 +704,7 @@ impl FilmographyScreen {
             p.clip(Rect::new(
                 layout.content.x,
                 clip_top,
-                SCR_W - layout.content.x,
+                scr_w() - layout.content.x,
                 clip_h,
             ));
             // Capsules and pills through ONE scroll offset (issue 14): the capsules used to be
@@ -773,7 +773,7 @@ impl FilmographyScreen {
         if !f.records_stops() {
             return;
         }
-        let clip = Rect::new(layout.content.x, 0.0, SCR_W - layout.content.x, SCR_H);
+        let clip = Rect::new(layout.content.x, 0.0, scr_w() - layout.content.x, scr_h());
         for (i, rect) in self.pill_rects(f.measure).into_iter().enumerate() {
             f.stop(
                 p,
@@ -886,7 +886,7 @@ impl<H: ContentLike + PersonLike> Focusable<H> for FilmographyScreen {
                 Some(Placed {
                     rect,
                     rest_rect: rect,
-                    clip: Rect::new(layout.content.x, 0.0, SCR_W - layout.content.x, SCR_H),
+                    clip: Rect::new(layout.content.x, 0.0, scr_w() - layout.content.x, scr_h()),
                     index: Some(i as u32),
                 })
             }

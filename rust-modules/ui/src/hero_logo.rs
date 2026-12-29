@@ -16,7 +16,7 @@
 //! out of the band as pure paint. That is what keeps a bottom-anchored hero column from lurching the
 //! moment a texture lands, and what keeps two items with different logo aspects level through a hero
 //! flip. It also means a hero logo now paints ABOVE the hero scrim's knee
-//! (`widgets::HERO_SCRIM_KNEE`) — up to y≈260 on home — where the wedge is still feathering in; the
+//! (`widgets::hero_scrim_knee()`) — up to y≈260 on home — where the wedge is still feathering in; the
 //! clearance that matters there is the top chrome's (`widgets::TOP_BAR_BOTTOM`), asserted in
 //! `home.rs`'s `the_home_hero_logo_never_reaches_the_top_bar`.
 //!
@@ -403,7 +403,7 @@ mod tests {
         );
     }
 
-    /// The compact title is centred on the panel — identical to the `SCR_W * 0.5` anchor the old
+    /// The compact title is centred on the panel — identical to the `scr_w() * 0.5` anchor the old
     /// hand-placed draw used, now derived from the band instead.
     #[test]
     fn place_centers_the_compact_title_on_the_panel() {

@@ -86,7 +86,7 @@ use std::convert::Infallible;
 use plx_data::metadata::AltCopy;
 use plx_plex::plex::ServerId;
 use crate::registry::{AppLike, AppMsg, ContentArg, PageMemory};
-use plx_ui::consts::{SCR_H, SCR_W};
+use plx_ui::consts::{scr_h, scr_w};
 use plx_ui::frame::Budget;
 use plx_machine::machine::{
     Canon, Cx, Delivery, Edge, Effects, EntryId, FocusKey, Fx, GroupId, Handled, InputKind,
@@ -162,14 +162,14 @@ const RISE: f32 = plx_ui::popover::Popover::RISE;
 /// host-testable without mounting anything.
 pub fn panel_at(a: Rect, content_w: f32, content_h: f32) -> Rect {
     let width = content_w.clamp(MENU_MIN_W, MENU_MAX_W);
-    let h = content_h.clamp(120.0, SCR_H - 2.0 * EDGE);
+    let h = content_h.clamp(120.0, scr_h() - 2.0 * EDGE);
     let below = a.y + a.h + BTN_GAP;
-    let y = if below + h <= SCR_H - EDGE {
+    let y = if below + h <= scr_h() - EDGE {
         below
     } else {
         (a.y - BTN_GAP - h).max(EDGE)
     };
-    let x = a.x.clamp(EDGE_X, (SCR_W - EDGE_X - width).max(EDGE_X));
+    let x = a.x.clamp(EDGE_X, (scr_w() - EDGE_X - width).max(EDGE_X));
     Rect::new(x, y, width, h)
 }
 

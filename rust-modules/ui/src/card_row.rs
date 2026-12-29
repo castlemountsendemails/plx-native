@@ -52,7 +52,7 @@ impl RowStyle {
     /// The furthest a row of `n` cells scrolls: the content past the viewport, 0 for a row that
     /// fits whole.
     pub fn max_scroll(&self, n: usize) -> f32 {
-        let viewport = SCR_W - 2.0 * self.margin_x;
+        let viewport = scr_w() - 2.0 * self.margin_x;
         (n as f32 * (self.w + self.gap) - self.gap - viewport).max(0.0)
     }
 
@@ -375,7 +375,7 @@ impl CardRow {
     /// The scroll offset [`scroll_into_view`] wants for `focused` — what `update` steers the
     /// spring to and `settle_lag` measures the live offset against.
     fn scroll_target(&self, focused: usize, n: usize, sty: &RowStyle) -> f32 {
-        let vw = SCR_W - 2.0 * sty.margin_x;
+        let vw = scr_w() - 2.0 * sty.margin_x;
         scroll_into_view(self.scroll_x.pos, focused, n, sty.w, sty.gap, vw)
     }
     /// Cell `i`'s live focus-pop scale. Cells inside the spring array own a spring each; every cell
@@ -753,7 +753,7 @@ pub fn paint_visible(p: Painter, rect: Rect, scale: f32, labelled: bool) -> bool
     let mut bounds = tile_paint_bounds(rect, scale, labelled);
     bounds.x += p.dx();
     bounds.y += p.dy();
-    let visible = bounds.intersect(Rect::FULL);
+    let visible = bounds.intersect(Rect::full());
     visible.w > 0.0 && visible.h > 0.0
         && (crate::frame::backdrop::discovering()
             || !plx_gfx::gfx::culled(bounds.x, bounds.y, bounds.w, bounds.h))
@@ -1493,7 +1493,7 @@ pub fn place_label_wide(p: Painter, rect: Rect, sty: &RowStyle, w: f32, want: f3
     let settled_dx = p.dx() + lag;
     let room = LabelRoom {
         lo: EDGE_PAD - settled_dx,
-        hi: SCR_W - sty.right_reserve - EDGE_PAD - settled_dx,
+        hi: scr_w() - sty.right_reserve - EDGE_PAD - settled_dx,
         floor: sty.margin_x - settled_dx,
     };
     let lead = rect.cx() - sty.w * 0.5;
@@ -1861,7 +1861,7 @@ mod tests {
         // Past `theme::CARD_SHADOW_BLUR + theme::CARD_SHADOW_DY + 1.0`'s pad (the risen shadow's own
         // worst case), so this stays a genuine off-screen rect rather than one the bigger pad pulls
         // back into view.
-        let below = super::Rect::new(100.0, super::SCR_H + 200.0, 400.0, 220.0);
+        let below = super::Rect::new(100.0, super::scr_h() + 200.0, 400.0, 220.0);
         assert!(!super::paint_visible(p, below, 1.0, true));
     }
 
@@ -2028,7 +2028,7 @@ mod tests {
             let p = Painter::root().translate(dx, 0.0);
             for reserve in [0.0, 112.0] {
                 let sty = RowStyle::HOME.with_right_reserve(reserve);
-                for screen_x in [-120.0, MARGIN_X, 700.0, SCR_W - MARGIN_X - CARD_W, SCR_W - CARD_W] {
+                for screen_x in [-120.0, MARGIN_X, 700.0, scr_w() - MARGIN_X - CARD_W, scr_w() - CARD_W] {
                     let rect = Rect::new(screen_x - dx, 300.0, sty.w, sty.h);
                     for w in [120.0, 280.0, under_budget(&sty)] {
                         let at = place_label(p, rect, &sty, w, 0.0);
@@ -2040,11 +2040,11 @@ mod tests {
                             LabelAlign::Leading => {
                                 assert_eq!(at.x, rect.x, "a leading block starts at the card's leading edge");
                                 assert!(at.w <= w);
-                                assert!(at.x + dx + at.w <= SCR_W - reserve - EDGE_PAD);
+                                assert!(at.x + dx + at.w <= scr_w() - reserve - EDGE_PAD);
                                 assert_eq!(at.run_x(at.w), at.x);
                             }
                             LabelAlign::Trailing => {
-                                let edge = (rect.x + sty.w).min(SCR_W - reserve - EDGE_PAD - dx);
+                                let edge = (rect.x + sty.w).min(scr_w() - reserve - EDGE_PAD - dx);
                                 assert_eq!(at.x + at.w, edge, "a trailing block ends at the card's right edge (or the band's)");
                                 assert!(at.w <= w);
                                 assert!(at.x + dx >= sty.margin_x - 0.01, "and never starts left of the content margin");
@@ -2061,7 +2061,7 @@ mod tests {
     // ---- the pure anchor decision ------------------------------------------------------------
 
     /// A 1920 panel with the usual air at both edges and the 96px content margin.
-    const ROOM: LabelRoom = LabelRoom { lo: EDGE_PAD, hi: SCR_W - EDGE_PAD, floor: MARGIN_X };
+    const ROOM: LabelRoom = LabelRoom { lo: EDGE_PAD, hi: plx_base::surface::LOGICAL_W - EDGE_PAD, floor: MARGIN_X };
 
     /// A block that fits centred under its card is exactly where it always was: nothing is
     /// clipped, so nothing moves.
@@ -2136,7 +2136,7 @@ mod tests {
     #[test]
     fn title_and_caption_share_the_trailing_edge_at_the_end_of_a_row() {
         let sty = RowStyle::HOME;
-        let rect = Rect::new(SCR_W - MARGIN_X - sty.w, 300.0, sty.w, sty.h);
+        let rect = Rect::new(scr_w() - MARGIN_X - sty.w, 300.0, sty.w, sty.h);
         let at = place_label(Painter::root(), rect, &sty, under_budget(&sty), 0.0);
         assert_eq!(at.align, LabelAlign::Trailing);
         assert_eq!(at.run_x(60.0) + 60.0, rect.x + sty.w);
@@ -2154,7 +2154,7 @@ mod tests {
         let sty = RowStyle::HOME;
         for dx in [0.0, -2900.0] {
             let p = Painter::root().translate(dx, 0.0);
-            let rect = Rect::new(SCR_W - MARGIN_X - sty.w - dx, 300.0, sty.w, sty.h);
+            let rect = Rect::new(scr_w() - MARGIN_X - sty.w - dx, 300.0, sty.w, sty.h);
             let (x, width) = label_band(p, rect, &sty);
             assert_eq!(x + width, rect.x + sty.w, "the widest label ends on its card's right edge");
             assert!(width > sty.w, "and reaches left over the room the neighbours leave");
@@ -2166,7 +2166,7 @@ mod tests {
     /// line and on its caption line.
     fn end_of_row_runs(title: &str, caption: &str) -> (Vec<f32>, Vec<f32>, Rect) {
         let sty = RowStyle::HOME;
-        let rect = Rect::new(SCR_W - MARGIN_X - sty.w, 300.0, sty.w, sty.h);
+        let rect = Rect::new(scr_w() - MARGIN_X - sty.w, 300.0, sty.w, sty.h);
         let ty = rect.y + rect.h + UNDER_DROP;
         let label = TileLabel::titled(title, caption);
         let log = crate::draw_census::capture(|| {
@@ -2195,13 +2195,13 @@ mod tests {
         let title_w = measure_w(title, theme::size::LABEL);
         let caption_w = measure_w(caption, theme::size::CAPTION);
         assert!(title_w > under_budget(&RowStyle::HOME), "the title is wider than the shared reach");
-        assert!(title_w > SCR_W - EDGE_PAD - rect.x, "the title overflows the room on the card's right");
+        assert!(title_w > scr_w() - EDGE_PAD - rect.x, "the title overflows the room on the card's right");
         assert!(title_w < edge - MARGIN_X, "and fits the room on its left");
         assert_eq!((t.len(), c.len()), (1, 1), "both lines fit the window: one still run each ({t:?} {c:?})");
         assert!((t[0] + title_w - edge).abs() < 0.5, "the title ends on the card's right edge: {t:?}");
         assert!((c[0] + caption_w - edge).abs() < 0.5, "and so does the caption: {c:?}");
         assert!(t[0] >= MARGIN_X && c[0] >= MARGIN_X, "inside the content margin: {t:?} {c:?}");
-        assert!(edge <= SCR_W - MARGIN_X, "and the right margin");
+        assert!(edge <= scr_w() - MARGIN_X, "and the right margin");
     }
 
     /// And a title too long even for the room to the left glides inside the clamped window — a run
@@ -2222,10 +2222,10 @@ mod tests {
 
     #[test]
     fn an_oversized_label_block_leads_from_its_card_and_stops_at_the_rail() {
-        let sty = RowStyle { w: SCR_W, ..RowStyle::HOME.with_right_reserve(112.0) };
+        let sty = RowStyle { w: scr_w(), ..RowStyle::HOME.with_right_reserve(112.0) };
         let (x, width) = label_band(Painter::root(), Rect::new(0.0, 0.0, sty.w, sty.h), &sty);
         assert_eq!(x, 0.0);
-        assert_eq!(width, SCR_W - sty.right_reserve - EDGE_PAD);
+        assert_eq!(width, scr_w() - sty.right_reserve - EDGE_PAD);
     }
 
     const DT: f32 = 1.0 / 60.0;

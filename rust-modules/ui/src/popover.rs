@@ -412,7 +412,7 @@ impl Popover {
     /// compared with: the scrim and the morph begin and reverse on the same frame
     /// (`ModalStack`'s held tick, `ScreenEvent::Closing`).
     pub fn morph_progress(&self) -> Option<f32> {
-        (self.style == OpenStyle::Morph).then(|| self.morph.frame(None, Rect::FULL, 0.0).progress)
+        (self.style == OpenStyle::Morph).then(|| self.morph.frame(None, Rect::full(), 0.0).progress)
     }
     /// [`open`](Self::open) for a [`morphing`](Self::morphing) popover whose opener has a measured
     /// rect: the panel grows out of `from` (the pill). Pass [`Opener::rect`]; `None` is the
@@ -653,7 +653,7 @@ impl Popover {
     pub fn scrim(&self, scrim_a: f32) {
         if scrim_a > 0.0 {
             let dim = theme::scrim_black(scrim_a * self.appear() * crate::nav::page_alpha());
-            Painter::root().rect(Rect::FULL, 0.0, dim, dim, 0.0);
+            Painter::root().rect(Rect::full(), 0.0, dim, dim, 0.0);
         }
     }
 

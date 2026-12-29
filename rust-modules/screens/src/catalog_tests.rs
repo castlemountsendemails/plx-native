@@ -217,7 +217,7 @@ fn every_line_fits_in_every_shipped_language() {
         for m in [Membership::On, Membership::Off] {
             let label = pill_label(m);
             let w = hero_layout::pill_w(&ShippedMeasure, label, theme::size::BODY, true, false);
-            let room = (plx_ui::consts::SCR_W - 2.0 * plx_ui::consts::MARGIN_X) * HEADROOM;
+            let room = (plx_ui::consts::scr_w() - 2.0 * plx_ui::consts::MARGIN_X) * HEADROOM;
             if w > room {
                 over.push(format!("{} pill {m:?}: {w}px of {room}px: {label:?}", language.tag()));
             }
@@ -245,7 +245,7 @@ fn the_summary_is_line_clamped_and_the_rows_stack_in_order() {
     for measure in [&FixtureMeasure as &dyn Measure, &ShippedMeasure] {
         let tall = stack(true, true, &long, measure);
         assert!(tall.summary_h <= plx_ui::hero_syn_h(plx_ui::HERO_SYN_MAXLINES) + 0.5, "{}", tall.summary_h);
-        assert!(tall.pill + hero_layout::CD <= plx_ui::consts::SCR_H - plx_ui::consts::MARGIN_Y, "{tall:?}");
+        assert!(tall.pill + hero_layout::CD <= plx_ui::consts::scr_h() - plx_ui::consts::MARGIN_Y, "{tall:?}");
         let rows = [tall.coming.unwrap(), tall.meta, tall.status.unwrap(), tall.summary, tall.pill];
         assert!(rows.windows(2).all(|w| w[0] < w[1]), "{rows:?}");
         let bare = stack(false, false, "", measure);
