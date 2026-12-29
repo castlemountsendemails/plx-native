@@ -81,7 +81,7 @@ pub mod page_header; // the page header row: one layout, paint, focus group and 
 pub mod page_regions; // the column NAV/HEADER/CONTENT/RAIL: one table for the pages' links, BACK and first seat
 pub mod caption_policy; // "Under posters": what a focused poster's caption band shows and how tall it is (CONTRACT FREEZE: P3 fills)
 pub mod pill; // THE CAPSULE OUTLINE — three blended arcs per corner, solved; not a stadium
-pub(crate) mod poster_grid; // uniform six-column portrait geometry for collection-like pages
+pub(crate) mod poster_grid; // uniform portrait geometry for collection-like pages
 pub mod scroll_chrome; // the chrome handoff state a page owns: the Library (and its Collections page) and the Watchlist; Home shares only its spatial clearance rule
 pub mod top_fade; // the ground-colour fade at a scrolled long page's top edge
 pub mod popover_glass; // the popover panel's glass: gradient face, rim, highlight, shadow (DS6)

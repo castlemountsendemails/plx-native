@@ -416,7 +416,7 @@ fn qr_layout(layout: RouteLayout, status: &CStr, measure: &dyn Measure) -> QrLay
 /// the hit test read ([`status_row_rects`]), so the two can never disagree about where a control
 /// is (`ui/table_screen.rs`'s rule: "the DRAW reads the same formula"). `labels` is the row by
 /// slot — the primary, then *Details* — and `note` the report's one quiet status line under it.
-/// It fills the page, so a `Failed` one hangs from `StatusOverlay::FULL_ANCHOR_TOP` through
+/// It fills the page, so a `Failed` one hangs from `StatusOverlay::full_anchor_top` through
 /// `.page()`, the same as Home's and the Library's. `glyph` is discarded by `page()` for every
 /// kind but `Failed` — this function draws `Working` read-outs too (the QR wait), which is why
 /// every caller must still name one: `page()`'s whole point is that a `Failed` page read-out
@@ -2920,7 +2920,7 @@ mod tests {
     }
 
     /// **The failed read-out stands on the page read-out's anchor and never grows.** Its verdict
-    /// hangs from `StatusOverlay::FULL_ANCHOR_TOP` and its row — the primary (*Try again*, or
+    /// hangs from `StatusOverlay::full_anchor_top` and its row — the primary (*Try again*, or
     /// *Use another account* on the no-server verdict) / *Details*, nothing else — stacks `space::LG` plus the fixed drop under the reserved two-line reason slot; a report's status line, a sendable offer and a
     /// delivered report all leave the row exactly where it was.
     #[test]

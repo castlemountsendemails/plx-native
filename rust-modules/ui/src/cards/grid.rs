@@ -54,7 +54,7 @@ pub enum ScrollMode {
     External,
 }
 
-/// The grid's geometry and scroll policy. [`GridSpec::new`] is the Collection page's six columns
+/// The grid's geometry and scroll policy. [`GridSpec::new`] is the Collection page's poster grid
 /// of `poster_grid::style` from `MARGIN_X`; [`columns`](Self::columns) and
 /// [`external`](Self::external) generalise it.
 #[derive(Clone, Copy)]

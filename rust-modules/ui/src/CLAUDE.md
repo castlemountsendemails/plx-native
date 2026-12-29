@@ -138,7 +138,7 @@ collection takes its previews — does not stand there as a screenful of skeleto
 focuses it. A row whose `more()` is gated on focus (Home, the Library) emits no `Want` unfocused and
 so still asks only from focus; Detail's Related and Search's rows are not gated.
 
-`GridSpec::new(top, edge)` is the six-column `cards::GRID_STYLE` grid from `MARGIN_X`;
+`GridSpec::new(top, edge)` is the `cards::GRID_STYLE` grid from `MARGIN_X`;
 `.columns(cols, style, left)` sets the column count, card style and left edge (a rail-aware or
 episode grid), and `.external()` selects `ScrollMode::External`, for a grid inside a document whose page scroll
 another owner drives: the Library's grid runs under the Library's scroll and every grid section
@@ -439,7 +439,7 @@ presentation in a design pass.
    fourth entry in the HUD control row (`appkit/player_hud.rs`'s `BTN_N`, currently 3).
 
 4. **Failure read-outs are never red — the app does not scold.** A read-out's verdict (DS3) is inked `theme::TEXT_PRIMARY`: bright, because it is the line the eye lands on — a `Failed` read-out's verdict, and an `Empty` read-out's caption, which is not bold. Its body, the reason under it, is `theme::TEXT_SECONDARY`. Emphasis is ink only: never a warning colour, a rule, a capsule or a tint. A `Failed` verdict is bold `size::TITLE` (per the design system's `StatusOverlay` contract). Home, Library, sign-in and the player's failure read-outs share ONE placement: the verdict hangs
-   from `FULL_ANCHOR_TOP` with the reason and action row stacked directly under it, and a 112 px
+   from `full_anchor_top` with the reason and action row stacked directly under it, and a 112 px
    `theme::TEXT_SECONDARY` glyph above the verdict (`StatusOverlay::page`'s `glyph` argument). A
    read-out centred in its own container instead lands visibly off that verdict line and reads as a
    different component.

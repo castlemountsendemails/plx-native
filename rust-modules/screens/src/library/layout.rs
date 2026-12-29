@@ -219,7 +219,8 @@ const RAIL_TOP: f32 = HEADER_Y + HEADER_BLOCK_H;
 fn rail_bottom() -> f32 { scr_h() - MARGIN_Y - RAIL_CAP_PAD }
 /// The height the letters may take when the rail starts as high as it goes.
 fn rail_avail() -> f32 { rail_bottom() - RAIL_TOP_HIGH }
-/// The board's letter column centre: the track box is x 1822, 44 wide.
+/// The board's letter column centre: the track box is x 1822 on a 1920-wide screen, 44 wide.
+/// On the phone the column moves left clear of the camera strip, whichever way round it is held.
 pub(super) fn rail_cx() -> f32 { scr_w() - (camera_strip() + RAIL_TRACK_W * 0.5).max(76.0) }
 
 /// The pitch of `n` letters: [`RAIL_PITCH`], scaled down only as far as it takes (never below

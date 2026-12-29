@@ -6,7 +6,7 @@
 //! holding a 22 px chevron at white 50%, and the page name sits on the
 //! selected plate (`TAB_PLATE_SELECTED`) at full white. The mock's 8 px gap and `-4px` margin put the
 //! chevron 4 px from the root's plate, which the root's focused pill then covers; here the chevron
-//! stands [`AIR`] clear of that pill and of the page plate (design review S9). So the root's text starts at x 96 like a
+//! stands [`AIR`] clear of that pill and of the page plate (design review S9). So the root's text starts at `text_x0()` (x 96 on a TV) like a
 //! library name on the Library header, and the page name's plate is the one object the eye reads as
 //! "you are here".
 //!
@@ -76,7 +76,7 @@ impl Crumb {
         Self { root: root.into(), page: page.into() }
     }
 
-    /// Place the three parts on the header row (y 148, 56 tall), the root's text at x 96.
+    /// Place the three parts on the header row (y 148, 56 tall), the root's text at `text_x0()`, x 96 on a TV.
     pub fn layout(&self, measure: &dyn Measure) -> CrumbLayout {
         let root_w = text_w(&self.root, false, measure);
         let page_w = text_w(&self.page, false, measure);

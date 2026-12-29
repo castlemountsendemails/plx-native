@@ -36,7 +36,7 @@ use plx_ui::tex::AHEAD_SET_MAX;
 /// The rows kept warm ahead of the last direction of travel unless the dev trigger says otherwise.
 const DEFAULT_ROWS: usize = 3;
 /// The most rows a trigger may ask for: `ROWS_MAX + 1` rows of the widest grid (six columns) is
-/// exactly [`AHEAD_SET_MAX`].
+/// exactly [`AHEAD_SET_MAX`] on a TV; with the phone's seven columns the set is cut at it.
 const ROWS_MAX: usize = 4;
 /// Frames the scroll target must hold still before the grid counts as at rest. The first lets the
 /// cards on screen judge their placement (`card_motion`, one sample to know a speed), the second

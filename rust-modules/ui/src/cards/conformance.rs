@@ -308,6 +308,8 @@ pub fn geometry(mount: Mount) -> Outcome {
     if bad.is_empty() { Outcome::Pass } else { fail(bad.join("; ")) }
 }
 
+/// Enough cards that the row can scroll by a whole card on the widest canvas. With 8 the row
+/// reaches its end first, so the focused card moves on screen instead.
 const LANDING_CARDS: usize = 12;
 
 /// Landing: reorder, insert-above and remove-focused keep the focused identity (removal falls to

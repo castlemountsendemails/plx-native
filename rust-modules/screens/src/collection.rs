@@ -1,4 +1,4 @@
-//! Owned collection page: a Person-like header over a stable six-column portrait grid. The
+//! Owned collection page: a Person-like header over a stable portrait grid. The
 //! Collection store owns resolution and paging; this screen owns only presentation state and the
 //! identity→element registry that lets Back restore the exact member tile.
 //! The heading is the page's own big title, so BACK is named the Settings family's way: "‹ Parent"

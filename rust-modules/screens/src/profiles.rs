@@ -123,9 +123,11 @@ use super::registry::{word, AppFx, AppLike, AppMsg, AuthLike};
 /// The verdict over the picker's failed read-out; the owner's `error` is the reason under it.
 /// The read-out's non-destructive way out: what the BACK key does, as a control on screen.
 
+/// The page was laid out for a 1080-tall screen; on a taller one everything moves down by half
+/// the extra height, which keeps it centred.
 fn drop_y() -> f32 { (scr_h() - LOGICAL_H) * 0.5 }
 fn row_y() -> f32 { 384.0 + drop_y() }
-/// Name band offset below `ROW_Y` — derived from the SAME numbers the shelf pops by, so raising
+/// Name band offset below `row_y` — derived from the SAME numbers the shelf pops by, so raising
 /// the pop can't silently collide the name with the popped circle. Ported verbatim from
 /// `ui/profiles.rs`'s `NAME_DY`.
 const NAME_DY: f32 = AvatarRow::STYLE.h
@@ -221,7 +223,7 @@ const READOUT_GROUP: GroupId = GroupId(4);
 /// **The roster read-out, built once for both its uses** — the draw, and the geometry the focus
 /// engine and the pointer read ([`readout_rects`]) — so the pills and their stops are one
 /// expression (`screens::login::readout_overlay`'s rule). It fills the page, so it hangs from
-/// `StatusOverlay::FULL_ANCHOR_TOP` with the reason and the row stacked under it, like every other
+/// `StatusOverlay::full_anchor_top` with the reason and the row stacked under it, like every other
 /// failed page read-out. `back` puts *Back* first and *Sign out* second; without it *Sign out* is
 /// the row's one control.
 fn readout_overlay(reason: &std::ffi::CStr, back: bool) -> StatusOverlay<'_> {

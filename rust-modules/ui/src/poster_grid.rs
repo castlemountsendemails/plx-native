@@ -20,6 +20,8 @@ use crate::{Rect, Spring};
 
 #[cfg(test)]
 pub const COLS: usize = 6;
+/// As many poster columns as fit in `w` at no less than GAP apart: six on a TV, seven on the
+/// wide phone. `gap_in` spreads the leftover so the last column meets the right edge.
 pub fn cols_in(w: f32) -> usize { ((w + GAP) / (CARD_W + GAP)) as usize }
 pub fn gap_in(w: f32) -> f32 {
     let cols = cols_in(w) as f32;

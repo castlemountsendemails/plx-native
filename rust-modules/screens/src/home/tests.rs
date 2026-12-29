@@ -281,7 +281,7 @@ fn home_s_empty_continue_watching_names_itself_and_takes_no_action() {
 }
 
 /// **A failed Home stands on the page read-out's anchor** — the verdict hanging from
-/// `StatusOverlay::FULL_ANCHOR_TOP` and *Try again* stacked `space::LG` under it (no reason), the
+/// `StatusOverlay::full_anchor_top` and *Try again* stacked `space::LG` under it (no reason), the
 /// same anchor a failed Library section and a failed sign-in use (each screen's own test pins its
 /// side), in the one wording every screen uses for an unreachable server. The hit rect is the drawn pill: it is
 /// built from the same overlay the draw uses.

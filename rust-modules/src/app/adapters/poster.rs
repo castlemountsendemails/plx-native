@@ -1053,7 +1053,7 @@ fn ahead_victim(slots: &[Pslot; PT_CAP], frame: c_uint) -> Option<usize> {
 /// after its last draw, which a screen at rest can outlast; recency does the work, on the
 /// premise that the last frame drew the cards on screen and so left them the newest ordinary
 /// slots. That holds only while the protected count covers every card a screen paints at once:
-/// [`tex::ON_SCREEN_ART_MAX`] (the Library: six columns by five partly visible rows, 30, pinned to
+/// [`tex::ON_SCREEN_ART_MAX`] (the Library: six columns by five partly visible rows, 30 on a TV or tablet, 28 on the wide phone, pinned to
 /// the layout in `screens/src/library/lookahead_tests.rs`), which 32 keeps out of reach while
 /// leaving [`AHEAD_MAX`] slots for the lookahead itself. The assertion below fails the build if
 /// either number moves past the other.

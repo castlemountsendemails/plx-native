@@ -8,7 +8,7 @@
 //! * [`header`]: the Library's one header row ([`header::Row`]): the title, a filter read-out and the
 //!   Sort & Filter control.
 //! * [`caption`]: the labels under the posters, by the Under posters setting.
-//! * [`readout`]: the empty / filtered / no-token read-outs anchored at `FULL_ANCHOR_TOP`.
+//! * [`readout`]: the empty / filtered / no-token read-outs anchored at `full_anchor_top`.
 //!
 //! No sibling screen is named here: a Detail or catalog target leaves as an output the app routes.
 pub mod caption;

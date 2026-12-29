@@ -1,6 +1,6 @@
 //! `plx_ui::cards` — the shared card sections (layer L1: the sections built on the L0 row and grid primitives).
 //!
-//! [`Shelf`] (one horizontal strip) and [`Grid`] (the six-column poster grid) own everything a card
+//! [`Shelf`] (one horizontal strip) and [`Grid`] (the poster grid) own everything a card
 //! section does that is not the screen's content: the focus pop, the let-go of every tile that lost
 //! focus, scrolling to keep focus visible, the caption band, drawing the focused tile last, culling,
 //! hit-map stops, `Focusable` placement, paging requests and idle. A screen supplies its content

@@ -4,7 +4,7 @@
 //! "Recommended", "Sort & Filter · Title ▾"). The Library, its Collections and Recommended pages
 //! and the Watchlist all wear THIS row: one layout, one draw, one focus group ([`HeaderFocus`]).
 //!
-//! Geometry (spec): the text edges are x 96 and x 1771; a selected plate overhangs the text by
+//! Geometry (spec): the text edges are x 96 and x 1771 on a 1920-wide screen; a selected plate overhangs the text by
 //! [`OVERHANG`] (20), so the container is left 76, right 129, and a focus pill stands a constant
 //! [`PILL_FOCUS_OUTSET`] (2) past its plate, whatever its label (never a scale of the label's width). The row is
 //! [`HEIGHT`] (56) tall at [`TOP`] (148). The right cluster's BUDGET is sized ONCE from its widest
@@ -135,7 +135,7 @@ pub enum Slot {
     CrumbPage,
 }
 
-/// One laid-out item: its text box (edges are the spec's x 96 / 1771), the plate / pill box that
+/// One laid-out item: its text box (edges are the spec's x 96 / 1771 on a 1920-wide screen), the plate / pill box that
 /// stands [`OVERHANG`] out on both sides, and whether it takes focus.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ItemRect {

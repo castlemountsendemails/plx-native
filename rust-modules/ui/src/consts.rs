@@ -84,6 +84,9 @@ pub const CONTENT_Y: f32 = 200.0;
 pub const GLOW_PAD: f32 = 64.0;
 pub use plx_base::surface::{canvas_h as scr_h, canvas_w as scr_w};
 
+/// ponytail: the width of the screen edge the front camera covers. Any canvas wider than 1920
+/// is assumed to be the Galaxy S26+ with a 78 px strip, so another wide phone is misjudged.
+/// Upgrade path: read the real cutout from Android.
 pub fn camera_strip() -> f32 {
     if scr_w() > plx_base::surface::LOGICAL_W { 78.0 } else { 0.0 }
 }

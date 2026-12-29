@@ -1,4 +1,4 @@
-//! The page's full-screen read-outs, anchored at `StatusOverlay::FULL_ANCHOR_TOP` (540), DS3 bright
+//! The page's full-screen read-outs, anchored at `StatusOverlay::full_anchor_top` (540 on a 1080-tall screen), DS3 bright
 //! verdict, no glyph (plan §1.2; boards WatchlistEmpty, WatchlistFiltered).
 //!
 //! The faces are the shipped `Failed` read-out's, read off `StatusOverlay::verdict_face` and
@@ -61,7 +61,7 @@ pub fn unreachable_overlay<'a>() -> StatusOverlay<'a> {
 }
 
 /// The verdict's and the reason's bands for a read-out drawn into `frame` (the page rect). The
-/// verdict's line box starts at [`StatusOverlay::FULL_ANCHOR_TOP`] in screen space whatever the
+/// verdict's line box starts at [`StatusOverlay::full_anchor_top`] in screen space whatever the
 /// frame says; the reason hangs `space::SM` below it and is [`StatusOverlay::REASON_W`] wide.
 pub fn bands(frame: Rect, measure: &dyn Measure) -> (Rect, Rect) {
     let (cap_sz, _, _) = StatusOverlay::verdict_face(StatusKind::Failed);

@@ -3459,7 +3459,7 @@ impl PageGround {
 // deleted `OVERLAY_BOTTOM` did — it centred the block at y=370 on a 1080 panel. A `Failed`
 // read-out that FILLS THE PAGE — the sign-in failure, Home's, a Library section's — is the other
 // case: it says so with [`StatusOverlay::page`], which hangs its verdict from
-// [`StatusOverlay::FULL_ANCHOR_TOP`] in screen space with the reason and the row stacked under it,
+// [`StatusOverlay::full_anchor_top`] in screen space with the reason and the row stacked under it,
 // so all three share one verdict line (and one row line when they carry the same copy). The Library's still leaves its chrome
 // live above it (a section failing is not the app failing, `Shared Sources.dc.html` D); it just no
 // longer centres in the region under that chrome, which dropped its block well below Home's.
@@ -3589,8 +3589,8 @@ impl<'a> StatusOverlay<'a> {
     pub fn full_anchor_top() -> f32 { crate::consts::scr_h() * 0.5 }
     /// A [page-placed](Self::page) `Failed` read-out's glyph — square, this side.
     pub const GLYPH_SIZE: f32 = 112.0;
-    /// The air between the glyph's bottom edge and [`Self::FULL_ANCHOR_TOP`] — the verdict's cap
-    /// top, so the glyph box's own top sits at `FULL_ANCHOR_TOP - GLYPH_GAP - GLYPH_SIZE` (384 on
+    /// The air between the glyph's bottom edge and [`Self::full_anchor_top`] — the verdict's cap
+    /// top, so the glyph box's own top sits at `full_anchor_top - GLYPH_GAP - GLYPH_SIZE` (384 on
     /// the 1920×1080 screen space every page-filling read-out shares).
     pub const GLYPH_GAP: f32 = 44.0;
     /// The air kept between the (possibly shrunk) glyph box's top edge and
@@ -3634,7 +3634,7 @@ impl<'a> StatusOverlay<'a> {
         self
     }
     /// **This read-out FILLS THE PAGE** — a `Failed` one hangs its verdict from
-    /// [`Self::FULL_ANCHOR_TOP`] in screen space, centred on the panel, with the reason and the
+    /// [`Self::full_anchor_top`] in screen space, centred on the panel, with the reason and the
     /// control row stacked under it, rather than centring in `frame`. The sign-in failure, Home's
     /// hub failure and a Library section's source failure all say so, which is what puts them on
     /// one verdict line (and one row line whenever their copy is the same shape); a read-out bounded by a panel or a list region (the
@@ -3662,7 +3662,7 @@ impl<'a> StatusOverlay<'a> {
     /// failed section's read-out (a section failing is not the app failing). That strip reaches
     /// y 254 and the glyph's natural box starts at 384, so today nothing collides; the ceiling is
     /// the guard for chrome that grows down into the box (at anchor 372 it was an ~38px overlap). Only the glyph box (and the air above the verdict it sits in)
-    /// shrinks; [`Self::FULL_ANCHOR_TOP`] never moves, so the verdict, reason and action row are
+    /// shrinks; [`Self::full_anchor_top`] never moves, so the verdict, reason and action row are
     /// unaffected. Below [`Self::GLYPH_MIN_SIZE`] the glyph is dropped rather than drawn as a
     /// thumbnail. Home and sign-in pass no ceiling — they own the whole page above the verdict —
     /// so this is a no-op for both.
@@ -3741,7 +3741,7 @@ impl<'a> StatusOverlay<'a> {
         self.reason_view(c"").line_h() + line_h
     }
     /// **The ONE place a page-placed `Failed` read-out's glyph box is computed** — square,
-    /// centred horizontally on `frame`, its bottom edge above [`Self::FULL_ANCHOR_TOP`] by a gap,
+    /// centred horizontally on `frame`, its bottom edge above [`Self::full_anchor_top`] by a gap,
     /// with no `ceiling`: [`Self::GLYPH_SIZE`] and [`Self::GLYPH_GAP`] exactly (384 on the shared
     /// 1920×1080 screen space `frame` is `Rect::full()` for every page-placed read-out).
     ///
@@ -3790,7 +3790,7 @@ impl<'a> StatusOverlay<'a> {
     pub fn glyph_frame(&self) -> Option<Rect> {
         self.glyph.filter(|_| self.page_placed()).and_then(|_| Self::glyph_rect(self.frame, self.glyph_ceiling))
     }
-    /// Whether this read-out hangs from [`Self::FULL_ANCHOR_TOP`] — a `Failed` one its caller
+    /// Whether this read-out hangs from [`Self::full_anchor_top`] — a `Failed` one its caller
     /// declared page-filling with [`Self::page`].
     fn page_placed(&self) -> bool {
         self.page && self.kind == StatusKind::Failed
@@ -3864,7 +3864,7 @@ impl<'a> StatusOverlay<'a> {
     /// `theme::space` rungs. That ordering is deliberate: adding a reason or an action cannot move
     /// the read-outs that carry neither, so the player's and the person page's are untouched. A
     /// [page-placed](Self::page) `Failed` read-out is the exception: its verdict hangs from
-    /// [`Self::FULL_ANCHOR_TOP`] in screen space, and the rest stacks under it as usual.
+    /// [`Self::full_anchor_top`] in screen space, and the rest stacks under it as usual.
     fn bands(&self) -> StatusBands {
         self.bands_measured(&LegacyMeasure)
     }

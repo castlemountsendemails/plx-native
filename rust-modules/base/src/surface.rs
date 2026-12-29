@@ -77,6 +77,8 @@ crate::tls! {
 }
 
 #[cfg(any(test, feature = "test-support"))]
+/// Runs `f` with this thread's canvas set to w x h and restores the old size even if `f` panics.
+/// The override is per thread, so tests running in parallel do not see each other's size.
 pub fn with_canvas<R>(w: f32, h: f32, f: impl FnOnce() -> R) -> R {
     struct Restore(Option<(f32, f32)>);
     impl Drop for Restore {

@@ -76,11 +76,14 @@ pub struct RailItem {
     pub dim: bool,
 }
 
+/// How far the menu moves right so its icons, which start at MARK_X, clear the camera strip.
+/// Zero on TVs and tablets.
 fn camera_shift() -> f32 {
     let strip = camera_strip();
     if strip > 0.0 { strip + theme::space::XS - MARK_X } else { 0.0 }
 }
 
+/// Also the left edge of the content on every page beside the menu; 96 on a TV.
 pub fn collapsed_w() -> f32 {
     MARGIN_X + camera_shift()
 }

@@ -298,7 +298,7 @@ pub fn warm_on(srv: u16, path: &str, w: i32, h: i32, png: bool) -> Warm {
 pub const AHEAD_SET_MAX: usize = 30;
 
 /// The most cards of art any screen paints at once: the Library grid's six columns by the five
-/// rows a screenful spans, partly scrolled (`screens/src/library/lookahead_tests.rs` pins it to
+/// rows a screenful spans on a TV or tablet (30; seven by four on the wide phone, 28), partly scrolled (`screens/src/library/lookahead_tests.rs` pins it to
 /// the layout at every scroll position). A source must keep at least this many of its most
 /// recently used slots out of reach of a lookahead claim, which runs in `prepare`, before any draw
 /// of the frame has stamped the cards on screen as in use (`poster.rs`, `AHEAD_PROTECT`).

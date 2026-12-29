@@ -105,6 +105,8 @@ impl Rect {
             h,
         )
     }
+    /// Like [`cover`](Self::cover), but on a frame wider than 16:9 it keeps the picture's top and
+    /// crops only the bottom, because faces and titles are near the top.
     pub fn cover_backdrop(&self, tw: f32, th: f32) -> Rect {
         let r = self.cover(tw, th);
         let wider = self.w * plx_base::surface::LOGICAL_H > self.h * plx_base::surface::LOGICAL_W;

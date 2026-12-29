@@ -1,5 +1,5 @@
 //! The page header: the Library's one row (`plx_ui::page_header::PageHeader`, container left 76 /
-//! right 129, top 148, 56 tall, text edges x 96 and x 1771). The title "Watchlist" stands on the
+//! right 129, top 148, 56 tall, text edges x 96 and x 1771 on a 1920-wide screen). The title "Watchlist" stands on the
 //! left as plain text (`HeaderItem::title`: no plate, which means "current among siblings", and no
 //! pill, which means "focusable"; design review S10); on the right a filter
 //! read-out ("12 of 40", only while a Type or Show filter narrows the list, at the read-out ink and

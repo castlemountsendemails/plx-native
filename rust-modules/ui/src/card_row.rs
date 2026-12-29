@@ -47,6 +47,8 @@ pub struct RowStyle {
     /// A reserve from the physical edge, intersected with the shared safe area;
     /// [`RowStyle::with_right_reserve`] is how a screen declares one.
     pub right_reserve: f32,
+    /// The row starts where the left menu ends instead of at `margin_x`. A flag, not a number,
+    /// because the styles are consts and the menu's width is only known at run time.
     pub beside_rail: bool,
 }
 impl RowStyle {

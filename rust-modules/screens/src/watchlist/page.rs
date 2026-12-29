@@ -1,5 +1,5 @@
 //! **The Watchlist page** (plan §2.4 W45; boards Watchlist, WatchlistRemoved, TileStates): the
-//! header, the six-column 250 x 375 grid of titles, the ground keyed to the focused title and the
+//! header, the 250 x 375 grid of titles, the ground keyed to the focused title and the
 //! focus caption.
 //!
 //! The page is a `plx_ui::cards::Stack` of three sections, like the Collection page: the head (the
@@ -140,7 +140,7 @@ pub enum WatchlistIn {
 
 /// The grid's first row of posters: 96 under the header row's top, as the Library's (244).
 pub const GRID_TOP: f32 = plx_ui::page_header::GRID_TOP;
-/// Six columns of 250 posters from the row's text edge, 285 apart: the gap that puts the last
+/// On a TV, six columns of 250 posters from the row's text edge, 285 apart: the gap that puts the last
 /// column's right edge on the row's right text edge.
 fn grid_w() -> f32 { header::grid_right() - collapsed_w() }
 fn cols() -> usize { plx_ui::cards::grid_cols_in(grid_w()) }

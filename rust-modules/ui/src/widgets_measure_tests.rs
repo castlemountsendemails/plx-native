@@ -89,7 +89,7 @@ fn a_failed_status_verdict_is_never_the_danger_token() {
     assert_eq!(StatusOverlay::verdict_face(StatusKind::Working).2, theme::TEXT_SECONDARY);
 }
 
-/// A PAGE-placed Failed read-out hangs its verdict from `FULL_ANCHOR_TOP` (540, the player's
+/// A PAGE-placed Failed read-out hangs its verdict from `full_anchor_top` (540 on a 1080-tall screen, the player's
 /// glyph line) in screen space whatever frame the caller held, and stacks the reason and the row
 /// under it — the row `space::LG` plus the fixed drop under the reason's two-line slot, or
 /// `space::LG` under the verdict when there is no reason — centred on the panel. A bounded one and a Working one still centre in their
@@ -132,7 +132,7 @@ fn a_full_frame_failed_readout_hangs_from_the_top_anchor() {
 }
 
 /// The 112px glyph a page-placed `Failed` read-out draws above its verdict (spec "1A") sits
-/// exactly [`StatusOverlay::GLYPH_GAP`] above [`StatusOverlay::FULL_ANCHOR_TOP`], centred on the
+/// exactly [`StatusOverlay::GLYPH_GAP`] above [`StatusOverlay::full_anchor_top`], centred on the
 /// PANEL (`Rect::full()`), never the caller's frame — same rule as the verdict/row centring above.
 /// On the shared 1920×1080 screen space that is `x=1920/2-56=904, y=540-44-112=384, w=h=112`.
 /// A non-`Failed` kind, and a `Failed` one that never called `.page()`, draw no glyph at all.
@@ -164,7 +164,7 @@ fn the_page_glyph_hangs_above_the_anchor_and_only_a_page_placed_failure_draws_on
 /// factor, quantizing `size` DOWN to a whole pixel (so `icons.rs` rasterizes it 1:1 rather than
 /// rescaling a fractional-sized texture) so the box's top edge lands `GLYPH_CEILING_MARGIN`
 /// below the ceiling OR UP TO ONE PIXEL FARTHER (the quantization's own slack; never nearer —
-/// flooring `size` alone only ever gives the ceiling more clearance) and `FULL_ANCHOR_TOP` never
+/// flooring `size` alone only ever gives the ceiling more clearance) and `full_anchor_top` never
 /// moves; below `GLYPH_MIN_SIZE` the glyph is omitted rather than drawn as a shrunk thumbnail.
 #[test]
 fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
@@ -201,7 +201,7 @@ fn glyph_ceiling_scales_the_glyph_down_and_omits_it_below_the_minimum_size() {
     assert!((rect.h / shrunk_gap - natural_ratio).abs() < 0.02, "size and gap must shrink together, keeping proportion");
     assert!(rect.y + rect.h <= StatusOverlay::full_anchor_top() - StatusOverlay::GLYPH_CEILING_MARGIN.min(StatusOverlay::GLYPH_GAP),
         "the shrunk box must still sit above the verdict's anchor");
-    assert_eq!(StatusOverlay::full_anchor_top(), 540.0, "FULL_ANCHOR_TOP itself never moves for a ceiling caller");
+    assert_eq!(StatusOverlay::full_anchor_top(), 540.0, "full_anchor_top itself never moves for a ceiling caller");
 
     // A ceiling tight enough that the scaled size would fall below `GLYPH_MIN_SIZE` omits the
     // glyph entirely rather than draw a blurry thumbnail.

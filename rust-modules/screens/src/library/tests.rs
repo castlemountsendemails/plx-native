@@ -562,7 +562,7 @@ fn a_failed_source_ignores_a_clock_fact_about_another_server() {
 
 /// **A failed Library section and a failed Home stand on ONE line** (owner, 2026-09-19: the
 /// Library's read-out sat ~y 830 while Home's was near the centre). The Library's verdict hangs
-/// from `StatusOverlay::FULL_ANCHOR_TOP` exactly where Home's failed hub read-out puts its own
+/// from `StatusOverlay::full_anchor_top` exactly where Home's failed hub read-out puts its own
 /// (`screens/home`'s `status_overlay`: the full frame, `.page()`, *Try again*, no reason); its own
 /// server's read-out carries no reason, so its *Try again* is Home's too, word for word, while a
 /// borrowed source's reason stacks the row lower by the reason slot and the read-out's drop, on the same column.
