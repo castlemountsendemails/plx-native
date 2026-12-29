@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.4.0] - 2026-12-29
+
+### Fixed
+- Movies with non-square pixels, such as many DVDs, now show in their true shape instead of too wide or too narrow. This applies to all Android devices and the LG.
+- Picture subtitles (such as DVD subtitles) are no longer stretched on 4:3 movies.
+- Subtitles are now placed against the movie's own picture, so they sit correctly when there are bars above, below or at the sides. On the tablets, text subtitles now sit a little further in from the edge.
+
+Checked on the Galaxy S26+, Tab S9 FE and Tab A 8.0; not yet on a Fire stick or the LG.
+
 ## [1.3.9] - 2026-12-29
 
 ### Updated
