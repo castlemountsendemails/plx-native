@@ -175,6 +175,13 @@ impl<'a> HeroLogo<'a> {
         self
     }
 
+    /// Whether the text fallback is cut at `col_w`. Says nothing about a clearLogo, which is never
+    /// cut and may land later.
+    pub fn cuts_title(&self, col_w: f32, measure: &dyn Measure) -> bool {
+        let (_, _, _, sz) = self.rung.bounds();
+        measure.width_str(self.title, sz, true) > col_w
+    }
+
     /// Draw into `band` — `band.w` is the column the logo is contained to, `band.y + band.h` the
     /// anchor line, and `band.h` should be [`band_h`] of the same rung. Ink is [`theme::TEXT_PRIMARY`]
     /// for both the logo tint and the fallback text (the value all three sites passed already).

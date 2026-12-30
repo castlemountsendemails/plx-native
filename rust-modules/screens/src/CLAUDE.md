@@ -124,8 +124,9 @@ Every Settings drill-down is a family-stack push through `family::form_activate`
   `ChromeSnapshot::pulse` from here.
 - **The catalog page is not a Detail mode** (`catalog.rs`). It never reads `metadata::current()`
   (a source test asserts it), has no Play, Restart, Also available, Mark watched, extras, seasons,
-  cast or Related, and holds ONE focus element, the primary pill (`Add to Watchlist` outline /
-  `On Watchlist` filled). Its view-model (`CatalogViewModel`, local `Membership`, `Status`, `Load`)
+  cast or Related. Its focus elements are the primary pill (`Add to Watchlist` outline /
+  `On Watchlist` filled) and, only while it is cut, the summary above it (OK opens
+  the full text). Its view-model (`CatalogViewModel`, local `Membership`, `Status`, `Load`)
   is the screen's own, with `From` impls from the data types, so it is drawn and tested without a
   store. It shares hero geometry through `plx_appkit::hero_layout` (the same rung constants and pill
   width the Detail action row spends); do not copy them, and do not name `detail` from here. The

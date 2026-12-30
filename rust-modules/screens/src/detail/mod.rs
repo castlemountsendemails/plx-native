@@ -30,7 +30,7 @@ mod placeholder_tests;
 
 use plx_data::catalog_ids::{Resolved, TitleId};
 use plx_data::metadata::{Detail, Extra, Spot};
-use crate::registry::{key_cap, unlive_excess, EvictOrder, PlayIntent};
+use crate::registry::{key_cap, unlive_excess, DescriptionArg, EvictOrder, PlayIntent};
 use plx_plex::plex::ServerId;
 use plx_data::stores::metadata::MetadataCmd;
 use plx_data::stores::viewstate::ViewStateCmd;
@@ -292,6 +292,7 @@ pub struct DetailScreen {
     /// The About card's and the Languages column's focus lifts (`Located::About(0)` / `(1)`).
     about_card_lift: TextLift,
     about_lang_lift: TextLift,
+    synopsis_lift: TextLift,
     related: Shelf,
     collection: Shelf,
     extras: Shelf,
@@ -405,6 +406,8 @@ impl SpotFacts {
 struct LayoutCache {
     stamp: LayoutStamp,
     chain: plx_ui::detail_layout::HeroChain,
+    /// The hero synopsis is cut, so it is a focus stop and wears MORE.
+    synopsis_more: bool,
     content_top: f32,
     top: [f32; section::SLOTS],
     block: [f32; section::SLOTS],
@@ -634,6 +637,7 @@ impl DetailScreen {
             strip_seat: StripSeat::default(),
             about_card_lift: TextLift::new(),
             about_lang_lift: TextLift::new(),
+            synopsis_lift: TextLift::new(),
             related: Shelf::new(entry, cards::Which::Related.style()),
             collection: Shelf::new(entry, cards::Which::Collection.style()),
             extras: Shelf::new(entry, cards::Which::Extras.style()),
@@ -864,6 +868,8 @@ impl DetailScreen {
                     Located::Hero(control) => hero::index_of(facts.hero, control).unwrap_or(0) as i32,
                     // The heading shares its section with the cards; -1 is the slot no card has.
                     Located::CollectionHeading => -1,
+                    // Likewise the synopsis, which shares its section with the controls.
+                    Located::Synopsis => -1,
                     Located::Related(i) => facts.related_col(i),
                     _ => l.index() as i32,
                 };
@@ -1046,6 +1052,34 @@ impl DetailScreen {
         )
     }
 
+    fn synopsis_cut(d: &Detail, measure: &dyn plx_machine::machine::Measure) -> bool {
+        let (lead, synopsis) = hero_blurb(Some(d), None);
+        !synopsis.is_empty()
+            && plx_ui::hero_synopsis(&synopsis, &lead)
+                .with_measure(measure)
+                .truncates(plx_ui::detail_layout::HERO_TEXT_W)
+    }
+
+    fn synopsis_more(&self, measure: &dyn plx_machine::machine::Measure, meta: plx_data::metadata::MetadataView<'_>) -> bool {
+        self.detail(meta).is_some_and(|d| self.ensure_layout(d, measure).synopsis_more)
+    }
+
+    /// What the synopsis opens: the text the hero shows, which on a started show is the on-deck
+    /// episode's. The title is judged at its resting size, since opening the panel ends a trailer.
+    fn description(&self, measure: &dyn plx_machine::machine::Measure, meta: plx_data::metadata::MetadataView<'_>) -> Option<DescriptionArg> {
+        let d = self.detail(meta).filter(|_| self.valid(Located::Synopsis, meta, measure))?;
+        let (lead, synopsis) = hero_blurb(Some(d), None);
+        let (_, rk, _) = self.art_identity(Some(d));
+        let cut = HeroLogo::new(self.sid.raw(), &rk, &d.title, LogoRung::Hero)
+            .cuts_title(plx_ui::detail_layout::HERO_TEXT_W, measure);
+        Some(DescriptionArg {
+            text: lead + &synopsis,
+            title: if cut { d.title.clone() } else { String::new() },
+            sid: self.sid,
+            rk,
+        })
+    }
+
     /// Pin [`layout`](Self::layout) for one walk ([`LayoutPin`]). Validates first, so a pinned
     /// read can never serve geometry measured from an item the walk is not drawing.
     fn pin_layout(&self, meta: plx_data::metadata::MetadataView<'_>, measure: &dyn plx_machine::machine::Measure) -> LayoutPin<'_> {
@@ -1168,6 +1202,7 @@ impl DetailScreen {
         LayoutCache {
             stamp,
             chain,
+            synopsis_more: Self::synopsis_cut(d, measure),
             content_top,
             top,
             block,
@@ -1320,6 +1355,9 @@ impl DetailScreen {
         if let Some(c) = hero::HeroCtl::of_elem(elem) {
             return Some(Located::Hero(c));
         }
+        if elem == hero::ELEM_SYNOPSIS {
+            return Some(Located::Synopsis);
+        }
         if let Some(i) = season::locate(elem) {
             return Some(Located::Season(i));
         }
@@ -1433,6 +1471,7 @@ impl DetailScreen {
         }
         let clamp = |col: i32, len: usize| (col.max(0) as usize).min(len.saturating_sub(1));
         let local = match intent.spot.section {
+            0 if intent.spot.col < 0 => Some(hero::ELEM_SYNOPSIS),
             0 => {
                 let set = self.hero_set(meta);
                 let (_, n) = hero::hero_ctls(set);
@@ -1514,6 +1553,19 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
             len: hero_n,
             elem: ElemKind::Control,
         });
+        if !self.full_trailer() && self.synopsis_more(measure, meta) {
+            out.push(GroupSpec {
+                id: hero::SYNOPSIS_GROUP,
+                kind: GroupKind::Row { wrap: false },
+                seat: Seat::First,
+                // Reached by its link alone: UP from the sections below lands on the controls.
+                reachable: AxisMask::HORIZONTAL,
+                edge: [EdgeRule::Stop; 4],
+                extent: self.synopsis_rect(self.scroll_target, measure, meta),
+                len: 1,
+                elem: ElemKind::Control,
+            });
+        }
 
         let Some(d) = self.detail(meta) else { return };
         let (sections, n) = self.sections(Some(d));
@@ -1655,12 +1707,12 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
     fn group_of(&self, key: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
         let meta = H::metadata(cx);
         let located = self.locate(*key, meta)?;
-        self.valid(located, meta).then(|| located.group())
+        self.valid(located, meta, cx.measure).then(|| located.group())
     }
 
     fn neighbour(&self, key: FocusKey<u32>, dir: Dir, cx: &Cx<'_, H>) -> Step<u32> {
         let meta = H::metadata(cx);
-        let Some(located) = self.locate(key.elem, meta).filter(|l| self.valid(*l, meta)) else {
+        let Some(located) = self.locate(key.elem, meta).filter(|l| self.valid(*l, meta, cx.measure)) else {
             return Step::Edge;
         };
         let moved = match located {
@@ -1704,6 +1756,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
             }),
             // A lone stop: UP leaves by the heading group's own edge, DOWN by the shelf link.
             Located::CollectionHeading => None,
+            Located::Synopsis => None,
             Located::Cast(_) => return self.detail(meta).map_or(Step::Edge, |d| {
                 self.cast.neighbour::<H, _>(&self.cards(cards::Which::Cast, d), key, dir)
             }),
@@ -1727,7 +1780,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
     fn place(&self, key: &u32, cx: &Cx<'_, H>, at: At) -> Option<Placed> {
         let meta = H::metadata(cx);
         let measure = cx.measure;
-        let located = self.locate(*key, meta).filter(|l| self.valid(*l, meta))?;
+        let located = self.locate(*key, meta).filter(|l| self.valid(*l, meta, measure))?;
         let d = self.detail(meta);
         let vertical = if at == At::Drawn {
             self.scroll.pos
@@ -1735,6 +1788,10 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
             self.scroll_target
         };
         let (rect, rest_rect, index) = match located {
+            Located::Synopsis => {
+                let base = self.synopsis_rect(vertical, measure, meta);
+                (base, base, Some(0))
+            }
             Located::Hero(ctl) => {
                 let set = self.hero_set(meta);
                 let i = hero::index_of(set, ctl)?;
@@ -1849,13 +1906,16 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
         // so gating only the dedicated hero branch further down let a restored or
         // return-pending focus land on a control the row no longer offers.
         if self.full_trailer() {
-            if let Some(Located::Hero(ctl)) = self.locate(want.elem, meta) {
-                if !hero::focusable(ctl, true) {
-                    return FocusKey {
-                        entry: want.entry,
-                        elem: hero::HeroCtl::Play.elem(),
-                    };
-                }
+            let hidden = match self.locate(want.elem, meta) {
+                Some(Located::Hero(ctl)) => !hero::focusable(ctl, true),
+                Some(Located::Synopsis) => true,
+                _ => false,
+            };
+            if hidden {
+                return FocusKey {
+                    entry: want.entry,
+                    elem: hero::HeroCtl::Play.elem(),
+                };
             }
         }
         let known = self.keys.iter().any(|key| key.elem == want.elem);
@@ -1914,7 +1974,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
         }
         if self
             .locate(want.elem, meta)
-            .is_some_and(|located| self.valid(located, meta))
+            .is_some_and(|located| self.valid(located, meta, cx.measure))
         {
             return want;
         }
@@ -1939,6 +1999,8 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
         let from_i = from.index.unwrap_or(0) as usize;
         let elem = if group == hero::HERO_GROUP {
             hero::HeroCtl::Play.elem()
+        } else if group == hero::SYNOPSIS_GROUP {
+            hero::ELEM_SYNOPSIS
         } else if group == season::SEASON_GROUP {
             // Land on the SELECTED season, not whichever tab happens to be geometrically nearest
             // `from`: `Placed` carries no source group, so this fires from every entry into the
@@ -2003,9 +2065,21 @@ impl<H: ContentLike + crate::registry::MetadataLike> Focusable<H> for DetailScre
 }
 
 impl DetailScreen {
-    fn valid(&self, located: Located, meta: plx_data::metadata::MetadataView<'_>) -> bool {
+    /// The synopsis' focus rect. Only a cut synopsis is asked for one, and that always fills the
+    /// line cap.
+    fn synopsis_rect(&self, scroll: f32, measure: &dyn plx_machine::machine::Measure, meta: plx_data::metadata::MetadataView<'_>) -> Rect {
+        plx_ui::hero_synopsis_plate(
+            plx_ui::consts::MARGIN_X,
+            self.hero_chain(measure, meta).syn_y - scroll,
+            plx_ui::detail_layout::HERO_TEXT_W,
+            plx_ui::hero_syn_h(plx_ui::HERO_SYN_MAXLINES),
+        )
+    }
+
+    fn valid(&self, located: Located, meta: plx_data::metadata::MetadataView<'_>, measure: &dyn plx_machine::machine::Measure) -> bool {
         let d = self.detail(meta);
         match located {
+            Located::Synopsis => !self.full_trailer() && self.synopsis_more(measure, meta),
             // A control other than Play is never valid while full-trailer mode has narrowed the
             // row to its anchor — `hero::focusable` is the same predicate `reconcile` and
             // `hero::visible_ctls` gate on.
@@ -2313,7 +2387,7 @@ impl<H: ContentLike + crate::registry::MetadataLike> Machine<H> for DetailScreen
                         ..
                     }
                 ) && plx_media::player::preview::view().picture
-                    && cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.locate(k.elem, meta)).is_some_and(|located| matches!(located, Located::Hero(_)))
+                    && cx.focus.current.filter(|k| k.entry == self.entry).and_then(|k| self.locate(k.elem, meta)).is_some_and(|located| matches!(located, Located::Hero(_) | Located::Synopsis))
                 {
                     // UP fades ALL of this page's chrome to zero — the action row included —
                     // and raises the trailer's own transport in its place (`trailer`). The page
@@ -2682,7 +2756,14 @@ impl<H: ContentLike + crate::registry::MetadataLike> Screen<H> for DetailScreen 
     /// The collection shelf's heading door: UP from any member reaches the heading, DOWN from it
     /// returns to the member the shelf remembered. Inert while the page has no collection shelf —
     /// a link to a group that was not declared resolves nothing.
+    ///
+    /// The hero's cut synopsis hangs off the action row the same way.
     fn links(&self, out: &mut Vec<plx_ui::screen::Link>) {
+        use plx_ui::screen::Link;
+        out.extend([
+            Link { from: hero::HERO_GROUP, dir: Dir::Up, to: hero::SYNOPSIS_GROUP },
+            Link { from: hero::SYNOPSIS_GROUP, dir: Dir::Down, to: hero::HERO_GROUP },
+        ]);
         out.extend(plx_ui::linked_heading::links(
             collection::HEADING_GROUP,
             collection::COLLECTION_GROUP,
@@ -2893,7 +2974,19 @@ impl DetailScreen {
             self.draw_identity_line(prose, d, chain.meta_y, cx.measure);
             self.draw_ratings(prose, d, chain.ratings_y, cx.measure);
         }
-        if !synopsis.is_empty() {
+        if d.is_some() {
+            let focused = cx.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == hero::ELEM_SYNOPSIS);
+            plx_ui::draw_hero_synopsis(
+                synopsis_alpha,
+                synopsis_view,
+                plx_ui::consts::MARGIN_X,
+                chain.syn_y,
+                HERO_TEXT_W,
+                &self.synopsis_lift,
+                focused,
+            );
+        } else if !synopsis.is_empty() {
+            // The row that opened the page, drawn until its item lands: nothing to open yet.
             synopsis_view.draw(
                 synopsis_alpha,
                 Rect::new(plx_ui::consts::MARGIN_X, chain.syn_y, HERO_TEXT_W, 0.0),
@@ -3175,6 +3268,8 @@ impl DetailScreen {
         if !self.full_trailer() {
             let (controls, n) = hero::hero_ctls(set);
             elems.extend(controls[..n].iter().map(|c| (c.elem(), Activate::Press)));
+            // `place` refuses it while the synopsis fits, so no stop is registered then.
+            elems.push((hero::ELEM_SYNOPSIS, Activate::Press));
         }
         if let Some(d) = self.detail(meta) {
             // Only the tabs on the axis register a stop, as the strip paints only those, so the
@@ -3399,6 +3494,7 @@ fn rating_mark(art: plx_data::metadata::RatingArt) -> &'static [plx_ui::widgets:
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Located {
     Hero(hero::HeroCtl),
+    Synopsis,
     Season(usize),
     Episode(usize, episodes::Row),
     Related(usize),
@@ -3413,6 +3509,7 @@ impl Located {
     fn local_key(self) -> Option<u32> {
         match self {
             Self::Hero(control) => Some(control.elem()),
+            Self::Synopsis => Some(hero::ELEM_SYNOPSIS),
             Self::Season(index) => season::elem(index),
             Self::Episode(index, row) => episodes::elem(index, row),
             Self::Related(index) => related::elem(index),
@@ -3426,7 +3523,7 @@ impl Located {
     }
     fn section(self) -> i32 {
         match self {
-            Self::Hero(_) => 0,
+            Self::Hero(_) | Self::Synopsis => 0,
             Self::Season(_) => 1,
             Self::Episode(_, _) => 2,
             Self::Related(_) => 3,
@@ -3440,6 +3537,7 @@ impl Located {
     fn group(self) -> GroupId {
         match self {
             Self::Hero(_) => hero::HERO_GROUP,
+            Self::Synopsis => hero::SYNOPSIS_GROUP,
             Self::Season(_) => season::SEASON_GROUP,
             Self::Episode(_, _) => episodes::EPISODES_GROUP,
             Self::Related(_) => related::RELATED_GROUP,
@@ -3456,7 +3554,7 @@ impl Located {
             Self::Hero(c) => c.elem() as usize,
             Self::Season(i) | Self::Episode(i, _) | Self::Related(i) | Self::Extras(i) | Self::Cast(i)
             | Self::Collection(i) => i,
-            Self::CollectionHeading => 0,
+            Self::CollectionHeading | Self::Synopsis => 0,
             Self::About(0) => 0,
             // Legacy Spot/focusprobe vocabulary keeps the four visual About columns numbered
             // Card=0, Information=1, Languages=2, Accessibility=3 even though only two are stops.
@@ -3814,6 +3912,7 @@ impl DetailScreen {
         );
         self.about_card_lift.step(focused == Some(Located::About(0)), dt);
         self.about_lang_lift.step(focused == Some(Located::About(1)), dt);
+        self.synopsis_lift.step(focused == Some(Located::Synopsis), dt);
 
         if let Some(d) = d {
             self.seat_strips(d, focused, meta.season_loading(), t.ms);
@@ -3983,7 +4082,7 @@ impl DetailScreen {
         fx: &mut Effects<'_, H>,
         meta: plx_data::metadata::MetadataView<'_>,
     ) {
-        let hero = matches!(focused, Some(Located::Hero(_)));
+        let hero = matches!(focused, Some(Located::Hero(_) | Located::Synopsis));
         let view = plx_media::player::preview::view();
         let scrolled_off = self.scroll.pos >= plx_media::player::preview::COVER_SCROLL;
         // "Is the viewer still actively engaged with this hero" — shared by the abandon trigger,
@@ -4319,6 +4418,11 @@ impl DetailScreen {
         let local = self.locate(elem, meta).and_then(Located::local_key).unwrap_or(elem);
         match self.locate(elem, meta) {
             Some(Located::Hero(ctl)) => self.activate_hero(ctl, cx, fx, meta),
+            Some(Located::Synopsis) => {
+                if let Some(arg) = self.description(cx.measure, meta) {
+                    self.content(fx, ContentReq::Panel(ContentPanel::Description(arg)));
+                }
+            }
             Some(Located::Season(i)) => {
                 // A direct press skips the dwell entirely — pre-loading `season_settle` past the
                 // threshold fires on the very NEXT `tick` rather than after a full `SETTLE_S`.

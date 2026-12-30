@@ -145,6 +145,7 @@ pub(super) fn bare_held(sid: ServerId, rk: &str) -> DetailScreen {
             strip_seat: Default::default(),
         about_card_lift: plx_ui::text_lift::TextLift::new(),
         about_lang_lift: plx_ui::text_lift::TextLift::new(),
+        synopsis_lift: plx_ui::text_lift::TextLift::new(),
         related: plx_ui::cards::Shelf::new(EntryId(7), &plx_ui::cards::RowStyle::HOME),
         collection: plx_ui::cards::Shelf::new(EntryId(7), &plx_ui::cards::RowStyle::HOME),
         extras: plx_ui::cards::Shelf::new(EntryId(7), &plx_ui::cards::RowStyle::EPISODE),
@@ -5044,4 +5045,171 @@ fn the_bookmark_flip_snaps_to_its_target_at_rest() {
         tick_page(&mut screen, None, 16 * n);
     }
     assert_eq!(screen.watchlist.pos(), 0.0);
+}
+
+// ---- the hero's cut synopsis ----------------------------------------------------------------
+
+fn long_text(word: &str) -> String {
+    format!("{word} is a sentence that keeps going. ").repeat(20)
+}
+
+fn movie_with(summary: &str, title: &str) -> Detail {
+    Detail { summary: summary.into(), title: title.into(), ..collection_movie(ServerId::UNSET) }
+}
+
+fn hero_key(elem: u32) -> FocusKey<u32> {
+    FocusKey { entry: EntryId(7), elem }
+}
+
+fn synopsis_group(screen: &DetailScreen) -> Option<GroupId> {
+    let measure = plx_ui::fixture::FixtureMeasure;
+    Focusable::<TestHost>::group_of(screen, &hero::ELEM_SYNOPSIS, &cx(&measure, None))
+}
+
+/// The one `Description` request in `effects`.
+fn description_asked(effects: &[plx_machine::machine::Stamped<TestHost>]) -> Option<&DescriptionArg> {
+    effects.iter().find_map(|e| match &e.fx {
+        Fx::App(AppFx::Content(ContentReq::Panel(ContentPanel::Description(arg)))) => Some(arg),
+        _ => None,
+    })
+}
+
+fn up_key() -> ScreenEvent<TestHost> {
+    ScreenEvent::Input(InputEvent {
+        at: Default::default(),
+        source: plx_machine::machine::Source::Script,
+        kind: InputKind::Key { key: Key::Up, sym: 0, wcode: 0, edge: Edge::Down, at_edge: false },
+    })
+}
+
+#[test]
+fn up_from_any_hero_control_reaches_a_cut_synopsis_and_down_returns_to_it() {
+    use plx_ui::focus::{FocusEngine, Outcome};
+    let _guard = install(movie_with(&long_text("This"), "Film"));
+    let mut screen = bare(&_guard, ServerId::UNSET, "m1");
+    let owner = plx_machine::machine::InputOwner::Entry(EntryId(7));
+    let (controls, n) = hero::hero_ctls(screen.hero_set(test_store().view()));
+    assert!(n > 1, "the fixture must offer more than Play");
+    for ctl in &controls[..n] {
+        let mut engine = FocusEngine::new();
+        engine.set(owner, hero_key(ctl.elem()), Some(hero::HERO_GROUP), By::Restore);
+        assert_eq!(moved_to(collection_move(&screen, &mut engine, Dir::Up), "UP from the row"), hero::ELEM_SYNOPSIS);
+        for dir in [Dir::Up, Dir::Left, Dir::Right] {
+            assert!(matches!(collection_move(&screen, &mut engine, dir), Outcome::Nothing), "{dir:?} is inert");
+        }
+        assert_eq!(moved_to(collection_move(&screen, &mut engine, Dir::Down), "DOWN from the text"), ctl.elem());
+    }
+    // From the first section below, UP still lands on the row.
+    let mut engine = FocusEngine::new();
+    engine.set(owner, hero_key(collection::HEADING_ELEM), Some(collection::HEADING_GROUP), By::Restore);
+    let up = moved_to(collection_move(&screen, &mut engine, Dir::Up), "UP from the section below");
+    assert!(matches!(screen.locate(up, test_store().view()), Some(Located::Hero(_))));
+
+    let measure = plx_ui::fixture::FixtureMeasure;
+    let stops = drawn_stops(&mut screen, &cx(&measure, Some(hero::ELEM_PLAY)));
+    let stop = stops.iter().find(|s| s.key.elem == hero::ELEM_SYNOPSIS).expect("a tap can open it");
+    assert!(stop.activate == Activate::Press);
+    let play = stops.iter().find(|s| s.key.elem == hero::ELEM_PLAY).unwrap();
+    assert!(stop.rect.y + stop.rect.h <= play.rect.y, "the text's tap target clears the buttons");
+    clear();
+}
+
+#[test]
+fn a_synopsis_that_fits_is_no_stop_and_up_does_nothing() {
+    use plx_ui::focus::{FocusEngine, Outcome};
+    for summary in ["", "One short line."] {
+        let _guard = install(movie_with(summary, "Film"));
+        let mut screen = bare(&_guard, ServerId::UNSET, "m1");
+        let mut engine = FocusEngine::new();
+        engine.set(plx_machine::machine::InputOwner::Entry(EntryId(7)), hero_key(hero::ELEM_PLAY),
+            Some(hero::HERO_GROUP), By::Restore);
+        assert!(matches!(collection_move(&screen, &mut engine, Dir::Up), Outcome::Nothing));
+        assert_eq!(synopsis_group(&screen), None);
+        let measure = plx_ui::fixture::FixtureMeasure;
+        let stops = drawn_stops(&mut screen, &cx(&measure, Some(hero::ELEM_PLAY)));
+        assert!(stops.iter().all(|s| s.key.elem != hero::ELEM_SYNOPSIS));
+        let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_SYNOPSIS), None);
+        assert!(description_asked(&effects).is_none());
+        clear();
+    }
+}
+
+#[test]
+fn activating_the_synopsis_opens_the_text_and_names_only_a_title_the_page_cuts() {
+    let text = long_text("This");
+    let long_title = "A Title Far Too Long For The Column It Is Drawn In";
+    for (title, expected) in [("Film", ""), (long_title, long_title)] {
+        let _guard = install(movie_with(&text, title));
+        let mut screen = bare(&_guard, ServerId::UNSET, "m1");
+        let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_SYNOPSIS), Some(hero::ELEM_SYNOPSIS));
+        let arg = description_asked(&effects).expect("the text opens");
+        assert_eq!((arg.text.as_str(), arg.title.as_str(), arg.rk.as_str()), (text.as_str(), expected, "m1"));
+        let measure = plx_ui::fixture::FixtureMeasure;
+        let back = Focusable::<TestHost>::reconcile(&screen, hero_key(hero::ELEM_SYNOPSIS), &cx(&measure, None));
+        assert_eq!(back.elem, hero::ELEM_SYNOPSIS, "closing the sheet leaves the text selected");
+        clear();
+    }
+}
+
+#[test]
+fn a_started_shows_synopsis_opens_the_episode_text_the_hero_shows() {
+    let mut d = deck_show(1, 0, 2, Some(("e1", 1)));
+    d.summary = long_text("The show");
+    d.on_deck.as_mut().unwrap().summary = long_text("The episode");
+    let (lead, synopsis) = hero_blurb(Some(&d), None);
+    assert!(synopsis.starts_with("The episode") && !lead.is_empty());
+    let _guard = install(d);
+    let mut screen = bare(&_guard, ServerId::UNSET, "show");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Activate(hero::ELEM_SYNOPSIS), Some(hero::ELEM_SYNOPSIS));
+    assert_eq!(description_asked(&effects).expect("the text opens").text, lead + &synopsis);
+    clear();
+}
+
+#[test]
+fn the_about_card_still_opens_its_own_panel() {
+    let _guard = install(movie_with(&long_text("This"), "Film"));
+    let mut screen = bare(&_guard, ServerId::UNSET, "m1");
+    let (_, effects) = step(&mut screen, &ScreenEvent::Activate(about::CARD_ELEM), Some(about::CARD_ELEM));
+    assert!(effects.iter().any(|e| matches!(&e.fx,
+        Fx::App(AppFx::Content(ContentReq::Panel(ContentPanel::About))))));
+    clear();
+}
+
+/// While a trailer plays behind the page UP takes it full screen, from the row and from the text
+/// alike; resting on the text keeps it playing; and in full-screen mode the text is not there.
+#[test]
+fn a_background_trailer_keeps_up_and_hides_the_synopsis_once_full_screen() {
+    let _guard = install(movie_with(&long_text("This"), "Film"));
+    plx_media::player::preview::force_playing_for_test();
+    let measure = plx_ui::fixture::FixtureMeasure;
+    for from in [hero::ELEM_PLAY, hero::ELEM_SYNOPSIS] {
+        let mut screen = bare(&_guard, ServerId::UNSET, "m1");
+        assert!(synopsis_group(&screen).is_some());
+        let effects = tick_page(&mut screen, Some(from), 16);
+        assert!(!effects.iter().any(|e| matches!(e.fx, Fx::App(AppFx::Content(ContentReq::PreviewStop)))),
+            "resting on element {from} must not stop the trailer");
+        let (handled, _) = step(&mut screen, &up_key(), Some(from));
+        assert_eq!(handled, Handled::Yes, "UP is the trailer's, so focus does not move");
+        assert!(screen.full_trailer());
+        assert_eq!(synopsis_group(&screen), None);
+        let seat = Focusable::<TestHost>::reconcile(&screen, hero_key(hero::ELEM_SYNOPSIS), &cx(&measure, None));
+        assert_eq!(seat.elem, hero::ELEM_PLAY);
+        let stops = drawn_stops(&mut screen, &cx(&measure, Some(hero::ELEM_PLAY)));
+        assert!(stops.iter().all(|s| s.key.elem != hero::ELEM_SYNOPSIS));
+    }
+    plx_media::player::preview::reset_for_test();
+    clear();
+}
+
+#[test]
+fn a_synopsis_spot_restores_the_synopsis() {
+    let _guard = install(movie_with(&long_text("This"), "Film"));
+    let mut screen = bare(&_guard, ServerId::UNSET, "m1");
+    let spot = screen.spot(Some(hero_key(hero::ELEM_SYNOPSIS)), SpotFacts::of(&screen, test_store().view()));
+    assert_eq!((spot.section, spot.col), (0, -1));
+    screen.restore(&spot, test_store().view());
+    let measure = plx_ui::fixture::FixtureMeasure;
+    let restored = Focusable::<TestHost>::reconcile(&screen, hero_key(hero::ELEM_PLAY), &cx(&measure, None));
+    assert_eq!(restored.elem, hero::ELEM_SYNOPSIS);
+    clear();
 }

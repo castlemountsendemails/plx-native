@@ -2,10 +2,10 @@
 //! the page for a title no server holds, opened by `ContentArg::Catalog { hex }` from a Watchlist
 //! tile that has no playable copy, and by the hold menu's *Go to ...* row.
 //!
-//! It is NOT a Detail mode: it never reads the metadata singleton (no MORE, no Tracks, no Play, no
-//! Restart, no Also available, no Mark watched, no extras, seasons, episodes, cast or Related), and
-//! its one focus group holds one element, the primary pill. The view-model is the screen's OWN type
-//! (the store-side `plx_data::catalog::{Load, Membership}` maps onto it in the app's mount glue), so
+//! It is NOT a Detail mode: it never reads the metadata singleton (no Tracks, no Play, no Restart,
+//! no Also available, no Mark watched, no extras, seasons, episodes, cast or Related). Its focus
+//! stops are the primary pill and, while it is cut, the summary above it. The view-model is the
+//! screen's OWN type (the store-side `plx_data::catalog::{Load, Membership}` maps onto it in the app's mount glue), so
 //! the screen is drawn and tested without a store.
 //!
 //! **What it draws.** The art ground (the discover art through a reachable server's photo proxy,
@@ -49,12 +49,13 @@ use plx_ui::icons::Icon;
 use plx_ui::label::{HAlign, Label, VAlign};
 use plx_ui::screen::{
     Activate, At, AxisMask, Dir, DrawFrame, EdgeRule, ElemKind, FocusSource, Focusable, GroupKind, GroupSpec, HitSource,
-    Hover, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop,
+    Hover, Link, Placed, RenderStrategy, Screen, ScreenEvent, Seat, Step, Stop,
 };
+use plx_ui::text_lift::TextLift;
 use plx_ui::widgets::{Button, ControlGround, CtlPop, StatusKind, StatusOverlay};
 use plx_ui::{detail_layout, theme, Env, Painter, Rect, View};
 
-use crate::registry::{AppFx, ContentLike, ContentReq};
+use crate::registry::{AppFx, ContentLike, ContentPanel, ContentReq, DescriptionArg};
 
 
 /// Is the title on the Watchlist? `Unknown` wears the Add face (the PUT is idempotent).
@@ -166,9 +167,11 @@ pub enum CatalogOut {
 
 // ---- the pure decisions (host-testable without a frame) ------------------------------------------
 
-/// The pill's focus element: the page's only one.
 pub const PILL_ELEM: u32 = 0;
+/// The summary, a stop only while it is cut.
+pub const SYNOPSIS_ELEM: u32 = 1;
 const GROUP: GroupId = GroupId(0);
+const SYNOPSIS_GROUP: GroupId = GroupId(1);
 
 /// The pill's face: the bookmark it wears. `Unknown` wears the Add face (the PUT is idempotent),
 /// so a page that cannot read the list still lets the person add.
@@ -296,6 +299,7 @@ pub struct CatalogScreen {
     /// A reachable server whose photo proxy fetches the discover art; `None` draws the neutral ground.
     art_server: Option<ServerId>,
     pop: CtlPop<1>,
+    synopsis_lift: TextLift,
 }
 
 impl CatalogScreen {
@@ -306,7 +310,7 @@ impl CatalogScreen {
 
     /// The conformance mount: the page of `hex`, loading, as the registry mounts it.
     pub fn new(entry: EntryId, hex: [u8; 12]) -> Self {
-        Self { entry, hex, vm: CatalogViewModel::default(), art_server: None, pop: CtlPop::new() }
+        Self { entry, hex, vm: CatalogViewModel::default(), art_server: None, pop: CtlPop::new(), synopsis_lift: TextLift::new() }
     }
 
     /// The app hands the page its store snapshot: on the first frames, and again whenever the
@@ -331,8 +335,40 @@ impl CatalogScreen {
         &self.vm
     }
 
-    fn key(&self) -> FocusKey<u32> {
-        FocusKey { entry: self.entry, elem: PILL_ELEM }
+    fn key(&self, elem: u32) -> FocusKey<u32> {
+        FocusKey { entry: self.entry, elem }
+    }
+
+    /// The cut summary's focus rect; `None` while the summary fits or no record is loaded.
+    fn synopsis_rect(&self, measure: &dyn Measure) -> Option<Rect> {
+        let Load::Loaded { summary, .. } = &self.vm.load else { return None };
+        let w = detail_layout::HERO_TEXT_W;
+        if summary.is_empty() || !plx_ui::hero_synopsis(summary, "").with_measure(measure).truncates(w) {
+            return None;
+        }
+        let stack = self.stack(measure)?;
+        Some(plx_ui::hero_synopsis_plate(plx_ui::consts::MARGIN_X, stack.summary, w, stack.summary_h))
+    }
+
+    /// The focus rect of `elem`, for the elements the page offers right now.
+    fn elem_rect(&self, elem: u32, measure: &dyn Measure) -> Option<Rect> {
+        match elem {
+            PILL_ELEM => self.pill_rect(measure),
+            SYNOPSIS_ELEM => self.synopsis_rect(measure),
+            _ => None,
+        }
+    }
+
+    fn description(&self, measure: &dyn Measure) -> Option<DescriptionArg> {
+        self.synopsis_rect(measure)?;
+        let Load::Loaded { title, summary, .. } = &self.vm.load else { return None };
+        let cut = HeroLogo::new(0, "", title, LogoRung::Hero).cuts_title(detail_layout::HERO_TEXT_W, measure);
+        Some(DescriptionArg {
+            text: summary.clone(),
+            title: if cut { title.clone() } else { String::new() },
+            sid: ServerId::UNSET,
+            rk: String::new(),
+        })
     }
 
     fn loaded(&self) -> bool {
@@ -358,7 +394,13 @@ impl CatalogScreen {
         Some(hero_layout::row_rect(&[w], 0, stack.pill))
     }
 
-    fn activate<H: ContentLike>(&mut self, elem: u32, fx: &mut Effects<'_, H>) -> Handled {
+    fn activate<H: ContentLike>(&mut self, elem: u32, measure: &dyn Measure, fx: &mut Effects<'_, H>) -> Handled {
+        if elem == SYNOPSIS_ELEM {
+            let Some(arg) = self.description(measure) else { return Handled::No };
+            fx.push(Fx::App(AppFx::Content(ContentReq::Panel(ContentPanel::Description(arg)))));
+            fx.invalidate(Provenance::Input);
+            return Handled::Yes;
+        }
         if elem != PILL_ELEM || !self.loaded() {
             return Handled::No;
         }
@@ -442,14 +484,21 @@ impl CatalogScreen {
             }
         }
 
+        let on = |elem| f.cx.focus.current == Some(self.key(elem));
         if !summary.is_empty() {
-            plx_ui::hero_synopsis(summary, "")
-                .with_measure(measure)
-                .draw(p, Rect::new(x, stack.summary, detail_layout::HERO_TEXT_W, 0.0));
+            plx_ui::draw_hero_synopsis(
+                p,
+                plx_ui::hero_synopsis(summary, "").with_measure(measure),
+                x,
+                stack.summary,
+                detail_layout::HERO_TEXT_W,
+                &self.synopsis_lift,
+                on(SYNOPSIS_ELEM),
+            );
         }
 
         let Some(rect) = self.pill_rect(measure) else { return };
-        let focused = f.cx.focus.current.is_some_and(|k| k.entry == self.entry && k.elem == PILL_ELEM);
+        let focused = on(PILL_ELEM);
         let face = pill_face(self.vm.membership);
         Button::new(pill_label(self.vm.membership).as_ptr(), theme::size::BODY, rect)
             .icon(face.icon)
@@ -457,17 +506,20 @@ impl CatalogScreen {
             .ground(ControlGround::Keyed)
             .scale(self.pop.scale(0))
             .draw(&Env::inert(), p);
-        f.stop(
-            p,
-            Stop {
-                key: self.key(),
-                rect,
-                rest_rect: rect,
-                clip: Rect::full(),
-                hover: Hover::Focus,
-                activate: Activate::Press,
-            },
-        );
+        for elem in [SYNOPSIS_ELEM, PILL_ELEM] {
+            let Some(rect) = self.elem_rect(elem, measure) else { continue };
+            f.stop(
+                p,
+                Stop {
+                    key: self.key(elem),
+                    rect,
+                    rest_rect: rect,
+                    clip: Rect::full(),
+                    hover: Hover::Focus,
+                    activate: Activate::Press,
+                },
+            );
+        }
     }
 
     /// The verdict of a page with no record to show: the shipped read-out faces, at the shared anchor.
@@ -480,8 +532,10 @@ impl CatalogScreen {
     }
 
     fn tick(&mut self, t: Tick, focus: Option<FocusKey<u32>>) {
-        let focused = focus.is_some_and(|k| k.entry == self.entry && k.elem == PILL_ELEM) && self.loaded();
-        self.pop.step(focused.then_some(0), t.dt());
+        let on = |elem| focus == Some(self.key(elem)) && self.loaded();
+        let (pill, synopsis) = (on(PILL_ELEM), on(SYNOPSIS_ELEM));
+        self.pop.step(pill.then_some(0), t.dt());
+        self.synopsis_lift.step(synopsis, t.dt());
     }
 }
 
@@ -528,9 +582,9 @@ impl<H: ContentLike> Machine<H> for CatalogScreen {
                 fx.invalidate(Provenance::Input);
                 Handled::Yes
             }
-            ScreenEvent::Activate(elem) => self.activate(*elem, fx),
+            ScreenEvent::Activate(elem) => self.activate(*elem, cx.measure, fx),
             ScreenEvent::PressCommit(_) => match cx.focus.current.filter(|k| k.entry == self.entry) {
-                Some(key) => self.activate(key.elem, fx),
+                Some(key) => self.activate(key.elem, cx.measure, fx),
                 None => Handled::No,
             },
             ScreenEvent::Input(input) => match input.kind {
@@ -546,39 +600,43 @@ impl<H: ContentLike> Machine<H> for CatalogScreen {
 }
 
 impl<H: ContentLike> Focusable<H> for CatalogScreen {
-    fn groups(&self, _: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
+    fn groups(&self, cx: &Cx<'_, H>, out: &mut Vec<GroupSpec>) {
         if !self.loaded() {
             return;
         }
-        out.push(GroupSpec {
-            id: GROUP,
-            kind: GroupKind::Row { wrap: false },
-            seat: Seat::First,
-            reachable: AxisMask::BOTH,
-            edge: [EdgeRule::Stop; 4],
-            extent: Rect::full(),
-            len: 1,
-            elem: ElemKind::Control,
-        });
+        let mut group = |id, extent| {
+            out.push(GroupSpec {
+                id,
+                kind: GroupKind::Row { wrap: false },
+                seat: Seat::First,
+                reachable: AxisMask::BOTH,
+                edge: [EdgeRule::Stop; 4],
+                extent,
+                len: 1,
+                elem: ElemKind::Control,
+            })
+        };
+        group(GROUP, Rect::full());
+        if let Some(rect) = self.synopsis_rect(cx.measure) {
+            group(SYNOPSIS_GROUP, rect);
+        }
     }
-    fn group_of(&self, elem: &u32, _: &Cx<'_, H>) -> Option<GroupId> {
-        (*elem == PILL_ELEM && self.loaded()).then_some(GROUP)
+    fn group_of(&self, elem: &u32, cx: &Cx<'_, H>) -> Option<GroupId> {
+        self.elem_rect(*elem, cx.measure)?;
+        Some(if *elem == PILL_ELEM { GROUP } else { SYNOPSIS_GROUP })
     }
     fn neighbour(&self, _: FocusKey<u32>, _: Dir, _: &Cx<'_, H>) -> Step<u32> {
         Step::Edge
     }
     fn place(&self, elem: &u32, cx: &Cx<'_, H>, _: At) -> Option<Placed> {
-        if *elem != PILL_ELEM {
-            return None;
-        }
-        let rect = self.pill_rect(cx.measure)?;
+        let rect = self.elem_rect(*elem, cx.measure)?;
         Some(Placed { rect, rest_rect: rect, clip: Rect::full(), index: Some(0) })
     }
-    fn reconcile(&self, want: FocusKey<u32>, _: &Cx<'_, H>) -> FocusKey<u32> {
-        if self.loaded() { self.key() } else { want }
+    fn reconcile(&self, want: FocusKey<u32>, cx: &Cx<'_, H>) -> FocusKey<u32> {
+        if !self.loaded() || self.elem_rect(want.elem, cx.measure).is_some() { want } else { self.key(PILL_ELEM) }
     }
-    fn seat(&self, _: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
-        self.key()
+    fn seat(&self, group: GroupId, _: Placed, _: &Cx<'_, H>) -> FocusKey<u32> {
+        self.key(if group == SYNOPSIS_GROUP { SYNOPSIS_ELEM } else { PILL_ELEM })
     }
 }
 
@@ -614,6 +672,12 @@ impl<H: ContentLike> Screen<H> for CatalogScreen {
     }
     fn hit_source(&self) -> HitSource {
         HitSource::Engine
+    }
+    fn links(&self, out: &mut Vec<Link>) {
+        out.extend([
+            Link { from: GROUP, dir: Dir::Up, to: SYNOPSIS_GROUP },
+            Link { from: SYNOPSIS_GROUP, dir: Dir::Down, to: GROUP },
+        ]);
     }
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)

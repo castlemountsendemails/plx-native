@@ -2035,6 +2035,37 @@ pub fn hero_synopsis<'a>(summary: &'a str, lead: &'a str) -> text_view::TextView
     }
 }
 
+/// The plate behind a focused hero synopsis drawn at `x`/`y`, `w` by `h`. It is also the block's
+/// focus rect and tap target.
+pub fn hero_synopsis_plate(x: f32, y: f32, w: f32, h: f32) -> Rect {
+    let pad = theme::space::SM;
+    Rect::new(x - pad, y - pad, w + 2.0 * pad, h + 2.0 * pad)
+}
+
+/// Draw a [`hero_synopsis`] the page can open in full: a cut one ends in MORE and lifts while
+/// focused, one that fits is drawn plain. `view` needs its measure set, which sizes the MORE.
+pub fn draw_hero_synopsis(
+    p: Painter,
+    view: text_view::TextView<'_>,
+    x: f32,
+    y: f32,
+    w: f32,
+    lift: &text_lift::TextLift,
+    focused: bool,
+) {
+    if !view.truncates(w) {
+        view.draw(p, Rect::new(x, y, w, 0.0));
+        return;
+    }
+    let view = view.fade_for_more(theme::space::LG);
+    let h = view.measure_h(w);
+    let plate = hero_synopsis_plate(x, y, w, h);
+    text_lift::draw_focused(p, plate, widgets::TEXT_BLOCK_HL_RAD, lift, text_lift::CENTRE, |p| {
+        view.draw(p, Rect::new(x, y, w, h));
+        view.draw_more(p, x, y, w, h, focused);
+    });
+}
+
 /// A vertical scroll-into-content container: owns the scroll `Spring` + the cumulative child flow
 /// ([`child_top`](ScrollColumn::child_top), the single below-hero Y source) + the off-screen band
 /// cull. It holds NO child views (that would force per-frame boxing/dynamic dispatch — banned on the

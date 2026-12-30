@@ -254,7 +254,7 @@ fn the_summary_is_line_clamped_and_the_rows_stack_in_order() {
     }
 }
 
-/// **One focus group, one element.** It exists only for a loaded record, the pill is where the hero
+/// **One focus group, one element** while the summary fits. It exists only for a loaded record, the pill is where the hero
 /// row's first control goes, and every direction is an edge.
 #[test]
 fn the_focus_contract() {
@@ -376,4 +376,48 @@ fn a_page_with_no_record_draws_its_verdict_string() {
     assert_eq!(verdict_text(&Load::Unreachable), Some(msg::watchlist_empty_unreachable()));
     assert_eq!(verdict_text(&Load::Loading), None);
     assert_eq!(verdict_text(&loaded(Status::None, None)), None);
+}
+
+fn long_page(title: &str) -> (CatalogScreen, String) {
+    let text = "A sentence that keeps going and going. ".repeat(20);
+    let Load::Loaded { year, kind, genres, art_url, release_date, status, .. } = loaded(Status::None, None) else {
+        unreachable!()
+    };
+    let load = Load::Loaded { title: title.into(), summary: text.clone(), year, kind, genres, art_url, release_date, status };
+    (page(load, Membership::Off), text)
+}
+
+/// **A cut summary is a second stop**, above the pill: UP reaches it, DOWN returns, OK opens the
+/// whole text, and the title goes with it only when the page cuts that too.
+#[test]
+fn a_cut_summary_is_a_stop_above_the_pill_that_opens_the_text() {
+    use plx_machine::machine::By;
+    use plx_ui::focus::{FocusEngine, Outcome};
+    let long_title = "A Title Far Too Long For The Column It Is Drawn In";
+    let synopsis = FocusKey { entry: ENTRY, elem: SYNOPSIS_ELEM };
+    for (title, expected) in [("Hollow Coast", ""), (long_title, long_title)] {
+        let (mut s, text) = long_page(title);
+        let mut links = Vec::new();
+        plx_ui::screen::Screen::<CatHost>::links(&s, &mut links);
+        let owner = InputOwner::Entry(ENTRY);
+        let mut engine = FocusEngine::new();
+        engine.set(owner, pill().unwrap(), Some(GROUP), By::Restore);
+        for (dir, elem) in [(Dir::Up, SYNOPSIS_ELEM), (Dir::Down, PILL_ELEM)] {
+            let c = Cx { focus: engine.read(owner), ..cx(None) };
+            assert!(matches!(engine.move_dir(owner, &s, &links, dir, &c), Outcome::Moved { to, .. } if to.elem == elem),
+                "{dir:?}");
+        }
+        assert_eq!(Focusable::<CatHost>::reconcile(&s, synopsis, &cx(None)), synopsis);
+        let fx = step(&mut s, ScreenEvent::PressCommit(PressId(0)), Some(synopsis));
+        let arg = fx.iter().find_map(|e| match &e.fx {
+            Fx::App(AppFx::Content(ContentReq::Panel(ContentPanel::Description(arg)))) => Some(arg.clone()),
+            _ => None,
+        });
+        let arg = arg.expect("the text opens");
+        assert_eq!((arg.text, arg.title.as_str(), arg.rk.as_str()), (text, expected, ""));
+        assert!(asked(fx).is_empty(), "the Watchlist is not touched");
+    }
+    // A summary that fits offers no second stop, and a focus left on it falls to the pill.
+    let short = page(loaded(Status::None, None), Membership::Off);
+    assert_eq!(Focusable::<CatHost>::reconcile(&short, synopsis, &cx(None)), pill().unwrap());
 }

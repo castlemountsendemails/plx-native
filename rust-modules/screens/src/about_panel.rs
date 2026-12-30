@@ -27,7 +27,9 @@
 //! still showing them.
 //!
 //! So §1A is now: eyebrow, synopsis, tagline, hairline, footer. Everything the reader came for and
-//! nothing they are already looking at. [`Blocks`] and [`Stack`] carry exactly those.
+//! nothing they are already looking at. [`Blocks`] and [`Stack`] carry exactly those, plus one
+//! conditional block: a page's cut synopsis ([`DescriptionArg`]) brings the title too, but only
+//! when that page cuts it.
 //!
 //! # What it is made of
 //!
@@ -131,6 +133,7 @@ const G_FOOTER: f32 = 24.0;
 /// `/children`-borrowed show can carry no summary.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Blocks {
+    pub title: f32,
     pub synopsis: f32,
     pub tagline: f32,
 }
@@ -144,6 +147,7 @@ pub struct Blocks {
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Stack {
     pub eyebrow: f32,
+    pub title: f32,
     pub synopsis: f32,
     pub tagline: f32,
     pub rule: f32,
@@ -164,6 +168,11 @@ pub fn stack(b: Blocks) -> Stack {
 
     s.eyebrow = y;
     y += EYEBROW_LEAD;
+
+    if b.title > 0.0 {
+        s.title = y + theme::alert::GAP_EYEBROW_TITLE;
+        y = s.title + b.title;
+    }
 
     if b.synopsis > 0.0 {
         s.synopsis = y + G_SYNOPSIS;
@@ -263,6 +272,17 @@ fn syn_view(summary: &str) -> TextView<'_> {
     TextView::new(summary, theme::size::BODY, theme::TEXT_READING).h(theme::alert::TEXT_ALIGN).leading(SYN_LEAD)
 }
 
+fn title_view(title: &str) -> TextView<'_> {
+    TextView::new(title, theme::size::TITLE, theme::TEXT_PRIMARY)
+        .bold()
+        .h(theme::alert::TEXT_ALIGN)
+        .leading(theme::alert::TITLE_LEAD)
+}
+
+fn title_h(title: &str) -> f32 {
+    if title.is_empty() { 0.0 } else { title_view(title).measure_h(CONTENT_W) }
+}
+
 /// Whether the synopsis overflows the room [`syn_lines`] gives it, and if so how it pages.
 ///
 /// The fit test is against the FULL column ([`CONTENT_W`]), because a synopsis that fits is drawn
@@ -270,11 +290,15 @@ fn syn_view(summary: &str) -> TextView<'_> {
 /// rail's width to the scroll rail, so it wraps (and pages) at the narrower [`prose_scroll::text_w`].
 /// Both text measures go through `TextView`'s memoised wrap, so this is laid out once per
 /// content/width change however often the tick and the draw ask.
-fn flow(summary: &str, tagline: &str) -> Option<Flow> {
+///
+/// A title that a clearLogo ends up replacing still spends its room here, so paging never depends
+/// on whether a texture has loaded.
+fn flow(Prose { title, summary, tagline }: Prose<'_>) -> Option<Flow> {
     if summary.is_empty() {
         return None;
     }
     let budget = syn_lines(Blocks {
+        title: title_h(title),
         synopsis: 0.0,
         tagline: if tagline.is_empty() { 0.0 } else { FINE_LEAD },
     });
@@ -301,14 +325,45 @@ pub const SHAPE: &str = "AboutPanelScreen{page:usize,scroll:Spring{pos:f32,vel:f
 /// owns the spring; this is only the distance it drives.
 const RISE: f32 = plx_ui::popover::Popover::RISE;
 
-/// **Whose prose the sheet reads.** The panel is the same §1A sheet behind two pages' `MORE`: the
-/// Detail page's About card (`metadata::current()`) and the Collection page's 3-line summary
-/// (`collection::current()`). The source is fixed by the ARGUMENT that mounted it
-/// (`AppArg::AboutPanel` / `AppArg::CollectionAbout`), so it is not logical state of its own.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+/// The text behind a page's cut hero synopsis, as that page showed it. Carried rather than read
+/// from a store: a show's hero shows an episode's text, and the catalog page has no store.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct DescriptionArg {
+    pub text: String,
+    /// Empty unless the page cuts the title when it is drawn as text.
+    pub title: String,
+    /// Whose clearLogo the page draws instead of the title. A logo is never cut, so once it has
+    /// loaded the sheet leaves the title out.
+    pub sid: plx_plex::plex::ServerId,
+    pub rk: String,
+}
+
+impl plx_machine::machine::LogicalState for DescriptionArg {
+    fn write(&self, c: &mut plx_machine::machine::Canon) {
+        c.str(&self.text).str(&self.title).u32(u32::from(self.sid.raw())).str(&self.rk);
+    }
+    fn probe(&self, out: &mut String) {
+        out.push_str("description");
+    }
+}
+
+/// **Whose prose the sheet reads.** The panel is the same §1A sheet behind several pages' `MORE`:
+/// the Detail page's About card (`metadata::current()`), the Collection page's 3-line summary
+/// (`collection::current()`) and a hero's cut synopsis (the argument itself). The source is fixed by
+/// the ARGUMENT that mounted it, so it is not logical state of its own.
+#[derive(Clone, PartialEq, Eq, Debug)]
 enum AboutSource {
     Detail,
     Collection,
+    Description(DescriptionArg),
+}
+
+/// What the sheet reads; an empty run is an absent block.
+#[derive(Clone, Copy, Default)]
+struct Prose<'a> {
+    title: &'a str,
+    summary: &'a str,
+    tagline: &'a str,
 }
 
 /// The About footer's card, read in full. Presented on the Detail page's own `ModalStack`
@@ -342,30 +397,49 @@ impl AboutPanelScreen {
         }
     }
 
+    pub fn description(entry: plx_machine::machine::EntryId, arg: DescriptionArg) -> Self {
+        Self {
+            entry,
+            source: AboutSource::Description(arg),
+            scroll: ProseScroll::new(),
+        }
+    }
+
+    /// The title as drawn: none while the page shows the item's clearLogo instead.
+    fn drawn_title<'a>(&self, title: &'a str) -> &'a str {
+        match &self.source {
+            AboutSource::Description(arg)
+                if !arg.rk.is_empty() && plx_ui::tex::logo_src(arg.sid.raw(), &arg.rk).is_some() => "",
+            _ => title,
+        }
+    }
+
     /// The whole panel, at this frame's appear fraction.
     ///
     /// `Painter::root()` rather than a painter handed down the tree, and `alpha`/`translate` rather
     /// than `Popover::content_painter`: the container draws a surface after the page, so the fade
     /// and the slide are this draw's own, and the scrim is already down (see [`Self::scrim`]).
     fn paint(
-        &mut self,
-        summary: &str,
-        tagline: &str,
+        &self,
+        prose: Prose<'_>,
         appear: f32,
         measure: &dyn plx_machine::machine::Measure,
         field: Option<&plx_ui::underlay::UnderlayField>,
     ) {
         let p = sheet_painter(appear);
+        let Prose { title, summary, tagline } = prose;
 
         // ---- measure ----
-        // The tagline first, because the synopsis's line budget is what is LEFT after it.
+        // The title and tagline first, because the synopsis's line budget is what is LEFT after them.
+        let title = self.drawn_title(title);
         let mut b = Blocks {
+            title: title_h(title),
             synopsis: 0.0,
             tagline: if tagline.is_empty() { 0.0 } else { FINE_LEAD },
         };
         // A synopsis that overflows its budget scrolls in a viewport of exactly that budget; one
         // that fits is the static, content-height block it always was.
-        let flow = flow(summary, tagline);
+        let flow = flow(prose);
         let syn = syn_view(summary).max_lines(syn_lines(b));
         b.synopsis = match flow {
             Some(f) => f.view_h,
@@ -396,6 +470,9 @@ impl AboutPanelScreen {
             theme::TEXT_TERTIARY,
             true,
         );
+        if s.title > 0.0 {
+            title_view(title).draw(p, Rect::new(cx, r.y + s.title, CONTENT_W, 0.0));
+        }
         if let Some(f) = flow {
             // The Person bio panel's viewport: UP/DOWN page it, the glyphs dissolve at an edge with
             // more prose past it, and the rail beside it says where in the text you are.
@@ -442,31 +519,32 @@ impl AboutPanelScreen {
         &self,
         cx: &plx_machine::machine::Cx<'_, H>,
     ) -> bool {
-        let Some((summary, tagline)) = self.prose(cx) else { return false };
-        match flow(summary, tagline) {
+        let Some(prose) = self.prose(cx) else { return false };
+        match flow(prose) {
             None => true,
             Some(f) => {
-                let content = prose_scroll::content_h(&[summary], prose_scroll::text_w(CONTENT_W), SYN_LEAD);
+                let content = prose_scroll::content_h(&[prose.summary], prose_scroll::text_w(CONTENT_W), SYN_LEAD);
                 self.scroll.offset(f.max_scroll) + f.view_h >= content - prose_scroll::BODY_TAIL - 0.5
             }
         }
     }
 
-    /// The prose the sheet reads: `(summary, tagline)` from the store its argument names.
-    fn prose<'a, H: crate::registry::AppLike + crate::registry::MetadataLike + crate::registry::CollectionLike>(
-        &self,
+    /// The prose the sheet reads, from the store its argument names or the argument itself.
+    fn prose<'s, 'a: 's, H: crate::registry::AppLike + crate::registry::MetadataLike + crate::registry::CollectionLike>(
+        &'s self,
         cx: &plx_machine::machine::Cx<'a, H>,
-    ) -> Option<(&'a str, &'a str)> {
-        match self.source {
+    ) -> Option<Prose<'s>> {
+        Some(match &self.source {
             AboutSource::Detail => {
                 let d = H::metadata(cx).current()?;
-                Some((d.summary.as_str(), d.tagline.as_str()))
+                Prose { title: "", summary: &d.summary, tagline: &d.tagline }
             }
             AboutSource::Collection => {
                 let c = H::collection(cx).current()?;
-                Some((c.summary.as_str(), ""))
+                Prose { summary: &c.summary, ..Default::default() }
             }
-        }
+            AboutSource::Description(arg) => Prose { title: &arg.title, summary: &arg.text, tagline: "" },
+        })
     }
 }
 
@@ -487,7 +565,7 @@ impl<H: crate::registry::AppLike + crate::registry::MetadataLike + crate::regist
             ScreenEvent::Tick(t) => {
                 let (max_scroll, pages) = self
                     .prose(cx)
-                    .and_then(|(summary, tagline)| flow(summary, tagline))
+                    .and_then(flow)
                     .map_or((0.0, 1), |f| (f.max_scroll, f.pages));
                 self.scroll.follow(t.dt(), max_scroll, pages, SYN_STEP, "about.scroll");
                 Handled::Yes
@@ -632,17 +710,7 @@ impl<H: crate::registry::AppLike + crate::registry::MetadataLike + crate::regist
         // one page and dismissed with it, so in practice they are the same item; reading
         // `metadata::current()` keeps this module's dependency at the store it always had rather
         // than adding a copy of the page's identity to an argument that carries nothing.
-        let meta = H::metadata(f.cx);
-        let (summary, tagline) = match self.source {
-            AboutSource::Detail => {
-                let Some(d) = meta.current() else { return };
-                (d.summary.as_str(), d.tagline.as_str())
-            }
-            AboutSource::Collection => {
-                let Some(c) = H::collection(f.cx).current() else { return };
-                (c.summary.as_str(), "")
-            }
-        };
+        let Some(prose) = self.prose(f.cx) else { return };
         // The container owns the appear spring; `DrawFrame::page_alpha` IS `Surface::motion.appear`
         // for a surface, which is what this panel's own `Popover` used to hold.
         let appear = f.page_alpha;
@@ -651,7 +719,7 @@ impl<H: crate::registry::AppLike + crate::registry::MetadataLike + crate::regist
         // this sheet is up can be read as the PANEL or as the host under it rather than as one
         // `main.ui` total.
         let field = f.underlay;
-        plx_ui::profile::phase("dt.about", || self.paint(summary, tagline, appear, measure, field));
+        plx_ui::profile::phase("dt.about", || self.paint(prose, appear, measure, field));
     }
     fn render(&self) -> plx_ui::screen::RenderStrategy {
         plx_ui::screen::RenderStrategy::Page
@@ -689,6 +757,7 @@ mod tests {
     #[test]
     fn the_stack_lays_the_mocks_ladder_out_in_order() {
         let b = Blocks {
+            title: 0.0,
             synopsis: 3.0 * SYN_LEAD,
             tagline: FINE_LEAD,
         };
@@ -728,6 +797,7 @@ mod tests {
     #[test]
     fn the_panel_holds_the_prose_and_nothing_the_page_already_prints() {
         let b = Blocks {
+            title: 0.0,
             synopsis: 3.0 * SYN_LEAD,
             tagline: FINE_LEAD,
         };
@@ -759,6 +829,7 @@ mod tests {
     #[test]
     fn an_absent_block_takes_its_gap_with_it() {
         let full = Blocks {
+            title: 0.0,
             synopsis: SYN_LEAD,
             tagline: FINE_LEAD,
         };
@@ -800,6 +871,7 @@ mod tests {
     #[test]
     fn the_synopsis_is_given_whatever_room_is_left_and_never_none() {
         let base = Blocks {
+            title: 0.0,
             synopsis: 0.0,
             tagline: FINE_LEAD,
         };
@@ -1124,7 +1196,7 @@ mod tests {
         let _serial = plx_base::testlock::serial();
         let summary = "word ".repeat(400);
         store_summary(&summary);
-        let f = flow(&summary, "").expect("2,000 characters overflow the line budget");
+        let f = flow(Prose { summary: &summary, ..Default::default() }).expect("2,000 characters overflow the line budget");
         assert!(f.pages > 1 && f.max_scroll > 0.0);
 
         let mut panel = AboutPanelScreen::new(ENTRY);
@@ -1157,6 +1229,53 @@ mod tests {
         plx_data::metadata::set_current_for_test(test_store().state_mut(), None);
     }
 
+    fn description(text: &str, title: &str) -> AboutPanelScreen {
+        AboutPanelScreen::description(ENTRY, DescriptionArg {
+            text: text.into(),
+            title: title.into(),
+            sid: plx_plex::plex::ServerId::UNSET,
+            rk: String::new(),
+        })
+    }
+
+    /// A title sits between the eyebrow and the prose with its own gap, and costs the prose lines.
+    #[test]
+    fn a_title_is_placed_over_the_prose_and_takes_its_room_from_it() {
+        let b = Blocks { title: 2.0 * theme::alert::TITLE_LEAD, synopsis: SYN_LEAD, tagline: 0.0 };
+        let s = stack(b);
+        assert_eq!(s.title, PAD + EYEBROW_LEAD + theme::alert::GAP_EYEBROW_TITLE);
+        assert_eq!(s.synopsis, s.title + b.title + G_SYNOPSIS);
+        let untitled = Blocks { title: 0.0, ..b };
+        assert_eq!(stack(untitled).title, 0.0);
+        assert!(syn_lines(b) < syn_lines(untitled));
+    }
+
+    /// A page's own text is read from the argument, with no store behind it, and pages to its end
+    /// under a title.
+    #[test]
+    fn a_pages_description_reads_its_argument_and_scrolls_to_its_last_line() {
+        let _serial = plx_base::testlock::serial();
+        plx_data::metadata::set_current_for_test(test_store().state_mut(), None);
+        let text = "word ".repeat(400);
+        let title = "A title the page cuts";
+        let mut panel = description(&text, title);
+        let measure = plx_ui::fixture::FixtureMeasure;
+        {
+            let c = cx(&measure);
+            let prose = panel.prose(&c).expect("no store is needed");
+            assert_eq!((prose.title, prose.summary, prose.tagline), (title, text.as_str(), ""));
+        }
+        assert_eq!(panel.drawn_title(title), title);
+        settle(&mut panel);
+        assert!(!panel.last_line_in_view(&cx(&measure)));
+        let pages = flow(Prose { title, summary: &text, tagline: "" }).expect("it overflows").pages;
+        for _ in 0..pages {
+            press_sym(&mut panel, Key::Down, SDLK_DOWN);
+        }
+        settle(&mut panel);
+        assert!(panel.last_line_in_view(&cx(&measure)));
+    }
+
     /// A synopsis that fits keeps today's static sheet: no flow, no travel, and DOWN leaves the
     /// cursor on page 1 once the tick has re-clamped it.
     #[test]
@@ -1164,7 +1283,7 @@ mod tests {
         let _serial = plx_base::testlock::serial();
         let summary = "A short synopsis. ".repeat(3);
         store_summary(&summary);
-        assert!(flow(&summary, "").is_none());
+        assert!(flow(Prose { summary: &summary, ..Default::default() }).is_none());
         let mut panel = AboutPanelScreen::new(ENTRY);
         press_sym(&mut panel, Key::Down, SDLK_DOWN);
         settle(&mut panel);

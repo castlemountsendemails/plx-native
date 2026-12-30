@@ -44,12 +44,16 @@ pub const ELEM_TRAILER: u32 = 5;
 /// The bookmark disc — the Watchlist toggle. ONE identity for both faces (outline / filled): the
 /// face is membership, not a different control, so focus rides straight through a flip.
 pub const ELEM_WATCHLIST: u32 = 6;
+/// The synopsis above the row: a stop only while it is cut. Not a [`HeroCtl`], as it is in a group
+/// of its own.
+pub const ELEM_SYNOPSIS: u32 = 7;
 
 /// The hero's one focus group. Local to this screen — nothing outside `screens::detail` ever names
 /// it — so, like `screens::profiles`'s `ROSTER_GROUP`/`FOOTER_GROUP`, any small integer would do;
 /// `0` matches this family's own convention of seating group `GroupId(0)` as a screen's primary
 /// group.
 pub const HERO_GROUP: GroupId = GroupId(0);
+pub const SYNOPSIS_GROUP: GroupId = GroupId(9);
 
 // The row's shared geometry (PW, CGAP, CD, facts_r(), the pill-width formula, the row accumulation,
 // the disc-unfurl budget and the meta line) lives in `appkit::hero_layout`, so the catalog page lays

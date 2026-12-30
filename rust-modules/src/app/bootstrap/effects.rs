@@ -168,6 +168,8 @@ fn content_request(request: &plx_screens::registry::ContentReq) -> Result<Value,
             ContentPanel::About => json!("about"),
             ContentPanel::Bio => json!("bio"),
             ContentPanel::CollectionAbout => json!("collection_about"),
+            ContentPanel::Description(arg) => json!({"description":{"text":arg.text,"title":arg.title,
+                "sid":arg.sid.raw(),"rk":arg.rk}}),
         }}),
         // Full playback still needs its own controlled bootstrap and resource/result contract.
         ContentReq::Play { .. } => return Err("unsupported controlled playback effect"),
@@ -368,6 +370,9 @@ mod tests {
             (ContentReq::Panel(ContentPanel::About), json!({"panel":"about"})),
             (ContentReq::Panel(ContentPanel::Bio), json!({"panel":"bio"})),
             (ContentReq::Panel(ContentPanel::CollectionAbout), json!({"panel":"collection_about"})),
+            (ContentReq::Panel(ContentPanel::Description(plx_screens::registry::DescriptionArg {
+                text: "s1".into(), title: "s2".into(), sid, rk: "1001".into() })),
+                json!({"panel":{"description":{"text":"s1","title":"s2","sid":7,"rk":"1001"}}})),
         ];
         let mut encoded = Vec::new();
         for (request, expected) in cases {

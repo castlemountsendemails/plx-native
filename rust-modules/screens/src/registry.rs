@@ -132,6 +132,7 @@ pub use crate::family::NoInit;
 /// The panels a sibling screen's host test reads through the shared vocabulary (the `sibling` gate
 /// admits only `crate::registry`): the Detail page's tests drive the real About panel and compare
 /// the audio summary against the tracks panel's full list.
+pub use crate::about_panel::DescriptionArg;
 #[cfg(test)]
 pub(crate) use crate::{about_panel::AboutPanelScreen, tracks_panel::audio_rows as tracks_panel_audio_rows};
 
@@ -1097,7 +1098,7 @@ pub enum ContentReq {
 /// overlays, which share a key ladder and a transport rule. These share nothing: two are read-only
 /// `Style::Alert` sheets (one with a page cursor, one with none), one is a `Style::Compact` menu
 /// anchored to a button whose OK navigates.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ContentPanel {
     /// *Also available* (`screens::alt_sources`), anchored to the drawn rect of the pill that
     /// opened it — bit-preserving, so a canonical argument holds it without float equality.
@@ -1117,6 +1118,8 @@ pub enum ContentPanel {
     /// About sheet (`screens::about_panel`) reading the collection store's current collection; it
     /// carries nothing, for `Bio`'s reason.
     CollectionAbout,
+    /// A hero's cut synopsis, in full: the About sheet over the text the page itself showed.
+    Description(DescriptionArg),
 }
 
 impl ContentPanel {
@@ -1160,6 +1163,7 @@ impl ContentPanel {
             Self::About => (Style::Alert, AppArg::AboutPanel),
             Self::Bio => (Style::Alert, AppArg::PersonBio),
             Self::CollectionAbout => (Style::Alert, AppArg::CollectionAbout),
+            Self::Description(arg) => (Style::Alert, AppArg::Description(arg)),
         })
     }
 }
@@ -1770,6 +1774,8 @@ pub enum AppArg {
     /// The Collection page's summary sheet — the About panel over `collection::current()`. **It
     /// carries nothing**, for `PersonBio`'s reasons.
     CollectionAbout,
+    /// The About sheet over a hero's cut synopsis, which it carries.
+    Description(DescriptionArg),
     /// plex.tv sign-in (QR) — shown when there is no usable session.
     Login,
     /// The "who's watching" Plex Home picker.
@@ -1826,7 +1832,7 @@ impl AppArg {
 pub const ARG_SHAPE: &str = "AppArg{Login,Profiles,Onboard,Home,Library,LibraryCollections{section:u32},LibraryRecommended{section:u32},Search,Watchlist,Player,Content:{Detail{sid:u32,rk:str},Person{sid:u32,key:str,guid:str,name:str,thumb:str},Filmography{sid:u32,key:str},Collection{sid:u32,rk:str,sec:i64,tag:i64,name:str},Catalog{hex:str}},Settings:SettingsPage{Root,Playback,AudioSubtitles,Favourites,Privacy,Legal,About,Document(u8),Preview(u8),ConsentStage(u8),Language,Contribute},FirstRunConsent(u8),LibraryMenu{host:u32,target:{epoch:u32,sid:u32,section:u64},kind:u32,anchor:[u32;4]},\
      PlayerOverlay{Tracks(tab:i32),Info,Chapters,More(quality:bool)},\
      AltSources{host:u32,sid:u32,rk:str,anchor:[u32;4]},\
-     TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,AccountMenu,\
+     TracksPanel{page:i32},AboutPanel,PersonBio,CollectionAbout,Description{text:str,title:str,sid:u32,rk:str},AccountMenu,\
      ItemMenu{sid:u32,rk:str,kind:{Card{from_deck:bool,type:u32},Episode{mark:u32},Season{mark:u32},Catalog{state:u32}},\
      host:u32,focus:Option<{entry:u32,elem:u32}>,anchor:[u32;4],loaded_episode:bool,from_home:bool,catalog:Option<{guid:str}>},\
      WatchlistMenu{host:u32,options:{type:u32,sort:u32,descending:bool,show:u32},anchor:[u32;4]}}";
@@ -1852,6 +1858,7 @@ impl LogicalState for AppArg {
             Self::ItemMenu(arg) => { c.u32(9); arg.write(c); }
             // 13, after the About/Bio/Collection sheets' 10-12: allocated forward.
             Self::WatchlistMenu(arg) => { c.u32(13); arg.write(c); }
+            Self::Description(arg) => { c.u32(14); arg.write(c); }
             // The seven PAGE variants keep the canon bytes `Legacy(Route)` wrote — a `0` tag and
             // then the route's own — so a recording taken before the fold and one taken after are
             // byte-comparable at every page frame. Only the SHAPE STRING moved, which is what the
@@ -1903,7 +1910,8 @@ impl plx_ui::screen::ScreenArg for AppArg {
             | AppArg::TracksPanel(_)
             | AppArg::AboutPanel
             | AppArg::PersonBio
-            | AppArg::CollectionAbout => Chrome::None,
+            | AppArg::CollectionAbout
+            | AppArg::Description(_) => Chrome::None,
         }
     }
     fn id(&self) -> ScreenId {
@@ -1920,6 +1928,7 @@ impl plx_ui::screen::ScreenArg for AppArg {
             AppArg::AboutPanel => 21,
             AppArg::PersonBio => 22,
             AppArg::CollectionAbout => 24,
+            AppArg::Description(_) => 30,
             // 19 and 20, not the 5 and 6 `Route::Account`/`Route::ItemMenu` vacated when this
             // phase deleted them, and not the 17/18 these two carried on their own branch: ids
             // are allocated forward here so a retired identity is never handed to the screen
@@ -2072,6 +2081,9 @@ where
             ),
             AppArg::CollectionAbout => Box::new(
                 crate::about_panel::AboutPanelScreen::collection(entry),
+            ),
+            AppArg::Description(arg) => Box::new(
+                crate::about_panel::AboutPanelScreen::description(entry, arg.clone()),
             ),
             AppArg::Content(ContentArg::Detail { sid, rk }) => {
                 let mut page = crate::detail::DetailScreen::new(entry, *sid, rk.clone(), H::hubs(cx));
@@ -2256,6 +2268,12 @@ pub fn every_surface_arg() -> Vec<AppArg> {
         AppArg::AboutPanel,
         AppArg::PersonBio,
         AppArg::CollectionAbout,
+        AppArg::Description(DescriptionArg {
+            text: "1".into(),
+            title: String::new(),
+            sid: plx_plex::plex::ServerId::UNSET,
+            rk: String::new(),
+        }),
     ];
     // The player's panels are ONE screen with several kinds, and each answers a different
     // `Screen::name` — so every kind is listed, not one representative.
@@ -2272,6 +2290,7 @@ pub fn every_surface_arg() -> Vec<AppArg> {
             | AppArg::AboutPanel
             | AppArg::PersonBio
             | AppArg::CollectionAbout
+            | AppArg::Description(_)
             | AppArg::PlayerOverlay(_)
             | AppArg::Settings(_)
             | AppArg::FirstRunConsent(_) => {}
@@ -2568,6 +2587,22 @@ mod arg_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_description_mounts_as_an_alert_that_carries_its_text() {
+        let arg = |text: &str| DescriptionArg {
+            text: text.into(),
+            title: String::new(),
+            sid: plx_plex::plex::ServerId::UNSET,
+            rk: String::new(),
+        };
+        let host = plx_machine::machine::InstanceId(1);
+        let (style, a) = ContentPanel::Description(arg("one")).surface(host, None).unwrap();
+        assert!(style == ContentPanel::About.surface(host, None).unwrap().0);
+        assert!(a == AppArg::Description(arg("one")));
+        assert_ne!(a.hash(), AppArg::Description(arg("two")).hash());
+        assert_ne!(a.hash(), AppArg::AboutPanel.hash());
     }
 
     // ---- the bar-wearing alphabet -------------------------------------------------------------
