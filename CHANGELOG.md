@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.2] - 2026-12-29
+
+### Fixed
+- On Samsung phones and tablets, Android's status and navigation bars no longer stay over the app after it has been resumed while the device is upright, such as from a top and bottom split screen. Checked on the Galaxy S26+. A similar one-off fault on the Tab A 8.0 has not come back, but it isn't confirmed fixed.
+
 ## [1.5.1] - 2026-12-29
 
 ### Added
