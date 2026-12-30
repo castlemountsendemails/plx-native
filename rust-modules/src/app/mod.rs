@@ -39,6 +39,8 @@ const SIM_TAG: &str = if cfg!(feature = "hostsim") {
 /// `surface::scale() == 1.0`, the same 1:1 texel contract the television gets.
 const SDL_WINDOW_FLAGS: u32 = if cfg!(feature = "hostsim") {
     0x2 | 0x2000
+} else if cfg!(target_os = "android") {
+    0x2 | 0x1001
 } else {
     0x2 | 0x1
 };
