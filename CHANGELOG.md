@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.1] - 2026-12-29
+
+### Added
+- A description cut short at the top of a movie or show page now ends in MORE and can be opened in full, with the remote (Up, then OK) or a tap. The same works for titles that aren't on your server. This applies to all Android devices and the LG. Checked in automated tests only; not yet tried on a device.
+
 ## [1.5.0] - 2026-12-29
 
 ### Fixed
