@@ -2548,7 +2548,9 @@ pub const SCREEN_SHAPES: &[&str] = &[
 // Home is one row: `HomeScreen` drops the vertical scroll, the row table and the group keys, its item
 // keys lose their row, and `HomeMemory` keeps the one shelf's scroll. The previous pin was
 // 0xfc64_d6cb_a101_4515.
-const SCREEN_SHAPES_PIN: u64 = 0xeb92_023e_bcad_83f7;
+// A hero's cut synopsis opens in full: `AppArg` gains `Description`. The previous pin was
+// 0xeb92_023e_bcad_83f7.
+const SCREEN_SHAPES_PIN: u64 = 0xb030_c246_e2be_f775;
 
 #[cfg(test)]
 mod arg_tests {

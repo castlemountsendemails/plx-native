@@ -5083,7 +5083,7 @@ fn up_key() -> ScreenEvent<TestHost> {
 }
 
 #[test]
-fn up_from_any_hero_control_reaches_a_cut_synopsis_and_down_returns_to_it() {
+fn up_from_any_hero_control_reaches_a_cut_synopsis_and_down_returns_to_play() {
     use plx_ui::focus::{FocusEngine, Outcome};
     let _guard = install(movie_with(&long_text("This"), "Film"));
     let mut screen = bare(&_guard, ServerId::UNSET, "m1");
@@ -5097,7 +5097,7 @@ fn up_from_any_hero_control_reaches_a_cut_synopsis_and_down_returns_to_it() {
         for dir in [Dir::Up, Dir::Left, Dir::Right] {
             assert!(matches!(collection_move(&screen, &mut engine, dir), Outcome::Nothing), "{dir:?} is inert");
         }
-        assert_eq!(moved_to(collection_move(&screen, &mut engine, Dir::Down), "DOWN from the text"), ctl.elem());
+        assert_eq!(moved_to(collection_move(&screen, &mut engine, Dir::Down), "DOWN from the text"), hero::ELEM_PLAY);
     }
     // From the first section below, UP still lands on the row.
     let mut engine = FocusEngine::new();
@@ -5155,7 +5155,9 @@ fn activating_the_synopsis_opens_the_text_and_names_only_a_title_the_page_cuts()
 fn a_started_shows_synopsis_opens_the_episode_text_the_hero_shows() {
     let mut d = deck_show(1, 0, 2, Some(("e1", 1)));
     d.summary = long_text("The show");
-    d.on_deck.as_mut().unwrap().summary = long_text("The episode");
+    let episode = d.on_deck.as_mut().unwrap();
+    episode.summary = long_text("The episode");
+    episode.resume_ms = 1;
     let (lead, synopsis) = hero_blurb(Some(&d), None);
     assert!(synopsis.starts_with("The episode") && !lead.is_empty());
     let _guard = install(d);
